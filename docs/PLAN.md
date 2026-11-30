@@ -435,6 +435,21 @@ Not yet:
 - reading AUTOTUNE_AXES/AGGR results per axis from ATUN messages;
 - yaw D tuning (4.4+ bit).
 
+### OSD configuration (low priority)
+
+A page to set up ArduPilot's on-screen display, for drones flown with FPV
+goggles. Low priority: after the setup overhaul, comparing logs and
+localization.
+
+- Which OSD the drone has (OSD_TYPE: onboard analog chip, MSP/DisplayPort
+  for DJI, Walksnail and HDZero), and the serial port it needs.
+- The OSD screens (OSD1-4) and the switch that selects them (OSD_CHAN).
+- Items per screen, placed on a preview grid of the screen (OSDn_*_EN,
+  _X, _Y): battery, current, altitude, speed, home direction and
+  distance, flight mode, RSSI/link quality, warnings.
+- Units and warning levels (OSD_UNITS, OSD_W_*), and starting layouts to
+  pick from (minimal, full, AutoTune and tuning).
+
 ## UI overhaul, part 1: drone profile and guided first setup
 
 Today every page asks for the build on its own: Initial tune and AutoTune
