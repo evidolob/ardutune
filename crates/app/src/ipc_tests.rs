@@ -262,6 +262,28 @@ fn analyse_connect_download_write_and_reboot() {
     call("apply_changes", json!({ "backup": false })).unwrap();
     assert_eq!(call("logging_status", json!({})).unwrap()["mode"], "normal");
 
+    // Drone profile: seeded from the vehicle, saved per drone (it survives
+    // as part of drones.json), validated, and its implied changes planned
+    // like any write.
+    let v = call("drone_profile", json!({})).unwrap();
+    assert!(v["missing"].as_array().unwrap().iter().any(|m| m == "prop size"), "{v}");
+    let mut profile = v["profile"].clone();
+    profile["prop_in"] = json!(9.0);
+    profile["blades"] = json!(3);
+    profile["cells"] = json!(6);
+    profile["chemistry"] = json!("li_ion");
+    profile["capacity_mah"] = json!(5200.0);
+    let saved = call("save_drone_profile", json!({ "profile": profile })).unwrap();
+    assert_eq!((saved["profile"]["prop_in"].clone(), saved["profile"]["blades"].clone()), (json!(9.0), json!(3)));
+    assert!(saved["profile"]["updated"].is_string(), "{saved}");
+    assert_eq!(call("drone_profile", json!({})).unwrap()["profile"]["blades"], json!(3), "stored");
+    let plan = call("prepare_changes", json!({ "source": "profile", "label": "writing the build" })).unwrap();
+    let rows = plan["rows"].as_array().unwrap();
+    assert!(rows.iter().any(|r| r["name"] == "BATT_CAPACITY" && r["value"] == json!(5200.0)), "the new pack: {plan}");
+    let mut bad = saved["profile"].clone();
+    bad["prop_in"] = json!(80.0);
+    assert!(call("save_drone_profile", json!({ "profile": bad })).unwrap_err().contains("Prop size"));
+
     // Initial tune from prop size: calculated, then planned like any write.
     let pack = call("vehicle_pack", json!({})).unwrap();
     assert!(pack["cells"].as_u64().unwrap() >= 1, "{pack}");

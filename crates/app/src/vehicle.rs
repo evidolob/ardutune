@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ardutune_core::utc::{date_time, file_stamp};
-use ardutune_core::{arming, autotune, config, gps, logging, motors, paramdoc, params, rc, serial, setup, switch, tune};
+use ardutune_core::{arming, autotune, config, gps, logging, motors, paramdoc, params, profile, rc, serial, setup, switch, tune};
 use ardutune_link::{plan, ports, CompassCal, Link, Params};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
@@ -456,6 +456,12 @@ fn wanted<R: Runtime>(app: &AppHandle<R>, c: &Connected, source: &str, path: Opt
         let text = std::fs::read_to_string(&path).map_err(|e| format!("reading {path}: {e}"))?;
         return Ok(params::parse(&text)?.into_iter().map(|(n, v)| (n, v, None)).collect());
     }
+    // What the drone's build implies (battery range, capacity, ESC type).
+    if source == "profile" {
+        let stored = c.drone.as_ref().map(|d| d.profile.clone()).unwrap_or_default();
+        let v = profile::view(|n| live.get(n).map(|p| p.value as f64), &stored);
+        return Ok(v.changes.into_iter().map(|ch| (ch.name, ch.value, Some(ch.reason))).collect());
+    }
     let state = app.state::<AppState>();
     let slot = lock(&state.log);
     let loaded = slot.as_ref().ok_or("Open a log first.")?;
@@ -709,6 +715,37 @@ pub async fn serial_status<R: Runtime>(app: AppHandle<R>) -> CmdResult<serial::V
             rc_signal: Some(rc.last.iter().take(4).any(|v| *v > 0 && *v != u16::MAX)),
         };
         Ok(serial::view(|n| c.params.get(n).map(|p| p.value as f64), &uarts, &live))
+    })
+    .await
+}
+
+/// The connected drone's build: as entered, filled from its parameters where
+/// empty, with what's missing and the parameter changes it implies.
+#[tauri::command]
+pub async fn drone_profile<R: Runtime>(app: AppHandle<R>) -> CmdResult<profile::View> {
+    blocking(app, |app| {
+        let state = app.state::<AppState>();
+        let mut slot = lock(&state.vehicle);
+        let c = connected(&mut slot)?;
+        let stored = c.drone.as_ref().map(|d| d.profile.clone()).unwrap_or_default();
+        Ok(profile::view(|n| c.params.get(n).map(|p| p.value as f64), &stored))
+    })
+    .await
+}
+
+/// Saves the connected drone's build; parameter changes it implies are
+/// written separately, through the review ("profile" source).
+#[tauri::command]
+pub async fn save_drone_profile<R: Runtime>(app: AppHandle<R>, profile: profile::Profile) -> CmdResult<profile::View> {
+    blocking(app, move |app| {
+        profile.validate()?;
+        let state = app.state::<AppState>();
+        let mut slot = lock(&state.vehicle);
+        let c = connected(&mut slot)?;
+        let d = c.drone.as_ref().ok_or("This flight controller doesn't report a chip ID, so ArduTune can't remember its build.")?;
+        let stored = profile::Profile { updated: Some(date_time(now())), ..profile };
+        c.drone = drones::set_profile(app, d.key(), stored.clone())?;
+        Ok(profile::view(|n| c.params.get(n).map(|p| p.value as f64), &stored))
     })
     .await
 }

@@ -17,6 +17,7 @@ pub mod paramdoc;
 pub mod params;
 pub mod pid;
 pub mod plot;
+pub mod profile;
 pub mod rawlog;
 pub mod rc;
 pub mod readiness;

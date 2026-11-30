@@ -30,11 +30,14 @@ pub struct Drone {
     /// Where its GPS was last trusted, to spot a spoofed position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_position: Option<ardutune_core::gps::Known>,
+    /// The build, as the pilot entered it.
+    #[serde(default)]
+    pub profile: ardutune_core::profile::Profile,
 }
 
 impl Drone {
     pub fn new(uid: Option<String>, serial: Option<String>) -> Self {
-        Drone { uid, serial, name: None, board: None, last_seen: None, last_position: None }
+        Drone { uid, serial, name: None, board: None, last_seen: None, last_position: None, profile: Default::default() }
     }
 
     /// The ID it is filed under: the chip ID, else the banner one.
@@ -86,6 +89,16 @@ pub fn set_position<R: Runtime>(app: &AppHandle<R>, key: &str, known: Option<ard
     let mut drones = load(app)?;
     let Some(d) = drones.iter_mut().find(|d| d.is(key)) else { return Ok(None) };
     d.last_position = known;
+    let d = d.clone();
+    store(app, &drones)?;
+    Ok(Some(d))
+}
+
+/// Stores a vehicle's build; returns the updated record.
+pub fn set_profile<R: Runtime>(app: &AppHandle<R>, key: &str, profile: ardutune_core::profile::Profile) -> CmdResult<Option<Drone>> {
+    let mut drones = load(app)?;
+    let Some(d) = drones.iter_mut().find(|d| d.is(key)) else { return Ok(None) };
+    d.profile = profile;
     let d = d.clone();
     store(app, &drones)?;
     Ok(Some(d))

@@ -553,9 +553,11 @@ battery inputs removed from Initial tune and AutoTune.
 
 ### Order of work
 
-1. `core::profile`: the struct, seeding from parameters, the parameter
-   changes an edit implies, mismatch checks; stored per drone (desktop);
-   `drone_profile` for MCP. Tests.
+1. Done: `core::profile` (the struct, seeding from parameters, the
+   parameter changes it implies, which double as the mismatch check,
+   validation), stored per drone in `drones.json`, the `drone_profile` and
+   `save_drone_profile` commands, the "profile" change source, and
+   `drone_profile` for MCP.
 2. Drone card and Build form; Initial tune and AutoTune read the profile.
 3. The readers: blade-aware notch harmonics and first notch frequency,
    power check, capacity failsafes, ESC firmware advice.

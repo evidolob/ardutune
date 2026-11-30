@@ -358,6 +358,12 @@ fn tools() -> Vec<Value> {
         tool("frame_and_hardware", "Frame and layout, ESC protocol and firmware, bidirectional DShot, motor poles, spin armed/min, board orientation, battery monitor, with checks.", none.clone(), &[]),
         tool("motor_layout", "The frame's motors in test order, where each sits and which way it should spin.", none.clone(), &[]),
         tool(
+            "drone_profile",
+            "The connected drone's build as the pilot entered it in ArduTune: frame size, take-off weight, prop size and blade count, motor KV, ESC firmware, battery cells, chemistry and capacity, filled from its parameters where not entered; which fields are still missing; and parameter changes the build implies (battery range, capacity, DShot ESC type), which propose_recommendation can propose with source \"profile\". Use it instead of asking the pilot for the build.",
+            none.clone(),
+            &[],
+        ),
+        tool(
             "autotune_status",
             "AutoTune readiness for the vehicle: steps, checks, AutoTune settings for `prop_in` (inches), QuikTune availability and what the open log's AutoTune saved.",
             json!({ "prop_in": { "type": "number" } }),
@@ -422,7 +428,7 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "propose_recommendation",
-            "Proposes one of ArduTune's own recommendations for review in the app, by `source`: filters, filters_quieter, pid, pid_autotune, readiness (from the open log), setup:<step id>, prearm:<area>, autotune:recommended:<prop inches>, serial:<n>:<setup>.",
+            "Proposes one of ArduTune's own recommendations for review in the app, by `source`: filters, filters_quieter, pid, pid_autotune, readiness (from the open log), setup:<step id>, prearm:<area>, autotune:recommended:<prop inches>, serial:<n>:<setup>, logging:tuning or logging:normal, profile (what the drone profile implies).",
             json!({ "source": { "type": "string" }, "title": { "type": "string" } }),
             &["source"],
         ),
@@ -457,6 +463,7 @@ fn call_tool<R: Runtime>(app: &AppHandle<R>, name: &str, args: &Value) -> Result
         "serial_ports" => block(vehicle::serial_status(app)),
         "frame_and_hardware" => block(vehicle::vehicle_config(app)),
         "motor_layout" => block(vehicle::motor_layout(app)),
+        "drone_profile" => block(vehicle::drone_profile(app)),
         "autotune_status" => block(vehicle::autotune_status(app, num(args, "prop_in"))),
         "initial_tune" => {
             let input = serde_json::from_value(json!({ "prop_in": num(args, "prop_in"), "cells": args.get("cells"), "chemistry": args.get("chemistry") }))
