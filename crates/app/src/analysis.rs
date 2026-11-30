@@ -80,7 +80,9 @@ pub async fn analysis<R: Runtime>(app: AppHandle<R>, kind: String) -> CmdResult<
             (loaded.id, loaded.log.clone())
         };
 
-        let computed = views::compute(&kind, &log)?;
+        // The drone build of the vehicle that flew it, by the ID in the log.
+        let blades = views::board(&log).and_then(|b| crate::drones::find(app, &b.serial)).and_then(|d| d.profile.blades);
+        let computed = views::compute_with(&kind, &log, blades)?;
         let result = computed.view;
 
         // Keep the result unless another log was opened meanwhile.

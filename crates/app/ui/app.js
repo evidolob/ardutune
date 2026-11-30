@@ -1387,10 +1387,10 @@ function diagnoseView(d) {
     ${d.warnings.length ? `<div class="card"><h2>Other problems in this flight</h2>${d.warnings.map((w) => findingBlock(w)).join("")}</div>` : ""}`;
 }
 
-function peakClass(c) {
+function peakClass(c, blades = null) {
   switch (c.kind) {
     case "motor_harmonic":
-      return `Motor harmonic ${c.harmonic}${c.tracks_rpm === true ? " (tracks RPM)" : ""}`;
+      return `Motor harmonic ${c.harmonic}${c.harmonic === blades ? " · blade pass" : ""}${c.tracks_rpm === true ? " (tracks RPM)" : ""}`;
     case "fixed_frequency":
       return "Fixed frequency (frame resonance?)";
     case "control_band":
@@ -1419,7 +1419,7 @@ function noiseView(r, svg) {
           ? `<table><tr><th class="num">Freq</th><th class="num">Above floor</th><th>Axis</th><th>What</th><th class="num">Filters remove</th><th>Notched</th></tr>
         ${r.peaks
           .map(
-            (p) => `<tr><td class="num">${num(p.freq_hz)} Hz</td><td class="num">${num(p.prominence_db)} dB</td><td>${esc(p.axis)}</td><td>${esc(peakClass(p.class))}</td>
+            (p) => `<tr><td class="num">${num(p.freq_hz)} Hz</td><td class="num">${num(p.prominence_db)} dB</td><td>${esc(p.axis)}</td><td>${esc(peakClass(p.class, r.blades))}</td>
             <td class="num">${p.filter_reduction_db === null ? "–" : `${num(p.filter_reduction_db)} dB`}</td><td>${yesNo(p.notch_covered)}</td></tr>`,
           )
           .join("")}</table>`

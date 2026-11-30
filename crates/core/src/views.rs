@@ -62,10 +62,22 @@ pub struct Computed {
 /// Runs one analysis. The outer error is for an unknown kind; the inner one
 /// (in `view`) is the analysis's own, for example no gyro data.
 pub fn compute(kind: &str, log: &Log) -> Result<Computed, String> {
+    compute_with(kind, log, None)
+}
+
+/// The same, with the drone build's blade count (it names the blade-pass
+/// frequency on the Noise page).
+pub fn compute_with(kind: &str, log: &Log, blades: Option<u8>) -> Result<Computed, String> {
     let mut out = Computed { view: Err(String::new()), filters: None, pid: None };
     out.view = match kind {
         "diagnose" => Ok(view(&diagnose(log), None)),
-        "noise" => noise::analyse(log).map(|r| view(&r, Some(plot::render(&r)))),
+        "noise" => noise::analyse(log).map(|r| {
+            let r = match blades {
+                Some(b) => r.with_blades(b),
+                None => r,
+            };
+            view(&r, Some(plot::render(&r)))
+        }),
         "filters" => filters::simulate(log, filters::DEFAULT_LAG_REF_HZ).map(|r| {
             let v = filter_view(&r);
             out.filters = Some(r);

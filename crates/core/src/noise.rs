@@ -366,6 +366,42 @@ pub struct NoiseReport {
     pub findings: Vec<String>,
     /// Caveats about the data.
     pub notes: Vec<String>,
+    /// Blade count from the drone build, when known: its motor harmonic is
+    /// the blade-pass frequency.
+    pub blades: Option<u8>,
+}
+
+impl NoiseReport {
+    /// Names the blade-pass frequency (blades × motor speed) among the
+    /// peaks, from the drone build's blade count.
+    pub fn with_blades(mut self, blades: u8) -> Self {
+        self.blades = Some(blades);
+        let k = u32::from(blades);
+        let Some(p) = self
+            .peaks
+            .iter()
+            .filter(|p| matches!(p.class, PeakClass::MotorHarmonic { harmonic, .. } if harmonic == k))
+            .max_by(|a, b| a.prominence_db.total_cmp(&b.prominence_db))
+        else {
+            return self;
+        };
+        let coverage = match p.notch_covered {
+            Some(true) => " The notch covers it.".to_owned(),
+            Some(false) => match self.notches.first() {
+                Some(n) => format!(" The notch doesn't cover it: add harmonic {k} to {}_HMNCS.", n.name),
+                None => " No notch covers it: turn the harmonic notch on (INS_HNTCH_ENABLE).".to_owned(),
+            },
+            None => String::new(),
+        };
+        self.findings.insert(
+            0,
+            format!(
+                "The peak at {:.0} Hz is the blade-pass frequency: {blades}-blade props pass {blades} times per turn, so it's motor harmonic {k}.{coverage}",
+                p.freq_hz
+            ),
+        );
+        self
+    }
 }
 
 /// Times and values of a log field, for lookups by time.
@@ -529,6 +565,7 @@ pub fn analyse(log: &Log) -> Result<NoiseReport, String> {
         peaks,
         notches,
         notes,
+        blades: None,
     })
 }
 
@@ -891,6 +928,12 @@ mod tests {
         assert!(harmonic(1) && harmonic(2), "{classes:?}");
         // The sample's notch is disabled.
         assert!(r.notches.is_empty());
+        // With a two-blade build, harmonic 2 is named as the blade-pass frequency.
+        let named = r.clone().with_blades(2);
+        assert!(named.findings[0].contains("blade-pass frequency") && named.findings[0].contains("turn the harmonic notch on"), "{:?}", named.findings);
+        assert_eq!(named.blades, Some(2));
+        // No such harmonic among the peaks: nothing is added.
+        assert_eq!(r.clone().with_blades(7).findings, r.findings);
         assert!(r.peaks.iter().all(|p| p.notch_covered != Some(true)));
         assert!(!r.spectrogram.time_s.is_empty());
     }
