@@ -104,9 +104,14 @@ fn started(log: &Log) -> Option<i64> {
 }
 
 pub fn summarize(log: &Log) -> FlightSummary {
-    let (flight, _) = log.flight();
     let noise = noise::analyse(log).ok();
     let pid = pid::analyse(log).ok();
+    summarize_with(log, noise.as_ref(), pid.as_ref())
+}
+
+/// The summary from analyses already run on the log.
+pub fn summarize_with(log: &Log, noise: Option<&noise::NoiseReport>, pid: Option<&pid::PidReport>) -> FlightSummary {
+    let (flight, _) = log.flight();
     FlightSummary {
         board: log.text_messages().into_iter().find_map(parse_board_line),
         firmware: log.firmware().map(|f| f.text),
@@ -115,11 +120,10 @@ pub fn summarize(log: &Log) -> FlightSummary {
         after_boot_s: log.time_span().map_or(0.0, |s| s.start),
         flight_s: crate::log::total_duration(&flight),
         vibration: readiness::vibration_level(log),
-        noise_pre: noise.as_ref().map(|n| n.noise_rms_pre),
-        noise_post: noise.as_ref().and_then(|n| n.noise_rms_post),
-        hover_hz: noise.as_ref().and_then(|n| n.hover_motor_hz),
+        noise_pre: noise.map(|n| n.noise_rms_pre),
+        noise_post: noise.and_then(|n| n.noise_rms_post),
+        hover_hz: noise.and_then(|n| n.hover_motor_hz),
         axes: pid
-            .as_ref()
             .map(|p| {
                 p.axes
                     .iter()
@@ -132,9 +136,38 @@ pub fn summarize(log: &Log) -> FlightSummary {
                     .collect()
             })
             .unwrap_or_default(),
-        autotune: pid.as_ref().is_some_and(|p| p.axes.iter().any(|a| a.includes_autotune)),
-        params: log.params().iter().filter(|(n, _)| tuning_param(n)).map(|(n, v)| (n.clone(), *v)).collect(),
+        autotune: pid.is_some_and(|p| p.axes.iter().any(|a| a.includes_autotune)),
+        params: params_as_flown(log, flight.first().map(|f| f.start)),
     }
+}
+
+/// The tuning parameters as they were at take-off: the last value logged
+/// before `takeoff`, else the first one. A log's final values can be newer
+/// than the flight (AutoTune saves its gains at the disarm), which would
+/// pin changes on the flight that only made them.
+fn params_as_flown(log: &Log, takeoff: Option<f64>) -> Vec<(String, f64)> {
+    let mut out: std::collections::BTreeMap<String, f64> = std::collections::BTreeMap::new();
+    let parm = log.table("PARM");
+    let rows = parm.and_then(|t| Some((t.text("Name")?, t.num("Value")?, t.time_s()?)));
+    let Some((names, values, times)) = rows else {
+        return log.params().iter().filter(|(n, _)| tuning_param(n)).map(|(n, v)| (n.clone(), *v)).collect();
+    };
+    let t0 = takeoff.unwrap_or(f64::INFINITY);
+    for ((name, value), t) in names.iter().zip(values).zip(&times) {
+        if !tuning_param(name) {
+            continue;
+        }
+        match out.get(name) {
+            None => {
+                out.insert(name.clone(), *value);
+            }
+            Some(_) if *t <= t0 => {
+                out.insert(name.clone(), *value);
+            }
+            Some(_) => {}
+        }
+    }
+    out.into_iter().collect()
 }
 
 /// Tuning parameters that differ between two flights: (name, before, after).
@@ -160,6 +193,26 @@ pub fn changes(before: &FlightSummary, after: &FlightSummary) -> Vec<(String, Op
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parameters_are_the_ones_flown() {
+        // AutoTune saves new gains at the disarm: the flight flew the old ones.
+        use crate::synth::{LogWriter, V};
+        let mut w = LogWriter::new();
+        let parm = w.define("PARM", "QNff", "TimeUS,Name,Value,Default");
+        let ev = w.define("EV", "QB", "TimeUS,Id");
+        let us = |t: f64| V::I((t * 1e6) as i64);
+        w.write(parm, &[us(0.5), V::S("ATC_RAT_PIT_P"), V::F(0.135), V::F(0.135)]);
+        w.write(parm, &[us(0.5), V::S("ATC_RAT_RLL_P"), V::F(0.135), V::F(0.135)]);
+        w.write(ev, &[us(10.0), V::I(10)]);
+        w.write(ev, &[us(100.0), V::I(11)]);
+        w.write(parm, &[us(100.5), V::S("ATC_RAT_PIT_P"), V::F(0.046), V::F(0.135)]);
+        let log = Log::from_bytes(&w.into_bytes());
+        let flown = params_as_flown(&log, Some(10.0));
+        let get = |n: &str| flown.iter().find(|(k, _)| k == n).map(|(_, v)| *v as f32);
+        assert_eq!((get("ATC_RAT_PIT_P"), get("ATC_RAT_RLL_P")), (Some(0.135), Some(0.135)));
+        assert_eq!(log.param("ATC_RAT_PIT_P").map(|v| v as f32), Some(0.046), "the log's final value is the saved one");
+    }
 
     #[test]
     fn board_lines() {

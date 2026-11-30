@@ -358,6 +358,12 @@ fn tools() -> Vec<Value> {
         tool("frame_and_hardware", "Frame and layout, ESC protocol and firmware, bidirectional DShot, motor poles, spin armed/min, board orientation, battery monitor, with checks.", none.clone(), &[]),
         tool("motor_layout", "The frame's motors in test order, where each sits and which way it should spin.", none.clone(), &[]),
         tool(
+            "compare_flights",
+            "Compares two or more downloaded logs (`paths`, e.g. from flight_history) against the one at index `reference` (default 0): each flight's numbers (vibration, gyro noise, hover motor frequency and throttle, motor balance, step response per axis), the tuning parameters changed against the reference, and what changed in words. Each flight's parameters are the ones it flew with, not ones saved after it (AutoTune saves at the disarm).",
+            json!({ "paths": { "type": "array", "items": { "type": "string" } }, "reference": { "type": "integer" } }),
+            &["paths"],
+        ),
+        tool(
             "drone_profile",
             "The connected drone's build as the pilot entered it in ArduTune: frame size, take-off weight, prop size and blade count, motor KV, ESC firmware, battery cells, chemistry and capacity, filled from its parameters where not entered; which fields are still missing; and parameter changes the build implies (battery range, capacity, DShot ESC type), which propose_recommendation can propose with source \"profile\". Use it instead of asking the pilot for the build.",
             none.clone(),
@@ -464,6 +470,18 @@ fn call_tool<R: Runtime>(app: &AppHandle<R>, name: &str, args: &Value) -> Result
         "frame_and_hardware" => block(vehicle::vehicle_config(app)),
         "motor_layout" => block(vehicle::motor_layout(app)),
         "drone_profile" => block(vehicle::drone_profile(app)),
+        "compare_flights" => {
+            let paths: Vec<String> = serde_json::from_value(args.get("paths").cloned().unwrap_or_default()).map_err(|e| format!("`paths`: {e}"))?;
+            let reference = args.get("reference").and_then(Value::as_u64).map(|r| r as usize);
+            // Without the SVG overlays, which an assistant can't read.
+            block(crate::compare::compare_flights(app, paths, None, reference)).map(|mut c| {
+                if let Some(o) = c.as_object_mut() {
+                    o.remove("noise_svg");
+                    o.remove("steps_svg");
+                }
+                c
+            })
+        }
         "autotune_status" => block(vehicle::autotune_status(app, num(args, "prop_in"))),
         "initial_tune" => {
             let input = serde_json::from_value(json!({

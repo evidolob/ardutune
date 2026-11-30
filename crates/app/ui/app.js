@@ -6,7 +6,7 @@ const invoke = (cmd, args = {}) => tauri.core.invoke(cmd, args);
 /** The web app (`crates/web`): log analysis, and the vehicle over Web Serial. */
 const WEB = !!window.ARDUTUNE_WEB;
 /** Pages the web app can't offer yet: they need the computer's files or firmware downloads. */
-const WEB_DESKTOP_ONLY = new Set(["firmware", "accel", "history", "params", "assistant"]);
+const WEB_DESKTOP_ONLY = new Set(["firmware", "accel", "history", "compare", "params", "assistant"]);
 const DESKTOP_URL = "https://github.com/evidolob/ardutune/releases";
 
 /** Views that analyse the open log. */
@@ -39,7 +39,7 @@ const NAV = [
     ],
   ],
   ["Configuration", [["allparams", "Parameters"], ["params", "Backups"]]],
-  ["Tuning", [["vlogs", "Logs on vehicle"], ["history", "Flight history"], ["autotune", "AutoTune"]]],
+  ["Tuning", [["vlogs", "Logs on vehicle"], ["history", "Flight history"], ["compare", "Compare flights"], ["autotune", "AutoTune"]]],
   ["Log analysis", ["log", ["overview", "Readiness"], ["noise", "Noise"], ["filters", "Filters"], ["pid", "PIDs"]]],
   ["Troubleshoot", [["diagnose", "Crash diagnosis"]]],
   ["Assistant", [["assistant", "AI assistant"]]],
@@ -93,6 +93,7 @@ const state = {
   history: null, // flight history: logs grouped by vehicle
   historyBusy: false,
   historyOpen: new Set(), // flights whose parameter changes are shown
+  compare: { selected: [], reference: null, extra: [], result: null, running: false }, // flights to compare (paths), the reference path
   vehicleBusy: null, // text while a vehicle task runs
   modal: null,
   toast: null,
@@ -160,7 +161,7 @@ function go(view, inWizard = false) {
   if (view === "vlogs" && state.vehicle && !state.vehicleLogs) refreshVehicleLogs();
   if (view === "vlogs" && state.vehicle) refreshSummary();
   if (view === "params") refreshBackups();
-  if (view === "history") refreshHistory();
+  if (view === "history" || (view === "compare" && !state.history)) refreshHistory();
   if (view === "prearm" && state.vehicle && !state.arming && !state.vehicleBusy) armingCheck();
   if (view === "setup" && state.vehicle && !state.setup && !state.vehicleBusy) setupGuide();
   if (view === "motors" && state.vehicle && !state.motors.layout && !state.vehicleBusy) loadMotors();
@@ -1019,6 +1020,10 @@ const actions = {
   checkMotors,
   writeMotors: () => writeChanges("motors", "motor order and direction fixes", null, { observations: observations() }),
   saveBuild: () => saveBuild(),
+  runCompare: () => runCompare(),
+  compareAddLog: () => compareAddLog(),
+  compareClear: () => set({ compare: { ...state.compare, selected: [], reference: null, result: null } }),
+  goCompare: () => go("compare"),
   openWizard: (d) => openWizard(d.step || null),
   wizardGo: (d) => wizardGo(d.step),
   wizardNext: () => wizardNext(),
@@ -1163,6 +1168,14 @@ document.addEventListener("input", (e) => {
 });
 
 document.addEventListener("change", (e) => {
+  const cmp = e.target.dataset.cmp;
+  if (cmp !== undefined) {
+    const c = state.compare;
+    const selected = e.target.checked ? [...c.selected.filter((p) => p !== cmp), cmp] : c.selected.filter((p) => p !== cmp);
+    const reference = selected.includes(c.reference) ? c.reference : (selected[0] ?? null);
+    set({ compare: { ...c, selected, reference, result: null } });
+  }
+  if (e.target.name === "cmpref") set({ compare: { ...state.compare, reference: e.target.value, result: null } });
   const f = e.target.dataset.pfilter;
   if (f === "group") set({ pfilter: { ...state.pfilter, group: e.target.value } });
   else if (f) set({ pfilter: { ...state.pfilter, [f]: e.target.checked } });
@@ -1572,9 +1585,12 @@ function historyView() {
     </div>`;
   const groups = state.history;
   if (!groups) return head + busy("Reading flight logs…");
+  const n = state.compare.selected.length;
+  const bar = n ? `<div class="banner info">${n} flight${n === 1 ? "" : "s"} picked to compare. ${n >= 2 ? `<button class="btn primary" data-action="goCompare">Compare them</button>` : "Pick one more."} <button class="link" data-action="compareClear">clear</button></div>` : "";
   if (!groups.length) return head + `<div class="card"><div class="muted">No logs yet. Download some from Logs on vehicle, or add log files.</div></div>`;
   return (
     head +
+    bar +
     (state.historyBusy ? busy("Reading new logs…") : "") +
     groups
       .map((g) => {
@@ -1611,10 +1627,11 @@ function historyView() {
               <td class="num">${cell(s.noise_pre, prev?.summary.noise_pre, 1)} → ${cell(s.noise_post, prev?.summary.noise_post, 1)}</td>
               <td class="num">${axes}${osc.length ? `<div class="warn-text">oscillation: ${esc(osc.join(", "))}</div>` : ""}</td>
               <td style="white-space:nowrap">${changes}</td>
+              <td><label class="muted" title="Compare this flight"><input type="checkbox" data-cmp="${esc(f.path)}" ${state.compare.selected.includes(f.path) ? "checked" : ""}> compare</label></td>
             </tr>
             ${
               open
-                ? `<tr class="note"><td colspan="5"><table class="changes"><tr><th>Parameter</th><th class="num">Before</th><th></th><th class="num">This flight</th></tr>${f.changes
+                ? `<tr class="note"><td colspan="6"><table class="changes"><tr><th>Parameter</th><th class="num">Before</th><th></th><th class="num">This flight</th></tr>${f.changes
                     .map(([n, b, a]) => `<tr><td class="mono">${esc(n)}</td><td class="num">${fmt(b)}</td><td class="arrow">→</td><td class="num new">${fmt(a)}</td></tr>`)
                     .join("")}</table></td></tr>`
                 : ""
@@ -1637,7 +1654,7 @@ function historyView() {
               : ""
           }
           <div class="scroll-x"><table>
-            <tr><th>Flight</th><th class="num">Vibration<div class="muted">m/s²</div></th><th class="num">Gyro noise<div class="muted">before → after filters, deg/s</div></th><th class="num">Overshoot<div class="muted">roll / pitch / yaw, %</div></th><th>Tuning changes</th></tr>
+            <tr><th>Flight</th><th class="num">Vibration<div class="muted">m/s²</div></th><th class="num">Gyro noise<div class="muted">before → after filters, deg/s</div></th><th class="num">Overshoot<div class="muted">roll / pitch / yaw, %</div></th><th>Tuning changes</th><th></th></tr>
             ${rows}
           </table></div>
         </div>`;
@@ -2997,6 +3014,106 @@ function accelView() {
     </div>`;
 }
 
+// ---------- comparing flights ----------
+
+/** Every flight from Flight history, by path: { label, drone, autotune, minutes }. */
+function historyFlights() {
+  const out = new Map();
+  for (const g of state.history ?? []) {
+    for (const f of g.flights) out.set(f.path, { label: `#${f.number} · ${f.when ?? "no GPS time"}`, drone: g.label, autotune: f.summary.autotune, flight_s: f.summary.flight_s });
+  }
+  return out;
+}
+
+function compareLabel(path) {
+  return historyFlights().get(path)?.label ?? path.split(/[\\/]/).pop();
+}
+
+async function compareAddLog() {
+  const path = await invoke("pick_file", { kind: "log" });
+  if (!path) return;
+  const c = state.compare;
+  set({ compare: { ...c, extra: [...new Set([...c.extra, path])], selected: [...c.selected.filter((p) => p !== path), path], reference: c.reference ?? path, result: null } });
+}
+
+async function runCompare() {
+  const c = state.compare;
+  if (c.selected.length < 2) return toast("Pick at least two flights.");
+  const reference = Math.max(0, c.selected.indexOf(c.reference));
+  set({ compare: { ...c, running: true } });
+  try {
+    const result = await invoke("compare_flights", { paths: c.selected, labels: c.selected.map(compareLabel), reference });
+    set({ compare: { ...state.compare, result, running: false } });
+  } catch (e) {
+    set({ compare: { ...state.compare, running: false } });
+    toast(e);
+  } finally {
+    hideProgress();
+  }
+}
+
+function compareView() {
+  const head = `<h1>Compare flights</h1><p class="lead">Two or more flights side by side against a reference flight: what was changed between them, what that did to noise, vibration and the step response, and the noise and steps overlaid. Usually flights of one drone, before and after a change.</p>`;
+  const c = state.compare;
+  const flights = historyFlights();
+  const pick = (path) => `<label><input type="checkbox" data-cmp="${esc(path)}" ${c.selected.includes(path) ? "checked" : ""}> ${esc(compareLabel(path))}</label>`;
+  const byDrone = (state.history ?? [])
+    .filter((g) => g.flights.length)
+    .map(
+      (g) => `<div class="cmpgroup"><div class="title">${esc(g.label)}</div>${g.flights
+        .map((f) => `<div>${pick(f.path)} <span class="muted">${minutes(f.summary.flight_s)}${f.summary.autotune ? " · AutoTune" : ""}</span></div>`)
+        .join("")}</div>`,
+    )
+    .join("");
+  const extra = c.extra.filter((p) => !flights.has(p)).map((p) => `<div>${pick(p)}</div>`).join("");
+  const picker = `<div class="card"><h2>Flights</h2>
+    ${state.history ? byDrone || `<p class="muted">No flights in Flight history yet.</p>` : busy("Reading flight logs…")}
+    ${extra ? `<div class="cmpgroup"><div class="title">Other log files</div>${extra}</div>` : ""}
+    <div class="actions"><button class="btn" data-action="compareAddLog">Add a log file…</button></div></div>`;
+  const chosen = c.selected.length
+    ? `<div class="card"><h2>Reference</h2><p class="muted">The flight the others are compared with, usually the one before a change.</p>
+        ${c.selected.map((p) => `<label class="cmpref"><input type="radio" name="cmpref" value="${esc(p)}" ${p === c.reference ? "checked" : ""}> ${esc(compareLabel(p))}</label>`).join("")}
+        <div class="actions"><button class="btn primary" data-action="runCompare" ${c.selected.length < 2 || c.running ? "disabled" : ""}>Compare ${c.selected.length} flights</button> <button class="link" data-action="compareClear">clear</button>
+        <span class="hint">Each flight is analysed once; large logs take a few seconds the first time.</span></div></div>`
+    : "";
+  return head + `<div class="configgrid"><div>${picker}</div><div>${chosen}</div></div>` + (c.running ? busy("Analysing the flights…") : "") + (c.result ? compareResult(c.result) : "");
+}
+
+function compareResult(r) {
+  const cards = r.cards;
+  const ref = cards[r.reference];
+  const against = r.against
+    .map((a) => {
+      const k = cards[a.index];
+      const changes = a.changes.length
+        ? `<table class="changes"><tr><th>Parameter</th><th class="num">${esc(ref.label)}</th><th></th><th class="num">${esc(k.label)}</th></tr>${a.changes
+            .map(([n, b, v]) => `<tr><td class="mono">${esc(n)}</td><td class="num">${b === null ? "–" : fmt(b)}</td><td class="arrow">→</td><td class="num new">${v === null ? "–" : fmt(v)}</td></tr>`)
+            .join("")}</table>`
+        : `<p class="muted">No tuning parameters changed.</p>`;
+      return `<div class="card"><h2>${esc(k.label)} <span class="muted">against ${esc(ref.label)}</span></h2>
+        <ul class="plain">${a.findings.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
+        <h3>What changed</h3>${changes}</div>`;
+    })
+    .join("");
+  const val = (v, digits = 0, unit = "") => (v === null || v === undefined ? "–" : `${num(v, digits)}${unit}`);
+  const axisVal = (k, axis, field, digits = 0, unit = "") => val(k.axes.find((a) => a.axis === axis)?.[field], digits, unit);
+  const rows = [
+    ["Flight time", (k) => minutes(k.flight_s)],
+    ["Vibration", (k) => val(k.vibration, 0, " m/s²")],
+    ["Gyro noise before → after filters", (k) => `${val(k.noise_pre, 1)} → ${val(k.noise_post, 1)} deg/s`],
+    ["Motor noise in hover", (k) => val(k.hover_hz, 0, " Hz")],
+    ["Hover throttle", (k) => val(k.hover_throttle === null ? null : k.hover_throttle * 100, 0, "%")],
+    ["Motor outputs apart", (k) => val(k.motor_spread_pct, 0, "%")],
+    ...["roll", "pitch", "yaw"].map((ax) => [`${ax[0].toUpperCase()}${ax.slice(1)}: overshoot, delay`, (k) => `${axisVal(k, ax, "overshoot_pct", 0, "%")}, ${axisVal(k, ax, "delay_ms", 0, " ms")}`]),
+  ];
+  const table = `<div class="card"><h2>Side by side</h2><div class="scroll-x"><table>
+    <tr><th></th>${cards.map((k, i) => `<th class="num">${esc(k.label)}${i === r.reference ? `<div class="muted">reference</div>` : ""}${k.autotune ? `<div class="muted">AutoTune</div>` : ""}</th>`).join("")}</tr>
+    ${rows.map(([label, get]) => `<tr><td>${esc(label)}</td>${cards.map((k) => `<td class="num">${get(k)}</td>`).join("")}</tr>`).join("")}
+  </table></div></div>`;
+  const plots = [r.noise_svg, r.steps_svg].filter(Boolean).map((svg) => `<div class="card"><div class="plot">${svg}</div></div>`).join("");
+  return against + table + plots;
+}
+
 // ---------- guided first setup ----------
 
 /** [id, title, page]: the Initial setup pages in order, plus naming and the first hover. */
@@ -3659,6 +3776,8 @@ function content() {
       return tuneView();
     case "build":
       return buildView();
+    case "compare":
+      return compareView();
     case "accel":
       return accelView();
     case "battery":

@@ -5,6 +5,7 @@
 
 mod analysis;
 mod backups;
+mod compare;
 mod drones;
 mod firmware;
 mod history;
@@ -31,6 +32,9 @@ pub struct AppState {
     pub pending: Mutex<Option<vehicle::Pending>>,
     pub firmware: Mutex<Option<firmware::PendingFirmware>>,
     pub mcp: Mutex<mcp::State>,
+    /// Flights analysed for comparing, by file (with its size and time, so
+    /// a changed file is analysed again).
+    pub flights: Mutex<std::collections::HashMap<String, compare::Cached>>,
 }
 
 /// Locks a mutex, recovering the data if a panicking command poisoned it.
@@ -148,6 +152,7 @@ fn setup<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             vehicle::autotune_status,
             vehicle::logging_status,
             vehicle::drone_profile,
+            compare::compare_flights,
             vehicle::accel_status,
             vehicle::battery_page,
             vehicle::accel_cal_start,

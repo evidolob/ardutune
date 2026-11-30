@@ -471,3 +471,117 @@ pub fn render_pid(r: &PidReport) -> String {
     s += "</svg>\n";
     s
 }
+
+/// Colours for flights in a comparison: the reference first (dark grey).
+pub const FLIGHT_COLOURS: [&str; 6] = ["#374151", "#c2410c", "#1d4ed8", "#15803d", "#7c3aed", "#0891b2"];
+
+/// Gyro noise of several flights on one chart, after the filters where the
+/// log has it (`(label, spectrum, after filters)`), with each flight's notch
+/// centre frequencies marked.
+pub fn render_noise_overlay(flights: &[(&str, &crate::noise::Spectrum, bool, Vec<f64>)]) -> String {
+    const TOP: f64 = 48.0;
+    const PH: f64 = 340.0;
+    const HEIGHT: f64 = TOP + PH + 60.0;
+    let plot_w = W - LEFT - RIGHT;
+    let fmax = flights.iter().filter_map(|(_, sp, _, _)| sp.freq_hz.last().copied()).fold(0.0, f64::max).clamp(50.0, 400.0);
+    let curves: Vec<Vec<(f64, f64)>> = flights
+        .iter()
+        .map(|(_, sp, _, _)| sp.freq_hz.iter().copied().zip(sp.total_db()).filter(|(f, d)| *f >= 10.0 && *f <= fmax && d.is_finite()).collect())
+        .collect();
+    let all: Vec<f64> = curves.iter().flatten().map(|(_, d)| *d).collect();
+    let (lo, hi) = (all.iter().copied().fold(f64::INFINITY, f64::min), all.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+    let (y0, y1) = if lo.is_finite() { ((lo / 10.0).floor() * 10.0, (hi / 10.0).ceil() * 10.0 + 5.0) } else { (-60.0, 20.0) };
+    let x_of = |f: f64| LEFT + f / fmax * plot_w;
+    let y_of = |v: f64| TOP + (y1 - v.clamp(y0, y1)) / (y1 - y0) * PH;
+    let mut s = String::new();
+    let _ = writeln!(
+        s,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {HEIGHT}" width="{W}" height="{HEIGHT}" font-family="system-ui, sans-serif" font-size="12">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="{LEFT}" y="24" font-size="16" font-weight="600" fill="#111827">Gyro noise by flight (dashed lines: each flight's notch)</text>"##
+    );
+    grid(&mut s, LEFT, TOP, plot_w, PH, 0.0, fmax, y0, y1, &x_of, &y_of, "Frequency (Hz)", "Power (dB)");
+    for (i, ((label, _, post, notches), pts)) in flights.iter().zip(&curves).enumerate() {
+        let colour = FLIGHT_COLOURS[i % FLIGHT_COLOURS.len()];
+        for f in notches.iter().filter(|f| **f > 0.0 && **f < fmax) {
+            let _ = writeln!(
+                s,
+                r##"<line x1="{x:.1}" y1="{TOP}" x2="{x:.1}" y2="{:.1}" stroke="{colour}" stroke-dasharray="3 4" opacity="0.7"/>"##,
+                TOP + PH,
+                x = x_of(*f)
+            );
+        }
+        let line: Vec<String> = pts.iter().map(|(f, d)| format!("{:.1},{:.1}", x_of(*f), y_of(*d))).collect();
+        let _ = writeln!(s, r##"<polyline fill="none" stroke="{colour}" stroke-width="{}" points="{}"/>"##, if i == 0 { 2.5 } else { 1.8 }, line.join(" "));
+        let ly = TOP + 18.0 + 18.0 * i as f64;
+        let what = if *post { "after filters" } else { "before filters" };
+        let _ = writeln!(
+            s,
+            r##"<line x1="{:.1}" y1="{ly}" x2="{:.1}" y2="{ly}" stroke="{colour}" stroke-width="2"/><text x="{:.1}" y="{:.1}" fill="#111827">{}{} ({what})</text>"##,
+            W - RIGHT - 330.0,
+            W - RIGHT - 306.0,
+            W - RIGHT - 300.0,
+            ly + 4.0,
+            xml(label),
+            if i == 0 { ", reference" } else { "" }
+        );
+    }
+    s += "</svg>\n";
+    s
+}
+
+/// One axis of a step-response overlay: its name, then (flight's colour
+/// slot, label, response) for each flight.
+pub type AxisCurves<'a> = (&'a str, Vec<(usize, &'a str, &'a crate::pid::StepResponse)>);
+
+/// Step responses of several flights, one panel per axis.
+pub fn render_steps_overlay(axes: &[AxisCurves]) -> String {
+    const TOP: f64 = 48.0;
+    const PH: f64 = 220.0;
+    const GAP: f64 = 70.0;
+    let n = axes.len().max(1) as f64;
+    let height = TOP + n * (PH + GAP) + 10.0;
+    let plot_w = W - LEFT - RIGHT;
+    let tmax = crate::pid::RESPONSE_S * 1000.0;
+    let mut s = String::new();
+    let _ = writeln!(
+        s,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {height}" width="{W}" height="{height}" font-family="system-ui, sans-serif" font-size="12">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="{LEFT}" y="24" font-size="16" font-weight="600" fill="#111827">Step response by flight</text>"##
+    );
+    for (k, (axis, flights)) in axes.iter().enumerate() {
+        let top = TOP + k as f64 * (PH + GAP) + 16.0;
+        let peak = flights.iter().flat_map(|(_, _, st)| st.response.iter().copied()).fold(1.2, f64::max).min(2.5);
+        let (y0, y1) = (0.0, (peak * 10.0).ceil() / 10.0 + 0.1);
+        let x_of = |ms: f64| LEFT + ms / tmax * plot_w;
+        let y_of = |v: f64| top + (y1 - v.clamp(y0, y1)) / (y1 - y0) * PH;
+        let _ = writeln!(s, r##"<text x="{LEFT}" y="{:.1}" font-size="14" font-weight="600" fill="#111827">{}</text>"##, top - 6.0, xml(axis));
+        grid(&mut s, LEFT, top, plot_w, PH, 0.0, tmax, y0, y1, &x_of, &y_of, "Time (ms)", "Rate / target");
+        let _ =
+            writeln!(s, r##"<line x1="{LEFT}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#111827" stroke-dasharray="4 3"/>"##, y_of(1.0), W - RIGHT, y_of(1.0));
+        for (j, (i, label, st)) in flights.iter().enumerate() {
+            let colour = FLIGHT_COLOURS[i % FLIGHT_COLOURS.len()];
+            let pts: Vec<String> = st.time_s.iter().zip(&st.response).map(|(t, v)| format!("{:.1},{:.1}", x_of(t * 1000.0), y_of(*v))).collect();
+            let _ = writeln!(s, r##"<polyline fill="none" stroke="{colour}" stroke-width="2" points="{}"/>"##, pts.join(" "));
+            let ly = top + 16.0 + 16.0 * j as f64;
+            let _ = writeln!(
+                s,
+                r##"<line x1="{:.1}" y1="{ly}" x2="{:.1}" y2="{ly}" stroke="{colour}" stroke-width="2"/><text x="{:.1}" y="{:.1}" fill="#111827">{}: overshoot {:.0}%</text>"##,
+                W - RIGHT - 330.0,
+                W - RIGHT - 306.0,
+                W - RIGHT - 300.0,
+                ly + 4.0,
+                xml(label),
+                st.overshoot_pct
+            );
+        }
+    }
+    s += "</svg>\n";
+    s
+}
+
+/// Text safe inside SVG.
+fn xml(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}

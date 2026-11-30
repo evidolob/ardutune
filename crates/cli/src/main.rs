@@ -90,6 +90,21 @@ enum Cmd {
         #[command(flatten)]
         apply_opts: ApplyArgs,
     },
+    /// Compare flights side by side against a reference: parameter changes, what changed, overlays
+    Compare {
+        /// Two or more logs, usually of one drone
+        #[arg(required = true, num_args = 2..)]
+        logs: Vec<PathBuf>,
+        /// Which log is the reference (1 = the first)
+        #[arg(long, default_value_t = 1)]
+        reference: usize,
+        /// Write the noise and step-response overlays as SVG files into this folder
+        #[arg(long, value_name = "DIR")]
+        svg: Option<PathBuf>,
+        /// Print the comparison as JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Analyse rate-loop PIDs: step response, oscillation, PID terms, AutoTune results
     Pid {
         log: PathBuf,
@@ -371,6 +386,7 @@ fn main() -> Result<()> {
                 }
             }
         }
+        Cmd::Compare { logs, reference, svg, json } => compare_logs(&logs, reference, svg.as_deref(), json)?,
         Cmd::Pid { log, json, svg, apply, pick, apply_opts } => {
             let r = pid::analyse(&open(&log)?).map_err(anyhow::Error::msg)?;
             if json {
@@ -596,6 +612,58 @@ fn apply_recommendations(conn: &str, report: &Report, opts: &ApplyOptions) -> Re
         .map(|c| Wanted { name: c.name, value: c.value, reason: Some(c.reason) })
         .collect();
     vehicle::apply(&mut link, &params, &wanted, opts)
+}
+
+fn compare_logs(logs: &[PathBuf], reference: usize, svg: Option<&std::path::Path>, json: bool) -> Result<()> {
+    use ardutune_core::compare;
+    let flights: Vec<compare::Flight> = logs
+        .iter()
+        .map(|p| {
+            eprintln!("Analysing {} ...", p.display());
+            open(p).map(|log| compare::analyse(&log, p.file_stem().map_or_else(|| p.display().to_string(), |s| s.to_string_lossy().into_owned())))
+        })
+        .collect::<Result<_>>()?;
+    let c = compare::compare(&flights, reference.saturating_sub(1)).map_err(anyhow::Error::msg)?;
+    if json {
+        println!("{}", serde_json::to_string(&c)?);
+        return Ok(());
+    }
+    let opt = |v: Option<f64>, digits: usize| v.map_or_else(|| "-".to_owned(), |x| format!("{x:.digits$}"));
+    println!("{:<34} {:>7} {:>6} {:>10} {:>9} {:>7} {:>7}", "Flight", "flight", "vibe", "noise post", "hover Hz", "hover%", "motors");
+    for (i, k) in c.cards.iter().enumerate() {
+        let mark = if i == c.reference { "*" } else { " " };
+        println!(
+            "{mark}{:<33} {:>6.0}s {:>6} {:>10} {:>9} {:>7} {:>6}%",
+            k.label,
+            k.flight_s,
+            opt(k.vibration, 0),
+            opt(k.noise_post.or(k.noise_pre), 1),
+            opt(k.hover_hz, 0),
+            opt(k.hover_throttle.map(|h| h * 100.0), 0),
+            opt(k.motor_spread_pct, 0)
+        );
+    }
+    for a in &c.against {
+        println!("\n{} against the reference:", c.cards[a.index].label);
+        for (name, before, after) in &a.changes {
+            let v = |x: &Option<f64>| x.map_or_else(|| "unset".to_owned(), ardutune_core::params::format_value);
+            println!("  {name:<20} {} -> {}", v(before), v(after));
+        }
+        for f in &a.findings {
+            println!("  - {f}");
+        }
+    }
+    if let Some(dir) = svg {
+        std::fs::create_dir_all(dir)?;
+        if let Some(s) = &c.noise_svg {
+            std::fs::write(dir.join("compare-noise.svg"), s)?;
+        }
+        if let Some(s) = &c.steps_svg {
+            std::fs::write(dir.join("compare-steps.svg"), s)?;
+        }
+        println!("\nOverlays written to {}", dir.display());
+    }
+    Ok(())
 }
 
 fn mock_vehicle(listen: &str) -> Result<()> {

@@ -19,7 +19,7 @@ use crate::{blocking, data_dir, lock, AppState, CmdResult, Reporter};
 
 const CACHE: &str = ".ardutune-summaries.json";
 /// Bump when [`FlightSummary`] changes, so old summaries are recomputed.
-const CACHE_VERSION: u32 = 2;
+const CACHE_VERSION: u32 = 3;
 
 #[derive(Serialize, Deserialize, Default)]
 struct Cache {

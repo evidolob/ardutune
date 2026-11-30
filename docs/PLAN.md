@@ -672,6 +672,29 @@ responds to changes than any single flight.
 - Keep it fast with several large logs: analyse in the background and cache
   per log (Flight history's summary cache is a start).
 
+Done, first part: Compare flights (Tuning), in the desktop app, the CLI
+(`ardutune compare a.bin b.bin …`) and for the AI assistant
+(`compare_flights`).
+- Pick flights from Flight history (also with a "compare" tick there) or any
+  log file; choose the reference.
+- For each flight against the reference: the tuning parameters changed,
+  and what changed in words (noise before or after the filters,
+  vibration, overshoot, delay and rise time per axis, an oscillation
+  appearing or going, hover throttle, motor balance), tied to the
+  parameter group that changed.
+- Side by side: flight time, vibration, gyro noise, hover motor frequency,
+  hover throttle, motor balance, overshoot and delay per axis.
+- Overlays: gyro noise with each flight's notch, step responses per axis.
+- Each flight is analysed once per file and cached.
+- A flight's parameters are now the ones it flew with, in Flight history
+  too: the values logged before take-off, not ones saved after it (an
+  AutoTune flight had been credited with the gains it saved at the
+  disarm).
+
+Not yet: the analysis pages (Noise, Filters, PIDs) showing several logs,
+the sidebar's list of compared logs, how noise moves with throttle and
+voltage across flights, and which flight responded best.
+
 ## MCP server and a Claude extension
 
 Put an MCP (Model Context Protocol) server in the desktop app, and package a

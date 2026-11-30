@@ -1626,3 +1626,23 @@ a.card {
 .wizbar .spacer {
   flex: 1;
 }
+
+/* Compare flights: the flights to pick, by drone. */
+.cmpgroup {
+  margin-bottom: 10px;
+}
+
+.cmpgroup .title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.cmpgroup label,
+label.cmpref {
+  cursor: pointer;
+}
+
+label.cmpref {
+  display: block;
+  margin: 4px 0;
+}
