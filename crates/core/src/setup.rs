@@ -703,7 +703,7 @@ fn sensors(p: Param, live: &Live) -> Step {
                 items.push(item(
                     Status::Fail,
                     format!("Compass {n} ({kind}) not calibrated"),
-                    "Calibrate outdoors with the battery mounted, away from metal (ArduTune's Compass calibration), then reboot.",
+                    "Calibrate outdoors with the battery mounted, away from metal (ArduTune's Compass and GPS page), then reboot.",
                 ));
             } else {
                 let size = ofs.iter().map(|v| v * v).sum::<f64>().sqrt();

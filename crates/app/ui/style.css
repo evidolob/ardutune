@@ -1562,3 +1562,11 @@ a.card {
   color: var(--text);
   font-weight: 600;
 }
+
+/* A page section that was a page of its own (Serial ports in Frame and hardware, GPS after the compass). */
+.pagesection {
+  font-size: 18px;
+  margin: 28px 0 6px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}

@@ -38,7 +38,7 @@ pub fn from_params(param: impl Fn(&str) -> Option<f64>, source: &str, ctx: &Cont
                 .collect()
         }),
         // Fixes from the GPS page, by check: "gps:<index>".
-        "gps" => ctx.last_gps.ok_or_else(|| "Open the GPS page first.".to_owned()).and_then(|page| {
+        "gps" => ctx.last_gps.ok_or_else(|| "Open the Compass and GPS page first.".to_owned()).and_then(|page| {
             let check = rest.parse::<usize>().ok().and_then(|i| page.checks.get(i)).ok_or("That GPS problem is gone: look at the page again.")?;
             Ok(check.changes.iter().map(|ch| (ch.name.clone(), ch.value, Some(ch.reason.clone()))).collect())
         }),

@@ -6,7 +6,7 @@ const invoke = (cmd, args = {}) => tauri.core.invoke(cmd, args);
 /** The web app (`crates/web`): log analysis, and the vehicle over Web Serial. */
 const WEB = !!window.ARDUTUNE_WEB;
 /** Pages the web app can't offer yet: they need the computer's files or firmware downloads. */
-const WEB_DESKTOP_ONLY = new Set(["firmware", "compass", "accel", "history", "params", "assistant"]);
+const WEB_DESKTOP_ONLY = new Set(["firmware", "accel", "history", "params", "assistant"]);
 const DESKTOP_URL = "https://github.com/evidolob/ardutune/releases";
 
 /** Views that analyse the open log. */
@@ -28,12 +28,10 @@ const NAV = [
       ["firmware", "Firmware"],
       ["build", "Drone build"],
       ["config", "Frame and hardware"],
-      ["ports", "Serial ports"],
       ["motors", "Motor test"],
       ["rc", "Radio"],
       ["accel", "Accelerometer"],
-      ["compass", "Compass"],
-      ["gps", "GPS"],
+      ["compass", "Compass and GPS"],
       ["battery", "Battery and failsafes"],
       ["tune", "Initial tune"],
       ["prearm", "Pre-arm check"],
@@ -150,6 +148,9 @@ async function analyse(kind) {
 }
 
 function go(view) {
+  // Folded into other pages: GPS into Compass and GPS, serial ports into Frame and hardware.
+  if (view === "gps") view = "compass";
+  if (view === "ports") view = "config";
   set({ view, modal: null });
   if (["diagnose", "noise", "filters", "pid"].includes(view)) analyse(view);
   if (view === "connection" && !state.ports) refreshPorts();
@@ -162,9 +163,11 @@ function go(view) {
   if (view === "motors" && state.vehicle && !state.motors.layout && !state.vehicleBusy) loadMotors();
   if (view === "tune" && state.vehicle && !state.tune.pack && !state.vehicleBusy) loadPack();
   if (view === "rc" && state.vehicle) pollRc();
-  if (view === "gps" && state.vehicle) pollGps();
-  if (view === "ports" && state.vehicle) pollPorts();
-  if (view === "config" && state.vehicle) loadConfig();
+  if (view === "compass" && state.vehicle) pollGps();
+  if (view === "config" && state.vehicle) {
+    loadConfig();
+    pollPorts();
+  }
   if (view === "autotune" && state.vehicle) loadAutotune();
   if (view === "build" && state.vehicle) refreshSummary();
   if (view === "accel" && state.vehicle) loadAccel();
@@ -586,7 +589,7 @@ async function pollPorts() {
   if (state.serial.polling) return;
   state.serial.polling = true;
   try {
-    while (state.view === "ports" && state.vehicle) {
+    while (state.view === "config" && state.vehicle) {
       if (!state.vehicleBusy && !["planning", "writing"].includes(state.modal?.stage)) {
         const view = await invoke("serial_status");
         set({ serial: { ...state.serial, view } });
@@ -605,8 +608,9 @@ async function pollGps() {
   if (state.gps.polling) return;
   state.gps.polling = true;
   try {
-    while (state.view === "gps" && state.vehicle) {
-      if (state.vehicleBusy || ["planning", "writing", "switchListening"].includes(state.modal?.stage)) {
+    while (state.view === "compass" && state.vehicle) {
+      // Not while the compass calibrates: listening to the GPS would swallow its progress reports.
+      if (state.vehicleBusy || state.compass.running || ["planning", "writing", "switchListening"].includes(state.modal?.stage)) {
         await new Promise((r) => setTimeout(r, 300));
         continue;
       }
@@ -2270,10 +2274,11 @@ function configView() {
           </ol>
           <p class="muted">A board with a safety switch needs it pressed (or BRD_SAFETY_DEFLT = 0). Outputs on an IOMCU (the MAIN outputs of Pixhawk-style boards) can't pass through.</p>
           <div class="actions"><button class="btn" data-action="disconnect">Disconnect ArduTune</button></div></div>
-        <div class="card"><h2>Battery voltages</h2><p class="muted">Cell count and low/critical voltages come from the pack: set them on Initial tune, which also sets the starting filters from the prop size.</p>
-          <div class="actions"><button class="btn" data-action="go" data-view="tune">Initial tune</button></div></div>
+        <div class="card"><h2>Battery</h2><p class="muted">The pack comes from the drone build; its low and critical levels, the capacity and the monitor's calibration are on Battery and failsafes.</p>
+          <div class="actions"><button class="btn" data-action="go" data-view="battery">Battery and failsafes</button></div></div>
       </div>
     </div>
+    ${portsView(true)}
     <div class="savebar">
       <span class="muted">${n ? `${n} change${n === 1 ? "" : "s"} staged${reboot ? "; some take effect after a reboot" : ""}` : "No changes"}</span>
       <button class="btn primary" data-action="configWrite" ${n && !state.vehicleBusy ? "" : "disabled"}>Write ${n || ""} change${n === 1 ? "" : "s"}…</button>
@@ -2281,8 +2286,9 @@ function configView() {
     </div>`;
 }
 
-function portsView() {
-  const head = `<h1>Serial ports</h1><p class="lead">What each of the flight controller's serial ports does and what's arriving on it. Set a port up for a GPS, receiver, OSD, ESC telemetry or telemetry radio in one step. Changes take effect after a reboot.</p>`;
+function portsView(embedded = false) {
+  const why = "What each of the flight controller's serial ports does and what's arriving on it. Set a port up for a GPS, receiver, OSD, ESC telemetry or telemetry radio in one step. Changes take effect after a reboot.";
+  const head = embedded ? `<h2 class="pagesection">Serial ports</h2><p class="muted">${why}</p>` : `<h1>Serial ports</h1><p class="lead">${why}</p>`;
   if (!state.vehicle) return head + notConnected("see its serial ports");
   const v = state.serial.view;
   if (!v) return head + busy("Reading the serial ports…");
@@ -2364,8 +2370,10 @@ function gpsUnit(u) {
   </div>`;
 }
 
-function gpsView() {
-  const head = `<h1>GPS</h1><p class="lead">What the GPS sees now, whether it can be trusted, and its settings.</p>`;
+function gpsView(embedded = false) {
+  const head = embedded
+    ? `<h2 class="pagesection">GPS</h2><p class="muted">What the GPS sees now, whether it can be trusted, and its settings.</p>`
+    : `<h1>GPS</h1><p class="lead">What the GPS sees now, whether it can be trusted, and its settings.</p>`;
   if (!state.vehicle) return head + notConnected("see its GPS");
   const pg = state.gps.page;
   if (!pg) return head + busy("Listening to the GPS…");
@@ -2495,8 +2503,19 @@ function coverage(mask) {
   return `<div class="coverage" title="Directions covered">${cells.map((on) => `<span class="${on ? "on" : ""}"></span>`).join("")}</div>`;
 }
 
-function compassView() {
-  const head = `<h1>Compass calibration</h1><p class="lead">The flight controller calibrates every compass while you turn the vehicle through all directions. A good calibration gives a steady heading; a bad one causes "toilet-bowling" and fly-aways in GPS modes.</p>`;
+/** Compass calibration, then the GPS: one setup step, compass first. */
+function compassGpsView() {
+  const head = `<h1>Compass and GPS</h1><p class="lead">Calibrate the compass with everything mounted (battery in place: current and magnets near the compass shift it), then check that the GPS has a good fix.</p>`;
+  if (!state.vehicle) return head + notConnected("calibrate its compass and see its GPS");
+  const compass = WEB
+    ? `<h2 class="pagesection">Compass</h2><div class="banner info">Compass calibration needs the ArduTune desktop app for now.</div>`
+    : compassView(true);
+  return head + compass + gpsView(true);
+}
+
+function compassView(embedded = false) {
+  const why = `The flight controller calibrates every compass while you turn the vehicle through all directions. A good calibration gives a steady heading; a bad one causes "toilet-bowling" and fly-aways in GPS modes.`;
+  const head = embedded ? `<h2 class="pagesection">Compass</h2><p class="muted">${why}</p>` : `<h1>Compass calibration</h1><p class="lead">${why}</p>`;
   if (!state.vehicle) return head + notConnected("calibrate its compass");
   const { cal, running, accepted } = state.compass;
   const how = `<div class="card"><h2>How</h2><ul class="plain">
@@ -3459,9 +3478,9 @@ function content() {
     case "rc":
       return rcView();
     case "gps":
-      return gpsView();
+      return compassGpsView();
     case "ports":
-      return portsView();
+      return configView();
     case "config":
       return configView();
     case "assistant":
@@ -3473,7 +3492,7 @@ function content() {
     case "motors":
       return motorsView();
     case "compass":
-      return compassView();
+      return compassGpsView();
     case "firmware":
       return firmwareView();
     case "allparams":

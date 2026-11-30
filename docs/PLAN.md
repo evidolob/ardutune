@@ -595,8 +595,10 @@ battery inputs removed from Initial tune and AutoTune.
    levels are off), and calibration of the voltage multiplier against a
    voltmeter and of the current scale against what the charger put back.
    Desktop and web.
-7. Compass and GPS on one page; serial ports folded into Frame and
-   hardware.
+7. Done: Compass and GPS on one page (the GPS waits while the compass
+   calibrates, so it doesn't swallow the calibration's reports; on the web
+   only the GPS part works for now), and Serial ports as a section of Frame
+   and hardware. Links to the old pages lead to the merged ones.
 8. The wizard: step list, progress per drone, Next/Back/skip, reboot
    batching, reusing the page renderers.
 9. Web: profiles in browser storage. Started with step 2 (localStorage,
