@@ -19,7 +19,7 @@ const LOG_VIEWS = [
 ];
 /** The sidebar, in the order a build goes: set it up, configure it, tune it from flight logs, and find out what's wrong. */
 const NAV = [
-  ["Initial setup", [["setup", "Setup guide"], ["firmware", "Firmware"], ["config", "Frame and hardware"], ["motors", "Motor test"], ["compass", "Compass calibration"], ["tune", "Initial tune"]]],
+  ["Initial setup", [["build", "Drone build"], ["setup", "Setup guide"], ["firmware", "Firmware"], ["config", "Frame and hardware"], ["motors", "Motor test"], ["compass", "Compass calibration"], ["tune", "Initial tune"]]],
   ["Configuration", [["ports", "Serial ports"], ["rc", "RC channels"], ["gps", "GPS"], ["allparams", "Parameters"], ["params", "Backups"]]],
   ["Tuning", [["vlogs", "Logs on vehicle"], ["history", "Flight history"], ["autotune", "AutoTune"]]],
   ["Log analysis", ["log", ["overview", "Readiness"], ["noise", "Noise"], ["filters", "Filters"], ["pid", "PIDs"]]],
@@ -54,6 +54,8 @@ const state = {
   // RC channels page; modes: staged FLTMODEn changes; seen: per channel {lo, hi, vals} since the page opened
   autotune: { view: null, prop: "" }, // AutoTune page and its sidebar badge; prop: inches as typed
   logging: null, // tuning or normal logs on the vehicle, and the changes to switch
+  profile: null, // the drone's build: { profile, missing, changes }
+  build: { draft: null, calc: {}, showCalc: false }, // Drone build page: fields as typed, weight calculator
   mcp: { status: null, showToken: false }, // AI assistant (MCP server) page
   config: { view: null, staged: {} }, // frame and hardware page; staged: setting edits
   serial: { view: null, polling: false }, // serial ports page (state.ports is the connection list)
@@ -143,6 +145,8 @@ function go(view) {
   if (view === "ports" && state.vehicle) pollPorts();
   if (view === "config" && state.vehicle) loadConfig();
   if (view === "autotune" && state.vehicle) loadAutotune();
+  if (view === "build" && state.vehicle) refreshSummary();
+  if (view === "tune" && state.vehicle && !state.profile) refreshSummary();
   if (view === "assistant") loadMcp();
   if (view === "allparams" && state.vehicle && !state.ptable && !state.vehicleBusy) loadParams();
   if (view === "firmware" && state.vehicle && !state.fw && !state.vehicleBusy) loadFirmware();
@@ -160,7 +164,7 @@ async function connect() {
   set({ connecting: true });
   try {
     const vehicle = await invoke("connect", { address: state.address });
-    set({ vehicle, connecting: false, vehicleLogs: null, arming: null, setup: null, compass: { cal: null, running: false }, motors: { ...state.motors, layout: null, seen: [], verdict: null, propsOff: false }, tune: { ...state.tune, pack: null, result: null, cells: null, chemistry: null }, ptable: null, staged: {}, popen: null, fw: null, releases: null, autotune: { ...state.autotune, view: null }, logging: null });
+    set({ vehicle, connecting: false, vehicleLogs: null, arming: null, setup: null, compass: { cal: null, running: false }, motors: { ...state.motors, layout: null, seen: [], verdict: null, propsOff: false }, tune: { ...state.tune, pack: null, result: null, cells: null, chemistry: null }, ptable: null, staged: {}, popen: null, fw: null, releases: null, autotune: { ...state.autotune, view: null }, logging: null, profile: null, build: { draft: null, calc: {}, showCalc: false } });
     toast(`Connected: ${vehicle.kind}, ${vehicle.params} parameters read.`, "info");
     refreshSummary();
   } catch (e) {
@@ -173,7 +177,7 @@ async function connect() {
 
 async function disconnect() {
   await invoke("disconnect");
-  set({ vehicle: null, vehicleLogs: null, autotune: { ...state.autotune, view: null }, logging: null });
+  set({ vehicle: null, vehicleLogs: null, autotune: { ...state.autotune, view: null }, logging: null, profile: null, build: { draft: null, calc: {}, showCalc: false } });
 }
 
 async function refreshStatus() {
@@ -339,12 +343,12 @@ async function loadPack() {
 }
 
 function tuneInput() {
-  const t = state.tune;
-  return { prop_in: Number(t.prop.replace(",", ".")), cells: t.cells, chemistry: t.chemistry };
+  const b = state.profile?.profile ?? {};
+  return { prop_in: b.prop_in, cells: b.cells ?? null, chemistry: b.chemistry ?? null };
 }
 
 async function calculateTune() {
-  if (!state.tune.prop.trim()) return toast("Enter the prop size in inches.");
+  if (!buildProp()) return toast("Enter the prop size on Drone build first.");
   const result = await vehicleTask("Calculating…", () => invoke("initial_tune", { tune: tuneInput() }));
   if (result) set({ tune: { ...state.tune, result } });
 }
@@ -455,12 +459,13 @@ async function loadMcp() {
   }
 }
 
+/** The prop size from the drone's build, or null. */
+const buildProp = () => state.profile?.profile?.prop_in ?? null;
+
 async function loadAutotune() {
-  const a = state.autotune;
-  const prop = a.prop || state.tune.prop || "";
   try {
-    const view = await invoke("autotune_status", { propIn: prop === "" ? null : Number(prop) });
-    set({ autotune: { ...state.autotune, prop, view } });
+    const view = await invoke("autotune_status", { propIn: buildProp() });
+    set({ autotune: { ...state.autotune, view } });
   } catch (e) {
     toast(e);
   }
@@ -469,13 +474,11 @@ async function loadAutotune() {
 /** The AutoTune readiness and logging mode the sidebar shows, after a connect or a write. */
 async function refreshSummary() {
   if (!state.vehicle) return;
-  const prop = state.autotune.prop || state.tune.prop || "";
-  const [view, logging] = await Promise.all([
-    invoke("autotune_status", { propIn: prop === "" ? null : Number(prop) }).catch(() => null),
-    invoke("logging_status").catch(() => null),
-  ]);
+  const profile = await invoke("drone_profile").catch(() => null);
+  const prop = profile?.profile?.prop_in ?? null;
+  const [view, logging] = await Promise.all([invoke("autotune_status", { propIn: prop }).catch(() => null), invoke("logging_status").catch(() => null)]);
   if (!state.vehicle) return;
-  set({ autotune: { ...state.autotune, prop, view: view ?? state.autotune.view }, logging: logging ?? state.logging });
+  set({ profile: profile ?? state.profile, autotune: { ...state.autotune, view: view ?? state.autotune.view }, logging: logging ?? state.logging });
 }
 
 async function loadConfig() {
@@ -915,6 +918,12 @@ const actions = {
   spinMotor: (d) => spinMotor(Number(d.index)),
   checkMotors,
   writeMotors: () => writeChanges("motors", "motor order and direction fixes", null, { observations: observations() }),
+  saveBuild: () => saveBuild(),
+  toggleWeightCalc: () => set({ build: { ...state.build, showCalc: !state.build.showCalc } }),
+  useWeightTotal: () => {
+    if (state.build.draft) state.build.draft.weight_g = String(Math.round(weightTotal()));
+    set({ build: { ...state.build, showCalc: false } });
+  },
   writeTune: () => writeChanges("initial_tune", `initial tune for ${state.tune.result.prop_in}" props`, null, { tune: tuneInput() }),
   loadParams,
   loadFirmware,
@@ -1013,8 +1022,6 @@ document.addEventListener("change", (e) => {
   if (t.id === "mthrottle") set({ motors: { ...state.motors, throttle: Number(t.value) } });
   if (t.dataset.mspun !== undefined) setSeen(Number(t.dataset.mspun), { spun: t.value === "" ? null : t.value === "none" ? "none" : Number(t.value) });
   if (t.dataset.mspin !== undefined) setSeen(Number(t.dataset.mspin), { spin: t.value || null });
-  if (t.id === "tcells") set({ tune: { ...state.tune, cells: Number(t.value), result: null } });
-  if (t.id === "tchem") set({ tune: { ...state.tune, chemistry: t.value, result: null } });
   const m = state.modal;
   if (m?.selected && t.dataset.name) {
     t.checked ? m.selected.add(t.dataset.name) : m.selected.delete(t.dataset.name);
@@ -1029,12 +1036,15 @@ document.addEventListener("change", (e) => {
 document.addEventListener("input", (e) => {
   if (e.target.id === "address") state.address = e.target.value;
   if (e.target.id === "rcq" && state.modal) set({ modal: { ...state.modal, query: e.target.value } });
-  if (e.target.id === "atprop") {
-    state.autotune.prop = e.target.value;
-    clearTimeout(loadAutotune.timer);
-    loadAutotune.timer = setTimeout(loadAutotune, 400);
+  // Drone build: kept as typed without re-rendering, so nothing is lost if the page redraws.
+  const bf = e.target.dataset.build;
+  if (bf && state.build.draft) state.build.draft[bf] = e.target.value;
+  const part = e.target.dataset.wpart;
+  if (part) {
+    state.build.calc[part] = e.target.value;
+    const total = document.getElementById("wtotal");
+    if (total) total.textContent = `${Math.round(weightTotal())} g`;
   }
-  if (e.target.id === "tprop") set({ tune: { ...state.tune, prop: e.target.value, result: null } });
   if (e.target.id === "psearch") set({ pfilter: { ...state.pfilter, text: e.target.value }, popen: null });
 });
 
@@ -1045,7 +1055,7 @@ document.addEventListener("change", (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && e.target.id === "tprop") calculateTune();
+  if (e.key === "Enter" && e.target.dataset.build) saveBuild();
   if (e.key === "Enter" && e.target.id === "droneNameInline") nameDrone(state.vehicle?.uid, e.target.value);
   if (e.key === "Enter" && e.target.id === "droneName") nameDrone(state.modal?.uid, e.target.value);
   if (e.key === "Enter" && e.target.id === "pval" && state.popen) stageParam(state.popen, editorValue());
@@ -1116,8 +1126,14 @@ function nav() {
     : `<div class="navlog muted">No log open: <button class="link" data-action="pickLog">open one</button> or pick one from <button class="link" data-action="go" data-view="history">Flight history</button></div>`;
   const v = state.vehicle;
   const connection = `<button data-action="go" data-view="connection" class="navconn ${state.view === "connection" ? "active" : ""}" title="${esc(v?.label ?? "Connect to a vehicle")}"><span><span class="dot ${v ? (v.armed ? "armed" : "on") : ""}"></span> ${v ? esc(v.label ?? "Vehicle") : "Connect"}</span></button>`;
+  const b = state.profile;
+  const drone = v && b
+    ? `<div class="navdrone"><div class="muted">${esc(buildSummary(b.profile) || "Build not described yet")}</div>
+        <button class="link" data-action="go" data-view="build">${b.missing.length ? `${b.missing.length} to fill in` : "Edit build"}</button></div>`
+    : "";
   return (
     connection +
+    drone +
     NAV.map(([title, items]) => `<h3>${esc(title)}</h3>${items.map((i) => (i === "log" ? log : item(i))).join("")}`).join("")
   );
 }
@@ -1127,6 +1143,7 @@ function badge(id) {
     const r = state.log.readiness;
     return r.filter_ready && r.pid_ready ? chip("pass", "ready") : chip("warn", "check");
   }
+  if (id === "build" && state.vehicle && state.profile?.missing.length) return chip("warn", state.profile.missing.length);
   if (id === "autotune" && state.vehicle && state.autotune.view) {
     const r = state.autotune.view.readiness;
     return r === "ready" ? chip("pass", "ready") : r === "check" ? chip("warn", "check") : chip("fail", "not ready");
@@ -1963,8 +1980,10 @@ function autotuneView() {
   if (!state.vehicle) return head + notConnected("prepare its AutoTune");
   const a = state.autotune;
   const v = a.view;
-  const prop = `<div class="form-inline"><label>Prop size <input type="number" id="atprop" min="2" max="40" step="0.5" value="${esc(a.prop)}" style="width:80px"> inches</label>
-    <span class="muted">Settings below suit the vehicle's size.</span></div>`;
+  const bp = buildProp();
+  const prop = bp
+    ? `<p class="muted">Settings below suit ${esc(fmt(bp))}-inch props, from the drone build. <button class="link" data-action="go" data-view="build">Edit build</button></p>`
+    : `<div class="banner info">Enter the prop size on <button class="link" data-action="go" data-view="build">Drone build</button> for AutoTune settings that suit the drone's size.</div>`;
   if (!v) return head + prop + busy("Reading the vehicle…");
   const busyOff = state.vehicleBusy ? "disabled" : "";
   const pr = v.prop_in ?? "";
@@ -2529,25 +2548,195 @@ const CHEMISTRIES = [
 ];
 const CHEM_NAMES = { li_po: "LiPo", li_po_hv: "LiPo HV", li_ion: "Li-ion" };
 
+// ---------- drone build ----------
+
+const ESC_FIRMWARES = [
+  ["blheli_s", "BLHeli_S / Bluejay"],
+  ["blheli32", "BLHeli_32"],
+  ["am32", "AM32"],
+  ["other", "Other / not sure"],
+];
+/** Motors by FRAME_CLASS (quad, hexa, octa, octa-quad, Y6, tri, dodeca-hexa). */
+const MOTORS_BY_CLASS = { 1: 4, 2: 6, 3: 8, 4: 8, 5: 6, 7: 3, 12: 12 };
+
+/** "15″ × 2 · 350 KV · 8S LiPo 10000 mAh" */
+function buildSummary(p) {
+  const parts = [];
+  if (p.prop_in) parts.push(`${fmt(p.prop_in)}″${p.blades ? ` × ${p.blades}` : ""}`);
+  if (p.motor_kv) parts.push(`${fmt(p.motor_kv)} KV`);
+  if (p.cells) parts.push(`${p.cells}S${p.chemistry ? ` ${CHEM_NAMES[p.chemistry]}` : ""}${p.capacity_mah ? ` ${fmt(p.capacity_mah)} mAh` : ""}`);
+  return parts.join(" · ");
+}
+
+function buildDraft() {
+  if (!state.build.draft && state.profile) {
+    const p = state.profile.profile;
+    const text = (v) => (v === null || v === undefined ? "" : String(v));
+    state.build.draft = {
+      frame_mm: text(p.frame_mm),
+      weight_g: text(p.weight_g),
+      prop_in: text(p.prop_in),
+      blades: text(p.blades),
+      motor_kv: text(p.motor_kv),
+      esc: p.esc ?? "",
+      cells: text(p.cells),
+      chemistry: p.chemistry ?? "",
+      capacity_mah: text(p.capacity_mah),
+    };
+  }
+  return state.build.draft;
+}
+
+async function saveBuild() {
+  const d = buildDraft();
+  if (!d) return;
+  const num = (v) => {
+    const t = String(v ?? "").trim().replace(",", ".");
+    return t === "" ? null : Number(t);
+  };
+  for (const k of ["frame_mm", "weight_g", "prop_in", "motor_kv", "capacity_mah"]) {
+    if (num(d[k]) !== null && !Number.isFinite(num(d[k]))) return toast(`Enter a number for ${k.replace(/_/g, " ")}.`);
+  }
+  const profile = {
+    ...state.profile.profile,
+    frame_mm: num(d.frame_mm),
+    weight_g: num(d.weight_g),
+    prop_in: num(d.prop_in),
+    blades: num(d.blades),
+    motor_kv: num(d.motor_kv),
+    esc: d.esc || null,
+    cells: num(d.cells),
+    chemistry: d.chemistry || null,
+    capacity_mah: num(d.capacity_mah),
+  };
+  try {
+    const view = await invoke("save_drone_profile", { profile });
+    set({ profile: view, build: { ...state.build, draft: null }, tune: { ...state.tune, result: null } });
+    toast("Build saved.", "info");
+    refreshSummary();
+  } catch (e) {
+    toast(e);
+  }
+}
+
+/** Typical part weights (g) by prop size, to start the calculator from. */
+const PART_WEIGHTS = {
+  sizes: [5, 7, 10, 13, 15],
+  frame: [110, 170, 400, 900, 1300],
+  motor: [32, 55, 110, 200, 270],
+  prop: [4, 8, 15, 30, 45],
+  esc: [15, 25, 50, 90, 120],
+  fc: [15, 15, 25, 35, 40],
+  gps: [10, 15, 25, 35, 40],
+  payload: [30, 40, 0, 0, 0],
+  battery: [200, 350, 800, 1500, 2000],
+};
+
+function typicalWeight(part, prop) {
+  const s = PART_WEIGHTS.sizes;
+  const v = PART_WEIGHTS[part];
+  const x = Math.min(Math.max(prop || 5, s[0]), s[s.length - 1]);
+  const i = Math.max(0, s.findIndex((z) => z >= x) - 1);
+  const j = Math.min(i + 1, s.length - 1);
+  const f = s[j] === s[i] ? 0 : (x - s[i]) / (s[j] - s[i]);
+  return Math.round(v[i] + (v[j] - v[i]) * f);
+}
+
+/** A pack's weight from its energy: about 150 Wh/kg for LiPo, 200 Wh/kg for Li-ion cells. */
+function batteryWeight(d) {
+  const cells = Number(d.cells);
+  const mah = Number(String(d.capacity_mah).replace(",", "."));
+  if (!cells || !mah) return null;
+  const [volts, whPerG] = d.chemistry === "li_ion" ? [3.6, 0.2] : [d.chemistry === "li_po_hv" ? 3.8 : 3.7, 0.15];
+  return Math.round((cells * volts * mah) / 1000 / whPerG);
+}
+
+function weightParts() {
+  const d = buildDraft() ?? {};
+  const prop = Number(String(d.prop_in).replace(",", ".")) || 5;
+  const motors = MOTORS_BY_CLASS[state.profile?.profile?.frame_class] ?? 4;
+  return [
+    ["frame", "Frame (arms, plates, standoffs)", typicalWeight("frame", prop)],
+    ["motors", `Motors (${motors} ×)`, typicalWeight("motor", prop) * motors],
+    ["props", `Props (${motors} ×)`, typicalWeight("prop", prop) * motors],
+    ["esc", "ESCs", typicalWeight("esc", prop)],
+    ["fc", "Flight controller and receiver", typicalWeight("fc", prop)],
+    ["gps", "GPS and compass", typicalWeight("gps", prop)],
+    ["payload", "Camera, gimbal or payload", typicalWeight("payload", prop)],
+    ["battery", "Battery", batteryWeight(d) ?? typicalWeight("battery", prop)],
+  ];
+}
+
+function weightTotal() {
+  const sum = weightParts().reduce((t, [k, , typical]) => t + (Number(state.build.calc[k] ?? typical) || 0), 0);
+  return sum * 1.05; // wiring, straps, screws
+}
+
+function weightCalculator() {
+  const rows = weightParts()
+    .map(([k, label, typical]) => `<label>${esc(label)} <span><input type="text" inputmode="numeric" data-wpart="${k}" value="${esc(state.build.calc[k] ?? typical)}" style="width:6em"> g</span></label>`)
+    .join("");
+  return `<div class="card"><h2>Weight calculator</h2>
+    <p class="muted">Start values are typical for the prop size and battery; change them to the weights on your parts' spec sheets. Wiring, straps and screws add about 5%.</p>
+    <div class="form">${rows}<label><b>Take-off weight</b> <span><b id="wtotal">${Math.round(weightTotal())} g</b></span></label></div>
+    <div class="actions"><button class="btn primary" data-action="useWeightTotal">Use this total</button> <button class="btn" data-action="toggleWeightCalc">Close</button></div>
+  </div>`;
+}
+
+function buildView() {
+  const head = `<h1>Drone build</h1><p class="lead">What this drone is made of, entered once: Initial tune, AutoTune, the notch filter and the battery settings read it from here.</p>`;
+  if (!state.vehicle) return head + notConnected("describe its build");
+  const v = state.profile;
+  if (!v) return head + busy("Reading the vehicle…");
+  const d = buildDraft();
+  const sel = (field, options, blank) =>
+    `<select data-build="${field}">${blank ? `<option value="">${esc(blank)}</option>` : ""}${options
+      .map(([val, label]) => `<option value="${esc(val)}" ${String(d[field]) === String(val) ? "selected" : ""}>${esc(label)}</option>`)
+      .join("")}</select>`;
+  const box = (field, placeholder, width = "6em") =>
+    `<input type="text" inputmode="decimal" spellcheck="false" data-build="${field}" value="${esc(d[field])}" placeholder="${esc(placeholder)}" style="width:${width}">`;
+  const cells = Array.from({ length: 14 }, (_, i) => [i + 1, `${i + 1}S`]);
+  const blades = [2, 3, 4, 5, 6].map((n) => [n, `${n} blades`]);
+  const form = `<div class="card">
+    <h2>Build</h2>
+    <div class="form">
+      <label>Frame size <span>${box("frame_mm", "450")} mm <span class="muted">motor to motor, diagonally</span></span></label>
+      <label>Props <span>${box("prop_in", "5")} inches ${sel("blades", blades, "blades?")}</span></label>
+      <label>Motor KV <span>${box("motor_kv", "900")}</span></label>
+      <label>ESC firmware <span>${sel("esc", ESC_FIRMWARES, "not sure yet")}</span></label>
+      <label>Battery <span>${sel("cells", cells, "cells?")} ${sel("chemistry", CHEMISTRIES, "type?")} ${box("capacity_mah", "5000")} mAh</span></label>
+      <label>Take-off weight <span>${box("weight_g", "optional")} g <button class="link" data-action="toggleWeightCalc">Calculator</button></span></label>
+    </div>
+    <p class="muted">Take-off weight is optional: weigh the drone ready to fly (battery, GPS, camera, everything that flies) on a kitchen or luggage scale, or add up its parts with the calculator. Without it, ArduTune judges the power from the hover throttle it learns on the first flights.</p>
+    <p class="muted">The blade count decides which motor noise harmonics the notch filter has to cover: two-blade props are loudest at twice the motor frequency, three-blade at three times.</p>
+    ${v.missing.length ? `<p>${chip("warn", "to fill in")} ${esc(v.missing.join(", "))}</p>` : ""}
+    <div class="actions"><button class="btn primary" data-action="saveBuild">Save build</button>
+      <span class="hint">Frame layout and motor order: <button class="link" data-action="go" data-view="config">Frame and hardware</button></span></div>
+  </div>`;
+  const changes = v.changes.length
+    ? `<div class="card"><h2>The flight controller doesn't match this build</h2>
+        <p class="muted">These settings follow from the build. Write them, or correct the build if it's wrong.</p>
+        ${changesTable(v.changes, true)}
+        <div class="actions"><button class="btn primary" data-action="write" data-source="profile" data-title="settings from the build" ${state.vehicleBusy ? "disabled" : ""}>Write to vehicle…</button></div></div>`
+    : "";
+  return head + form + (state.build.showCalc ? weightCalculator() : "") + changes;
+}
+
 function tuneView() {
   const head = `<h1>Initial tune</h1><p class="lead">Starting values for a new build from its prop size and battery: gyro and rate filters, acceleration limits, thrust curve and battery range. They are the values ArduPilot's initial tune parameters calculator gives, so the first hover and AutoTune start from somewhere sensible.</p>`;
   if (!state.vehicle) return head + notConnected("calculate its starting values");
   const t = state.tune;
-  if (!t.pack) return head + busy("Reading the battery settings…");
+  if (!state.profile) return head + busy("Reading the drone's build…");
   const r = t.result;
-  const cellOptions = Array.from({ length: 14 }, (_, i) => i + 1)
-    .map((n) => `<option value="${n}" ${n === t.cells ? "selected" : ""}>${n}S</option>`)
-    .join("");
-  const chemOptions = CHEMISTRIES.map(([v, label]) => `<option value="${v}" ${v === t.chemistry ? "selected" : ""}>${label}</option>`).join("");
-  const form = `<div class="card">
-    <h2>Your build</h2>
-    <div class="form">
-      <label>Prop size <span><input type="text" id="tprop" value="${esc(t.prop)}" placeholder="5" inputmode="decimal" spellcheck="false" style="width:6em"> inches</span></label>
-      <label>Battery <span><select id="tcells">${cellOptions}</select> <select id="tchem">${chemOptions}</select></span></label>
-    </div>
-    <p class="muted">${t.pack.from_vehicle ? `The battery is read from MOT_BAT_VOLT_MAX/MIN (${t.pack.cells}S ${esc(CHEM_NAMES[t.pack.chemistry])}). Change it if that's not the pack you fly.` : "MOT_BAT_VOLT_MAX/MIN aren't set for a pack yet: choose the cell count and type of the battery you fly."}</p>
-    <div class="actions"><button class="btn primary" data-action="calculateTune" ${state.vehicleBusy ? "disabled" : ""}>Calculate</button></div>
-  </div>`;
+  const b = state.profile.profile;
+  const battery = b.cells && b.chemistry ? `${b.cells}S ${CHEM_NAMES[b.chemistry]}` : null;
+  const form = b.prop_in
+    ? `<div class="card">
+        <h2>From the drone build</h2>
+        <p>${esc(fmt(b.prop_in))}-inch props, ${battery ? esc(battery) : "battery as set on the vehicle (4S LiPo if it isn't)"}. <button class="link" data-action="go" data-view="build">Edit build</button></p>
+        <div class="actions"><button class="btn primary" data-action="calculateTune" ${state.vehicleBusy ? "disabled" : ""}>Calculate</button></div>
+      </div>`
+    : `<div class="banner warn"><b>Describe the build first.</b> The starting values follow from the prop size and battery. <div class="actions"><button class="btn primary" data-action="go" data-view="build">Drone build</button></div></div>`;
   if (!r) return head + form + (state.vehicleBusy ? busy(state.vehicleBusy) : "");
   const tuned = r.looks_tuned
     ? `<div class="banner warn"><b>This vehicle looks tuned:</b> its roll or pitch rate gains differ from the defaults. These are starting values for a new build; writing them replaces filter and acceleration settings a tune may have chosen. Untick anything you want to keep.</div>`
@@ -3042,6 +3231,8 @@ function content() {
       return setupView();
     case "tune":
       return tuneView();
+    case "build":
+      return buildView();
     case "rc":
       return rcView();
     case "gps":

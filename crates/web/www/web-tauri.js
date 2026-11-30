@@ -129,6 +129,19 @@
       input.click();
     });
 
+  async function profileKey() {
+    const info = JSON.parse(await call("vehicle", { cmd: "vehicle_status", args: {} }));
+    return info?.uid ?? null;
+  }
+
+  function readProfile(key) {
+    try {
+      return JSON.parse(localStorage.getItem(`ardutune.profile.${key}`) ?? "null");
+    } catch {
+      return null;
+    }
+  }
+
   async function invoke(cmd, args = {}) {
     switch (cmd) {
       case "pick_file":
@@ -161,6 +174,23 @@
         await closeSerial();
         if (typeof r === "string" && !/connection|closed|USB/i.test(r)) throw r;
         return null;
+      }
+      // Drone builds live in this browser's storage, by flight controller ID.
+      case "drone_profile": {
+        const key = await profileKey();
+        return JSON.parse(await call("vehicle", { cmd, args: { stored: key ? readProfile(key) : null } }));
+      }
+      case "save_drone_profile": {
+        const profile = { ...args.profile, updated: new Date().toISOString().slice(0, 19).replace("T", " ") };
+        const view = JSON.parse(await call("vehicle", { cmd, args: { profile } }));
+        const key = await profileKey();
+        if (!key) throw "This flight controller doesn't report a chip ID, so ArduTune can't remember its build.";
+        try {
+          localStorage.setItem(`ardutune.profile.${key}`, JSON.stringify(profile));
+        } catch {
+          throw "The browser didn't allow ArduTune to store the build (private window or blocked site data).";
+        }
+        return view;
       }
       default:
         if (VEHICLE.has(cmd)) {

@@ -125,6 +125,21 @@ nav button.navconn > span {
   white-space: nowrap;
 }
 
+/* The connected drone's build, under the connection. */
+.navdrone {
+  font-size: 12px;
+  margin: 0 10px 6px;
+  padding-left: 8px;
+}
+
+nav .navdrone button.link {
+  display: inline;
+  width: auto;
+  padding: 0;
+  font-size: 12px;
+  color: var(--link);
+}
+
 /* The open log, above the analyses that use it. */
 .navlog {
   font-size: 12px;

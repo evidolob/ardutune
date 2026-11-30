@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use ardutune_core::sources::{self, Wanted};
-use ardutune_core::{arming, autotune, config, gps, logging, motors, paramdoc, rc, serial, setup, switch, tune};
+use ardutune_core::{arming, autotune, config, gps, logging, motors, paramdoc, profile, rc, serial, setup, switch, tune};
 use ardutune_link::{plan, Link, Params};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -29,6 +29,8 @@ pub struct Session {
     pending: Option<Vec<(String, f64)>>,
     gps_saw_no_fix: bool,
     gps_first_fix_s: Option<f64>,
+    /// The drone's build, kept by the page in browser storage.
+    profile: profile::Profile,
 }
 
 impl Session {
@@ -45,6 +47,7 @@ impl Session {
             pending: None,
             gps_saw_no_fix: false,
             gps_first_fix_s: None,
+            profile: profile::Profile::default(),
         }
     }
 
@@ -215,6 +218,17 @@ fn run(s: &mut Session, cmd: &str, args: &Value, log: Option<&Loaded>) -> Result
         "vehicle_config" => to_value(config::view(s.p()))?,
         "autotune_status" => to_value(autotune::view(s.p(), arg(args, "propIn")?, log.map(|l| &l.log)))?,
         "logging_status" => to_value(logging::view(s.p()))?,
+        // The page keeps the build in browser storage and passes it in.
+        "drone_profile" => {
+            s.profile = arg::<Option<profile::Profile>>(args, "stored")?.unwrap_or_default();
+            to_value(profile::view(s.p(), &s.profile))?
+        }
+        "save_drone_profile" => {
+            let entered: profile::Profile = arg(args, "profile")?;
+            entered.validate()?;
+            s.profile = entered;
+            to_value(profile::view(s.p(), &s.profile))?
+        }
         "vehicle_pack" => {
             let (cells, chemistry, from_vehicle) = tune::vehicle_pack(s.p());
             json!({ "cells": cells, "chemistry": chemistry, "from_vehicle": from_vehicle })
@@ -389,6 +403,7 @@ fn prepare(s: &mut Session, args: &Value, log: Option<&Loaded>) -> Result<Value,
         }
         _ if source == "rc_calibration" => reasons(rc::calibration(&p, &inputs.captured.ok_or("No radio calibration captured.")?)?),
         _ if source == "motors" => reasons(motors::check(&p, &inputs.observations.ok_or("No motor test results given.")?)?.changes),
+        _ if source == "profile" => reasons(profile::view(&p, &s.profile).changes),
         _ => {
             let ctx = sources::Context { last_arming: s.last_arming.as_ref(), last_gps: s.last_gps.as_ref() };
             match sources::from_params(&p, &source, &ctx) {

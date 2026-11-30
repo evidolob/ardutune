@@ -558,12 +558,17 @@ battery inputs removed from Initial tune and AutoTune.
    validation), stored per drone in `drones.json`, the `drone_profile` and
    `save_drone_profile` commands, the "profile" change source, and
    `drone_profile` for MCP.
-2. Drone card and Build form; Initial tune and AutoTune read the profile.
+2. Done: the Drone build page (with the take-off weight calculator and a
+   card for parameters that don't match the build), the drone card in the
+   sidebar, and Initial tune and AutoTune reading the build instead of
+   their own fields. The web app keeps builds in browser storage, by flight
+   controller ID.
 3. The readers: blade-aware notch harmonics and first notch frequency,
    power check, capacity failsafes, ESC firmware advice.
 4. The wizard: step list, progress per drone, Next/Back/skip, reboot
    batching, reusing the page renderers.
-5. Web: profiles in browser storage (with web step 3).
+5. Web: profiles in browser storage. Started with step 2 (localStorage,
+   per browser); backups and drone names follow with web step 3.
 6. Dated profile changes in flight history.
 
 ## Revisit: log analysis UI, comparing logs
