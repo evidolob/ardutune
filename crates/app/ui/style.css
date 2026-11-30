@@ -1563,7 +1563,7 @@ a.card {
   font-weight: 600;
 }
 
-/* A page section that was a page of its own (Serial ports in Frame and hardware, GPS after the compass). */
+/* A page section that was a page of its own (the compass and the GPS on one page). */
 .pagesection {
   font-size: 18px;
   margin: 28px 0 6px;

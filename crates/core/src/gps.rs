@@ -245,7 +245,7 @@ pub fn page(param: impl Fn(&str) -> Option<f64>, live: &Live) -> Page {
         };
         if fix.fix_type == 0 {
             let detail = if needs_serial(kind) && port.is_none() {
-                "No serial port is set for a GPS: set up the port the GPS is wired to as GPS (Serial ports, on Frame and hardware), then reboot.".to_owned()
+                "No serial port is set for a GPS: set up the port the GPS is wired to as GPS (Serial ports), then reboot.".to_owned()
             } else {
                 format!(
                     "Nothing answers{}. Check the wiring (GPS TX to the flight controller's RX, RX to TX, 5 V and ground) and that the GPS gets power: \

@@ -534,8 +534,8 @@ per step, every write through the review.
    protocol and bidirectional DShot, serial ports (GPS, telemetry, ESC
    telemetry). All need a reboot, so one reboot ends the step. Before the
    motor test (layout and protocol) and the sensors (the GPS and compass
-   are only found once their ports are set). Serial ports fold into this
-   page; their advanced settings stay under Configuration.
+   are only found once their ports are set). Serial ports is its own page
+   right after it, sharing that reboot.
 4. Motor test (props off): order and direction, with fixes, before
    anything is calibrated around a wiring mistake.
 5. Radio: calibration, flight modes (Stabilize, AltHold, Loiter), arming.
@@ -597,8 +597,9 @@ battery inputs removed from Initial tune and AutoTune.
    Desktop and web.
 7. Done: Compass and GPS on one page (the GPS waits while the compass
    calibrates, so it doesn't swallow the calibration's reports; on the web
-   only the GPS part works for now), and Serial ports as a section of Frame
-   and hardware. Links to the old pages lead to the merged ones.
+   only the GPS part works for now); links to the GPS page lead there.
+   Serial ports stays a page of its own, right after Frame and hardware
+   (folding it in made that page too long).
 8. The wizard: step list, progress per drone, Next/Back/skip, reboot
    batching, reusing the page renderers.
 9. Web: profiles in browser storage. Started with step 2 (localStorage,

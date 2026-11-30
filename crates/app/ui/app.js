@@ -28,6 +28,7 @@ const NAV = [
       ["firmware", "Firmware"],
       ["build", "Drone build"],
       ["config", "Frame and hardware"],
+      ["ports", "Serial ports"],
       ["motors", "Motor test"],
       ["rc", "Radio"],
       ["accel", "Accelerometer"],
@@ -148,9 +149,8 @@ async function analyse(kind) {
 }
 
 function go(view) {
-  // Folded into other pages: GPS into Compass and GPS, serial ports into Frame and hardware.
+  // GPS is part of Compass and GPS.
   if (view === "gps") view = "compass";
-  if (view === "ports") view = "config";
   set({ view, modal: null });
   if (["diagnose", "noise", "filters", "pid"].includes(view)) analyse(view);
   if (view === "connection" && !state.ports) refreshPorts();
@@ -164,10 +164,8 @@ function go(view) {
   if (view === "tune" && state.vehicle && !state.tune.pack && !state.vehicleBusy) loadPack();
   if (view === "rc" && state.vehicle) pollRc();
   if (view === "compass" && state.vehicle) pollGps();
-  if (view === "config" && state.vehicle) {
-    loadConfig();
-    pollPorts();
-  }
+  if (view === "ports" && state.vehicle) pollPorts();
+  if (view === "config" && state.vehicle) loadConfig();
   if (view === "autotune" && state.vehicle) loadAutotune();
   if (view === "build" && state.vehicle) refreshSummary();
   if (view === "accel" && state.vehicle) loadAccel();
@@ -589,7 +587,7 @@ async function pollPorts() {
   if (state.serial.polling) return;
   state.serial.polling = true;
   try {
-    while (state.view === "config" && state.vehicle) {
+    while (state.view === "ports" && state.vehicle) {
       if (!state.vehicleBusy && !["planning", "writing"].includes(state.modal?.stage)) {
         const view = await invoke("serial_status");
         set({ serial: { ...state.serial, view } });
@@ -2278,7 +2276,6 @@ function configView() {
           <div class="actions"><button class="btn" data-action="go" data-view="battery">Battery and failsafes</button></div></div>
       </div>
     </div>
-    ${portsView(true)}
     <div class="savebar">
       <span class="muted">${n ? `${n} change${n === 1 ? "" : "s"} staged${reboot ? "; some take effect after a reboot" : ""}` : "No changes"}</span>
       <button class="btn primary" data-action="configWrite" ${n && !state.vehicleBusy ? "" : "disabled"}>Write ${n || ""} change${n === 1 ? "" : "s"}…</button>
@@ -2286,9 +2283,8 @@ function configView() {
     </div>`;
 }
 
-function portsView(embedded = false) {
-  const why = "What each of the flight controller's serial ports does and what's arriving on it. Set a port up for a GPS, receiver, OSD, ESC telemetry or telemetry radio in one step. Changes take effect after a reboot.";
-  const head = embedded ? `<h2 class="pagesection">Serial ports</h2><p class="muted">${why}</p>` : `<h1>Serial ports</h1><p class="lead">${why}</p>`;
+function portsView() {
+  const head = `<h1>Serial ports</h1><p class="lead">What each of the flight controller's serial ports does and what's arriving on it. Set a port up for a GPS, receiver, OSD, ESC telemetry or telemetry radio in one step. Changes take effect after a reboot.</p>`;
   if (!state.vehicle) return head + notConnected("see its serial ports");
   const v = state.serial.view;
   if (!v) return head + busy("Reading the serial ports…");
@@ -3480,7 +3476,7 @@ function content() {
     case "gps":
       return compassGpsView();
     case "ports":
-      return configView();
+      return portsView();
     case "config":
       return configView();
     case "assistant":
