@@ -210,6 +210,7 @@ pub async fn firmware_flash<R: Runtime>(app: AppHandle<R>, backup: Option<bool>)
             address,
             defaults: None,
             compass_cal: None,
+            accel_cal: None,
             drone,
             last_arming: None,
             gps_fix: Default::default(),

@@ -262,6 +262,30 @@ fn analyse_connect_download_write_and_reboot() {
     call("apply_changes", json!({ "backup": false })).unwrap();
     assert_eq!(call("logging_status", json!({})).unwrap()["mode"], "normal");
 
+    // Accelerometer: the six positions the vehicle asks for, confirmed one by
+    // one, then level; the parameters are read again after each.
+    let before = call("accel_status", json!({})).unwrap();
+    assert!(before["offsets"].is_array(), "{before}");
+    call("accel_cal_start", json!({})).unwrap();
+    let mut asked = Vec::new();
+    for _ in 0..30 {
+        let cal = call("accel_cal_poll", json!({})).unwrap();
+        if !cal["done"].is_null() {
+            assert_eq!(cal["done"], json!(true), "{cal}");
+            break;
+        }
+        if let Some(pos) = cal["position"].as_u64().filter(|p| !asked.contains(p)) {
+            asked.push(pos);
+            call("accel_cal_place", json!({ "position": pos })).unwrap();
+        }
+    }
+    assert_eq!(asked, [1, 2, 3, 4, 5, 6]);
+    assert!(call("accel_cal_poll", json!({})).unwrap_err().contains("No accelerometer calibration"), "finished");
+    let level = call("accel_level", json!({})).unwrap();
+    assert!(level["calibrated"].is_boolean() || level["calibrated"].is_null(), "{level}");
+    call("accel_level", json!({ "simple": true })).unwrap();
+    assert_eq!(mock.state().accel_cals, ["full", "level", "simple"]);
+
     // Drone profile: seeded from the vehicle, saved per drone (it survives
     // as part of drones.json), validated, and its implied changes planned
     // like any write.

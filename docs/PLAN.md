@@ -580,9 +580,12 @@ battery inputs removed from Initial tune and AutoTune.
    power check, capacity failsafes, ESC firmware advice.
 4. Done in the sidebar: Initial setup in the order above, with
    placeholders for the two new pages.
-5. Accelerometer page: six-position calibration
-   (MAV_CMD_PREFLIGHT_CALIBRATION, the vehicle asking for each position)
-   and level.
+5. Done: Accelerometer page. ArduPilot's six-position calibration
+   (MAV_CMD_PREFLIGHT_CALIBRATION param 5 = 1; the vehicle asks for each
+   position with MAV_CMD_ACCELCAL_VEHICLE_POS and the page confirms it),
+   level on its own (param 5 = 2), and the simple level-only calibration
+   (param 5 = 4) for drones too big to turn over; parameters read again
+   after each. Desktop only for now, like the compass calibration.
 6. Battery and failsafes page.
 7. Compass and GPS on one page; serial ports folded into Frame and
    hardware.

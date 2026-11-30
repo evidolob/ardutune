@@ -71,6 +71,10 @@ pub struct MockState {
     /// How the calibration ends: success, or this failure.
     pub mag_cal_failure: Option<MagCalStatus>,
     pub mag_cal_cancels: usize,
+    /// The six-position accelerometer calibration: the position asked for.
+    pub accel_cal_position: Option<u32>,
+    /// Finished calibrations: "full", "level", "simple".
+    pub accel_cals: Vec<&'static str>,
 }
 
 impl MockState {
@@ -233,6 +237,8 @@ impl MockState {
             mag_cal_duration: Duration::from_millis(1500),
             mag_cal_failure: None,
             mag_cal_cancels: 0,
+            accel_cal_position: None,
+            accel_cals: Vec::new(),
             drop_log_chunk_every: None,
             drop_param_indices: BTreeSet::new(),
             reboots: 0,
@@ -579,6 +585,49 @@ fn handle(st: &mut MockState, msg: MavMessage, stream: &mut Option<Stream>) -> V
             };
             vec![ack(c.command, result)]
         }
+        // Accelerometer calibration as ArduPilot runs it: the vehicle asks
+        // for each position with a command of its own, and the GCS confirms.
+        MavMessage::COMMAND_LONG(c) if c.command == MavCmd::MAV_CMD_PREFLIGHT_CALIBRATION && c.param5 > 0.0 => {
+            if st.armed {
+                let mut out = status_texts("Disarm to allow calibration");
+                out.push(ack(c.command, MavResult::MAV_RESULT_FAILED));
+                return out;
+            }
+            match c.param5 as u32 {
+                1 => {
+                    st.accel_cal_position = Some(1);
+                    let mut out = vec![ack(c.command, MavResult::MAV_RESULT_ACCEPTED)];
+                    out.extend(status_texts("Place vehicle level and press any key."));
+                    out.push(accel_pos(1));
+                    out
+                }
+                2 => {
+                    st.accel_cals.push("level");
+                    vec![ack(c.command, MavResult::MAV_RESULT_ACCEPTED)]
+                }
+                4 => {
+                    st.accel_cals.push("simple");
+                    vec![ack(c.command, MavResult::MAV_RESULT_ACCEPTED)]
+                }
+                _ => vec![ack(c.command, MavResult::MAV_RESULT_UNSUPPORTED)],
+            }
+        }
+        MavMessage::COMMAND_LONG(c) if c.command == MavCmd::MAV_CMD_ACCELCAL_VEHICLE_POS => {
+            let Some(asked) = st.accel_cal_position.filter(|p| *p == c.param1 as u32) else {
+                return vec![ack(c.command, MavResult::MAV_RESULT_FAILED)];
+            };
+            let mut out = vec![ack(c.command, MavResult::MAV_RESULT_ACCEPTED)];
+            if asked == 6 {
+                st.accel_cal_position = None;
+                st.accel_cals.push("full");
+                out.extend(status_texts("Calibration successful"));
+                out.push(accel_pos(crate::ACCEL_POS_SUCCESS));
+            } else {
+                st.accel_cal_position = Some(asked + 1);
+                out.push(accel_pos(asked + 1));
+            }
+            out
+        }
         MavMessage::COMMAND_LONG(c) if c.command == MavCmd::MAV_CMD_DO_CANCEL_MAG_CAL => {
             st.mag_cal_started = None;
             st.mag_cal_cancels += 1;
@@ -652,6 +701,15 @@ fn param_pck(st: &MockState) -> Vec<u8> {
 }
 
 /// A status text, split into 50-character pieces like ArduPilot does.
+/// The vehicle asking the GCS for an accelerometer calibration position.
+fn accel_pos(position: u32) -> MavMessage {
+    MavMessage::COMMAND_LONG(mavlink::dialects::ardupilotmega::COMMAND_LONG_DATA {
+        command: MavCmd::MAV_CMD_ACCELCAL_VEHICLE_POS,
+        param1: position as f32,
+        ..Default::default()
+    })
+}
+
 fn status_texts(text: &str) -> Vec<MavMessage> {
     text.as_bytes()
         .chunks(50)

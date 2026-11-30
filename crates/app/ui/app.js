@@ -6,7 +6,7 @@ const invoke = (cmd, args = {}) => tauri.core.invoke(cmd, args);
 /** The web app (`crates/web`): log analysis, and the vehicle over Web Serial. */
 const WEB = !!window.ARDUTUNE_WEB;
 /** Pages the web app can't offer yet: they need the computer's files or firmware downloads. */
-const WEB_DESKTOP_ONLY = new Set(["firmware", "compass", "history", "params", "assistant"]);
+const WEB_DESKTOP_ONLY = new Set(["firmware", "compass", "accel", "history", "params", "assistant"]);
 const DESKTOP_URL = "https://github.com/evidolob/ardutune/releases";
 
 /** Views that analyse the open log. */
@@ -70,6 +70,7 @@ const state = {
   arming: null, // latest pre-arm check report
   setup: null, // latest setup guide
   compass: { cal: null, running: false }, // compass calibration progress
+  accel: { status: null, cal: null, running: false, placing: false, done: [] }, // accelerometer calibration; done: positions confirmed
   // RC channels page; modes: staged FLTMODEn changes; seen: per channel {lo, hi, vals} since the page opened
   autotune: { view: null, prop: "" }, // AutoTune page and its sidebar badge; prop: inches as typed
   logging: null, // tuning or normal logs on the vehicle, and the changes to switch
@@ -165,6 +166,7 @@ function go(view) {
   if (view === "config" && state.vehicle) loadConfig();
   if (view === "autotune" && state.vehicle) loadAutotune();
   if (view === "build" && state.vehicle) refreshSummary();
+  if (view === "accel" && state.vehicle) loadAccel();
   if (view === "tune" && state.vehicle && !state.profile) refreshSummary();
   if (view === "assistant") loadMcp();
   if (view === "allparams" && state.vehicle && !state.ptable && !state.vehicleBusy) loadParams();
@@ -300,6 +302,62 @@ async function startCompassCal() {
       set({ compass: { ...state.compass, running: false } });
       toast(e);
     }
+  }
+}
+
+async function loadAccel() {
+  try {
+    set({ accel: { ...state.accel, status: await invoke("accel_status") } });
+  } catch (e) {
+    toast(e);
+  }
+}
+
+async function startAccelCal() {
+  try {
+    await invoke("accel_cal_start");
+  } catch (e) {
+    return toast(e);
+  }
+  set({ accel: { ...state.accel, cal: { position: null, done: null, messages: [] }, running: true, done: [] } });
+  while (state.accel.running && state.vehicle) {
+    try {
+      const cal = await invoke("accel_cal_poll");
+      const finished = cal.done !== null;
+      set({ accel: { ...state.accel, cal: { ...cal, position: cal.position ?? state.accel.cal?.position ?? null }, running: !finished } });
+      if (finished) {
+        hideProgress();
+        if (cal.done) {
+          toast("Accelerometers calibrated.", "info");
+          loadAccel();
+          set({ setup: null });
+        }
+      }
+    } catch (e) {
+      set({ accel: { ...state.accel, running: false } });
+      toast(e);
+    }
+  }
+}
+
+async function placeAccel() {
+  const pos = state.accel.cal?.position;
+  if (!pos) return;
+  set({ accel: { ...state.accel, placing: true } });
+  try {
+    await invoke("accel_cal_place", { position: pos });
+    set({ accel: { ...state.accel, placing: false, done: [...state.accel.done, pos], cal: { ...state.accel.cal, position: null } } });
+  } catch (e) {
+    set({ accel: { ...state.accel, placing: false } });
+    toast(e);
+  }
+}
+
+async function levelAccel(simple) {
+  const status = await vehicleTask(simple ? "Calibrating, keep it still…" : "Levelling, keep it still…", () => invoke("accel_level", { simple }));
+  if (status) {
+    set({ accel: { ...state.accel, status }, setup: null });
+    toast(simple ? "Simple calibration done." : "Level saved.", "info");
   }
 }
 
@@ -938,6 +996,11 @@ const actions = {
   checkMotors,
   writeMotors: () => writeChanges("motors", "motor order and direction fixes", null, { observations: observations() }),
   saveBuild: () => saveBuild(),
+  startAccelCal: () => startAccelCal(),
+  placeAccel: () => placeAccel(),
+  levelAccel: () => levelAccel(false),
+  simpleAccel: () => levelAccel(true),
+  stopAccelCal: () => set({ accel: { ...state.accel, running: false, cal: null, done: [] } }),
   toggleWeightCalc: () => set({ build: { ...state.build, showCalc: !state.build.showCalc } }),
   useWeightTotal: () => {
     if (state.build.draft) state.build.draft.weight_g = String(Math.round(weightTotal()));
@@ -2741,6 +2804,69 @@ function buildView() {
   return head + form + (state.build.showCalc ? weightCalculator() : "") + changes;
 }
 
+// ---------- accelerometer ----------
+
+/** ArduPilot's ACCELCAL_VEHICLE_POS positions: name and how to place the drone. */
+const ACCEL_POSITIONS = {
+  1: ["Level", "Flat on a level surface, the way it sits for take-off."],
+  2: ["On its left side", "Roll it onto its left side, so the left arms point down and the frame stands upright."],
+  3: ["On its right side", "Roll it onto its right side, so the right arms point down."],
+  4: ["Nose down", "Stand it on its nose, pointing straight down."],
+  5: ["Nose up", "Stand it on its tail, nose straight up."],
+  6: ["On its back", "Upside down, flat on its back."],
+};
+
+function accelView() {
+  const head = `<h1>Accelerometer</h1><p class="lead">Calibrating the accelerometers gives the flight controller a true sense of level and of gravity, so it holds attitude and height properly. ArduPilot asks for six positions; take the props off first, and keep the drone still in each position.</p>`;
+  if (!state.vehicle) return head + notConnected("calibrate its accelerometers");
+  const a = state.accel;
+  const st = a.status;
+  const busyOff = state.vehicleBusy || a.running ? "disabled" : "";
+  const status = st
+    ? `<div class="stats">
+        ${stat("Calibration", st.calibrated === null ? chip("info", "unknown") : st.calibrated ? chip("pass", "done") : chip("fail", "not yet"))}
+        ${st.level_deg ? stat("Level offset", `${num(st.level_deg[0], 1)}° roll, ${num(st.level_deg[1], 1)}° pitch`, "AHRS_TRIM_X/Y") : ""}
+      </div>`
+    : "";
+  const cal = a.cal;
+  const dots = [1, 2, 3, 4, 5, 6]
+    .map((n) => `<span class="accdot ${a.done.includes(n) ? "on" : cal?.position === n ? "now" : ""}" title="${esc(ACCEL_POSITIONS[n][0])}">${n}</span>`)
+    .join("");
+  let six;
+  if (a.running) {
+    const pos = cal?.position;
+    six = pos
+      ? `<div class="accnow"><div class="accdots">${dots}</div>
+          <h3>${esc(ACCEL_POSITIONS[pos]?.[0] ?? `Position ${pos}`)}</h3><p>${esc(ACCEL_POSITIONS[pos]?.[1] ?? "")}</p>
+          <div class="actions"><button class="btn primary" data-action="placeAccel" ${a.placing ? "disabled" : ""}>${a.placing ? "Measuring…" : "It's in position"}</button>
+          <button class="btn" data-action="stopAccelCal">Stop</button></div></div>`
+      : `<div class="accnow"><div class="accdots">${dots}</div>${busy(a.done.length ? "Measuring…" : "Calibrating the gyros: keep it still…")}</div>`;
+  } else if (cal?.done === true) {
+    six = `<div class="banner pass"><b>Calibrated.</b> The level position also set the level offset; level it again below only if it drifts in AltHold.</div>
+      <div class="actions"><button class="btn" data-action="startAccelCal" ${busyOff}>Calibrate again</button></div>`;
+  } else if (cal?.done === false) {
+    six = `<div class="banner fail"><b>The calibration failed.</b> ${esc(cal.messages.slice(-2).join(" ") || "Keep the drone still in each position and hold the positions square.")}</div>
+      <div class="actions"><button class="btn primary" data-action="startAccelCal" ${busyOff}>Try again</button></div>`;
+  } else {
+    six = `<ol class="fieldlist">${[1, 2, 3, 4, 5, 6].map((n) => `<li><b>${esc(ACCEL_POSITIONS[n][0])}:</b> ${esc(ACCEL_POSITIONS[n][1])}</li>`).join("")}</ol>
+      <div class="actions"><button class="btn primary" data-action="startAccelCal" ${busyOff}>Start the calibration</button></div>`;
+  }
+  const messages = cal?.messages?.length ? `<ul class="plain muted">${cal.messages.slice(-4).map((m) => `<li><code>${esc(m)}</code></li>`).join("")}</ul>` : "";
+  const large = (buildProp() ?? 0) >= 13;
+  return `${head}${status}
+    <div class="card"><h2>Six-position calibration ${chip("info", "recommended")}</h2>
+      <p class="muted">The flight controller asks for each position in turn. Square the drone up in each one (a box corner helps), wait until it's still, then confirm.</p>
+      ${six}${messages}</div>
+    <div class="configgrid">
+      <div class="card"><h2>Level</h2>
+        <p class="muted">The six-position calibration levels the drone from its first position. Level it again on its own when it drifts in AltHold with the sticks centred and no wind: stand it on a surface that's level for the frame, then measure.</p>
+        <div class="actions"><button class="btn" data-action="levelAccel" ${busyOff}>Level it now</button></div></div>
+      <div class="card"><h2>Too big to turn over?</h2>
+        <p class="muted">${large ? "On a drone this size, turning it over can be impractical. " : ""}ArduPilot's simple calibration needs the drone level only. It corrects the offsets but not the scale, so it's less accurate: use it only when the six positions aren't possible.</p>
+        <div class="actions"><button class="btn" data-action="simpleAccel" ${busyOff}>Simple calibration</button></div></div>
+    </div>`;
+}
+
 /** A setup step whose page isn't built yet: what it will do, and where to do it meanwhile. */
 function comingView(title, what) {
   return `<h1>${esc(title)}</h1><p class="lead">${esc(what)}</p>
@@ -3260,7 +3386,7 @@ function content() {
     case "build":
       return buildView();
     case "accel":
-      return comingView("Accelerometer", "ArduPilot's six-position accelerometer calibration, then level: the vehicle asks for each position (level, on each side, nose up and down, upside down) and ArduTune shows which to do next. Until this page is built, run it from a ground station; the Setup overview checks whether it was done.");
+      return accelView();
     case "battery":
       return comingView("Battery and failsafes", "The battery monitor and its calibration, the capacity and the low and critical levels from the drone build, and what the vehicle does when the radio or the battery fails. Until this page is built, the Setup overview checks and fixes the same things in its Battery and Failsafes steps.");
     case "rc":

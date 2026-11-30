@@ -1520,3 +1520,45 @@ a.card {
   color: inherit;
   text-decoration: none;
 }
+
+/* Accelerometer calibration: the position asked for, and progress through the six. */
+.accnow {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin: 8px 0;
+}
+
+.accnow h3 {
+  font-size: 18px;
+  margin: 10px 0 4px;
+}
+
+.accdots {
+  display: flex;
+  gap: 6px;
+}
+
+.accdot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.accdot.on {
+  background: var(--pass);
+  border-color: transparent;
+  color: #fff;
+}
+
+.accdot.now {
+  border: 2px solid var(--link);
+  color: var(--text);
+  font-weight: 600;
+}

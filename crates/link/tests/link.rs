@@ -266,6 +266,37 @@ fn runs_motor_tests_and_explains_refusals() {
 }
 
 #[test]
+fn calibrates_the_accelerometers_through_six_positions() {
+    let mock = MockVehicle::start(MockState::quad(Vec::new())).unwrap();
+    let mut link = connect(&mock);
+    link.accel_cal_start().unwrap();
+    let mut cal = ardutune_link::AccelCal::default();
+    let mut asked = Vec::new();
+    for _ in 0..20 {
+        link.accel_cal_poll(&mut cal, Duration::from_millis(200)).unwrap();
+        if cal.done.is_some() {
+            break;
+        }
+        if let Some(pos) = cal.position.take() {
+            asked.push(pos);
+            link.accel_cal_place(pos).unwrap();
+        }
+    }
+    assert_eq!(asked, [1, 2, 3, 4, 5, 6]);
+    assert_eq!(cal.done, Some(true), "{cal:?}");
+    assert!(cal.messages.iter().any(|m| m.contains("level")), "{:?}", cal.messages);
+
+    // A position the vehicle didn't ask for is refused; level and simple run on their own.
+    assert!(link.accel_cal_place(3).is_err());
+    link.accel_level().unwrap();
+    link.accel_simple().unwrap();
+    assert_eq!(mock.state().accel_cals, ["full", "level", "simple"]);
+    mock.state().armed = true;
+    std::thread::sleep(Duration::from_millis(1200));
+    assert!(matches!(link.accel_level(), Err(Error::Armed)));
+}
+
+#[test]
 fn calibrates_the_compass() {
     let mock = MockVehicle::start(MockState::quad(Vec::new())).unwrap();
     let mut link = connect(&mock);

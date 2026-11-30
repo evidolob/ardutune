@@ -26,6 +26,8 @@ pub struct Connected {
     pub(crate) defaults: Option<HashMap<String, f32>>,
     /// The compass calibration being followed, if any.
     pub(crate) compass_cal: Option<CompassCal>,
+    /// The accelerometer calibration being followed, if any.
+    pub(crate) accel_cal: Option<ardutune_link::AccelCal>,
     /// Which vehicle this is, when its flight controller reports a chip ID.
     pub(crate) drone: Option<Drone>,
     /// The latest pre-arm check, whose fixes can be written.
@@ -182,8 +184,18 @@ pub async fn connect<R: Runtime>(app: AppHandle<R>, address: String) -> CmdResul
         let mut link = Link::connect(&address, CONNECT_TIMEOUT).map_err(|e| e.to_string())?;
         let mut progress = Reporter::new(app, "Reading parameters");
         let params = link.fetch_params(&mut |got, total| progress.update(got, total)).map_err(|e| e.to_string())?;
-        let mut c =
-            Connected { link, params, address, defaults: None, compass_cal: None, drone: None, last_arming: None, gps_fix: Default::default(), last_gps: None };
+        let mut c = Connected {
+            link,
+            params,
+            address,
+            defaults: None,
+            compass_cal: None,
+            accel_cal: None,
+            drone: None,
+            last_arming: None,
+            gps_fix: Default::default(),
+            last_gps: None,
+        };
         c.identify(app);
         let info = c.info();
         *slot = Some(c);
@@ -842,6 +854,89 @@ pub async fn compass_cal_finish<R: Runtime>(app: AppHandle<R>, accept: bool) -> 
             connected(&mut slot)?.compass_cal = None;
         }
         Ok(())
+    })
+    .await
+}
+
+/// The accelerometer calibration and level as the vehicle's parameters
+/// record them.
+#[tauri::command]
+pub async fn accel_status<R: Runtime>(app: AppHandle<R>) -> CmdResult<setup::AccelState> {
+    blocking(app, |app| {
+        let state = app.state::<AppState>();
+        let mut slot = lock(&state.vehicle);
+        let c = connected(&mut slot)?;
+        Ok(setup::accel_state(|n| c.params.get(n).map(|p| p.value as f64)))
+    })
+    .await
+}
+
+/// Starts the six-position accelerometer calibration; follow with
+/// `accel_cal_poll` and confirm each position with `accel_cal_place`.
+#[tauri::command]
+pub async fn accel_cal_start<R: Runtime>(app: AppHandle<R>) -> CmdResult<()> {
+    blocking(app, |app| {
+        let state = app.state::<AppState>();
+        let mut slot = lock(&state.vehicle);
+        let r = connected(&mut slot)?.link.accel_cal_start();
+        check(&mut slot, r)?;
+        connected(&mut slot)?.accel_cal = Some(ardutune_link::AccelCal::default());
+        Ok(())
+    })
+    .await
+}
+
+/// The position the vehicle asks for, after listening briefly. When it has
+/// finished well, the parameters are read again so the checks see the new
+/// calibration.
+#[tauri::command]
+pub async fn accel_cal_poll<R: Runtime>(app: AppHandle<R>) -> CmdResult<ardutune_link::AccelCal> {
+    blocking(app, |app| {
+        let state = app.state::<AppState>();
+        let mut slot = lock(&state.vehicle);
+        let c = connected(&mut slot)?;
+        let mut cal = c.accel_cal.take().ok_or("No accelerometer calibration is running.")?;
+        let r = c.link.accel_cal_poll(&mut cal, Duration::from_millis(400));
+        check(&mut slot, r)?;
+        if cal.done.is_some() {
+            if cal.done == Some(true) {
+                let mut progress = Reporter::new(app, "Reading the new calibration");
+                refresh_params(&mut slot, &mut |got, total| progress.update(got, total))?;
+            }
+        } else {
+            connected(&mut slot)?.accel_cal = Some(cal.clone());
+        }
+        Ok(cal)
+    })
+    .await
+}
+
+/// Tells the vehicle it's in the position it asked for.
+#[tauri::command]
+pub async fn accel_cal_place<R: Runtime>(app: AppHandle<R>, position: u32) -> CmdResult<()> {
+    blocking(app, move |app| {
+        let state = app.state::<AppState>();
+        let mut slot = lock(&state.vehicle);
+        let r = connected(&mut slot)?.link.accel_cal_place(position);
+        check(&mut slot, r)
+    })
+    .await
+}
+
+/// Level (`simple` false) or ArduPilot's simple, level-only accelerometer
+/// calibration (`simple` true), then the parameters read again.
+#[tauri::command]
+pub async fn accel_level<R: Runtime>(app: AppHandle<R>, simple: Option<bool>) -> CmdResult<setup::AccelState> {
+    blocking(app, move |app| {
+        let state = app.state::<AppState>();
+        let mut slot = lock(&state.vehicle);
+        let link = &mut connected(&mut slot)?.link;
+        let r = if simple.unwrap_or(false) { link.accel_simple() } else { link.accel_level() };
+        check(&mut slot, r)?;
+        let mut progress = Reporter::new(app, "Reading the new calibration");
+        refresh_params(&mut slot, &mut |got, total| progress.update(got, total))?;
+        let c = connected(&mut slot)?;
+        Ok(setup::accel_state(|n| c.params.get(n).map(|p| p.value as f64)))
     })
     .await
 }

@@ -641,13 +641,76 @@ impl Link {
         self.command_explained(cmd, [0.0; 7], what)
     }
 
+    /// Starts ArduPilot's six-position accelerometer calibration (it
+    /// calibrates the gyros first, so the vehicle must be still). The
+    /// vehicle then asks for each position: follow with
+    /// [`Link::accel_cal_poll`] and confirm each with [`Link::accel_cal_place`].
+    pub fn accel_cal_start(&mut self) -> Result<()> {
+        if self.refresh_armed()? {
+            return Err(Error::Armed);
+        }
+        self.command_explained_within(MavCmd::MAV_CMD_PREFLIGHT_CALIBRATION, [0.0, 0.0, 0.0, 0.0, ACCEL_FULL, 0.0, 0.0], "accelerometer calibration", ACCEL_ACK)
+    }
+
+    /// Listens for `listen` and updates `cal` with the position the vehicle
+    /// asks for, the outcome and what it said.
+    pub fn accel_cal_poll(&mut self, cal: &mut AccelCal, listen: Duration) -> Result<()> {
+        let deadline = Instant::now() + listen;
+        while let Some(msg) = self.next(deadline)? {
+            match msg {
+                MavMessage::COMMAND_LONG(c) if c.command == MavCmd::MAV_CMD_ACCELCAL_VEHICLE_POS => match c.param1 as u32 {
+                    ACCEL_POS_SUCCESS => cal.done = Some(true),
+                    ACCEL_POS_FAILED => cal.done = Some(false),
+                    pos => cal.position = Some(pos),
+                },
+                MavMessage::STATUSTEXT(t) => push_text(&mut cal.messages, t.text.to_str().unwrap_or_default().to_owned()),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Tells the vehicle it is in `position` (1 level, 2 on its left side,
+    /// 3 right side, 4 nose down, 5 nose up, 6 on its back).
+    pub fn accel_cal_place(&mut self, position: u32) -> Result<()> {
+        self.command_explained(MavCmd::MAV_CMD_ACCELCAL_VEHICLE_POS, [position as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "the accelerometer calibration position")
+    }
+
+    /// Level: the vehicle standing level now becomes zero roll and pitch
+    /// (AHRS_TRIM_X/Y).
+    pub fn accel_level(&mut self) -> Result<()> {
+        if self.refresh_armed()? {
+            return Err(Error::Armed);
+        }
+        self.command_explained_within(MavCmd::MAV_CMD_PREFLIGHT_CALIBRATION, [0.0, 0.0, 0.0, 0.0, ACCEL_TRIM, 0.0, 0.0], "level calibration", ACCEL_ACK)
+    }
+
+    /// ArduPilot's simple accelerometer calibration, with the vehicle level
+    /// only: for vehicles too large to turn over.
+    pub fn accel_simple(&mut self) -> Result<()> {
+        if self.refresh_armed()? {
+            return Err(Error::Armed);
+        }
+        self.command_explained_within(
+            MavCmd::MAV_CMD_PREFLIGHT_CALIBRATION,
+            [0.0, 0.0, 0.0, 0.0, ACCEL_SIMPLE, 0.0, 0.0],
+            "simple accelerometer calibration",
+            ACCEL_ACK,
+        )
+    }
+
     /// Sends a command and waits for its acknowledgement; a refusal carries
     /// the status texts the vehicle sent around it (ArduPilot explains most
     /// refusals that way, e.g. "Motor Test: RC not calibrated").
     fn command_explained(&mut self, cmd: MavCmd, p: [f32; 7], what: &str) -> Result<()> {
+        self.command_explained_within(cmd, p, what, Duration::from_secs(3))
+    }
+
+    /// The same, for commands the vehicle acknowledges only when done.
+    fn command_explained_within(&mut self, cmd: MavCmd, p: [f32; 7], what: &str, wait: Duration) -> Result<()> {
         self.command(cmd, p)?;
         let mut said = Vec::new();
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + wait;
         let mut result = None;
         while let Some(msg) = self.next(deadline)? {
             match msg {
@@ -1191,6 +1254,29 @@ impl Link {
 const STATUSTEXT_LEN: usize = 50;
 const MAG_CAL_PROGRESS_ID: f32 = 191.0;
 const MAG_CAL_REPORT_ID: f32 = 192.0;
+
+/// MAV_CMD_PREFLIGHT_CALIBRATION param 5: full (six-position) accelerometer
+/// calibration, level (trim) and simple (level only).
+const ACCEL_FULL: f32 = 1.0;
+const ACCEL_TRIM: f32 = 2.0;
+const ACCEL_SIMPLE: f32 = 4.0;
+/// They are acknowledged after a gyro calibration or the measurement.
+const ACCEL_ACK: Duration = Duration::from_secs(12);
+/// ACCELCAL_VEHICLE_POS outcomes.
+pub const ACCEL_POS_SUCCESS: u32 = 16_777_215;
+pub const ACCEL_POS_FAILED: u32 = 16_777_216;
+
+/// A six-position accelerometer calibration as the vehicle runs it.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AccelCal {
+    /// The position it asks for: 1 level, 2 left side, 3 right side,
+    /// 4 nose down, 5 nose up, 6 on its back.
+    pub position: Option<u32>,
+    /// Finished: well (true) or not.
+    pub done: Option<bool>,
+    /// Status texts sent meanwhile.
+    pub messages: Vec<String>,
+}
 
 /// Compass calibration as the vehicle reports it.
 #[derive(Debug, Clone, Default, Serialize)]

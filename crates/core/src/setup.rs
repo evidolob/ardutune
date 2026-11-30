@@ -639,6 +639,26 @@ fn battery(p: Param, live: &Live) -> Step {
 
 // ---------- 6. Sensors ----------
 
+/// The accelerometer calibration and level as the parameters record them.
+#[derive(Debug, Clone, Serialize)]
+pub struct AccelState {
+    /// None when the firmware doesn't report the calibration parameters.
+    pub calibrated: Option<bool>,
+    pub offsets: [f64; 3],
+    pub scales: [f64; 3],
+    /// Level (AHRS_TRIM_X/Y) as roll and pitch, degrees.
+    pub level_deg: Option<(f64, f64)>,
+}
+
+pub fn accel_state(param: impl Fn(&str) -> Option<f64>) -> AccelState {
+    let p: Param = &param;
+    let offsets = ["X", "Y", "Z"].map(|a| p(&format!("INS_ACCOFFS_{a}")).unwrap_or(0.0));
+    let scales = ["X", "Y", "Z"].map(|a| p(&format!("INS_ACCSCAL_{a}")).unwrap_or(1.0));
+    let calibrated = p("INS_ACCOFFS_X").map(|_| !(offsets.iter().all(|v| *v == 0.0) && scales.iter().all(|v| *v == 1.0)));
+    let level_deg = p("AHRS_TRIM_X").zip(p("AHRS_TRIM_Y")).map(|(x, y)| (x.to_degrees(), y.to_degrees()));
+    AccelState { calibrated, offsets, scales, level_deg }
+}
+
 const SENSORS_WHY: &str = "Calibrated accelerometers and compass give a correct attitude and heading.";
 
 fn sensors(p: Param, live: &Live) -> Step {
@@ -651,7 +671,7 @@ fn sensors(p: Param, live: &Live) -> Step {
         items.push(item(
             Status::Fail,
             "Accelerometer not calibrated",
-            "Calibrate it in a ground station (six positions), with the vehicle level for the first one.",
+            "Calibrate it on the Accelerometer page (six positions), with the vehicle level for the first one.",
         ));
     } else {
         items.push(item(Status::Pass, "Accelerometer calibrated", ""));
