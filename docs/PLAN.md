@@ -435,6 +435,119 @@ Not yet:
 - reading AUTOTUNE_AXES/AGGR results per axis from ATUN messages;
 - yaw D tuning (4.4+ bit).
 
+## UI overhaul, part 1: drone profile and guided first setup
+
+Today every page asks for the build on its own: Initial tune and AutoTune
+each have a prop size field, the battery is guessed from MOT_BAT_VOLT_MAX/MIN,
+and nothing asks for the blade count, although it decides which notch
+harmonics matter. `drones.json` only keeps the name, board, ID, last seen and
+last GPS position. Part 1 gives each drone a profile that every page reads,
+and a guided first setup. Navigation regrouping, the RC page simplification
+and log comparison stay separate steps after it (sections above and below).
+
+### Drone profile
+
+One per drone, keyed by the flight controller's chip ID, in `drones.json`
+on the desktop and in browser storage in the web app (this is part of web
+step 3). Shared in core (`core::profile`) so desktop, web, CLI and the MCP
+server read the same thing.
+
+- Name (as now).
+- Frame class and type: the flight controller is the truth. The profile
+  shows and edits FRAME_CLASS/FRAME_TYPE, written through the usual review,
+  and only remembers them for logs and offline use.
+- Frame size (motor-to-motor, mm) and take-off weight (g).
+- Props: diameter (inches) and blade count (2, 3, 4+).
+- Motors: KV.
+- ESC firmware: BLHeli_S/Bluejay, BLHeli_32, AM32 or other.
+- Battery: cells, chemistry, capacity (mAh).
+
+Filling it in:
+- Seeded on first connect from what the vehicle already says: cells and
+  chemistry from MOT_BAT_VOLT_MAX/MIN, capacity from BATT_CAPACITY, ESC
+  firmware from SERVO_DSHOT_ESC. Props, blades, KV, size and weight are
+  asked.
+- Edits that map to parameters propose them through the review: cells and
+  chemistry to the battery voltages, capacity to BATT_CAPACITY and the
+  capacity failsafes, ESC firmware to the DShot and telemetry settings.
+- A parameter that no longer matches the profile (BATT_CAPACITY after a
+  pack change) shows as a mismatch with a fix, not a silent overwrite.
+- Profile changes are dated, so flight history can say "props changed to
+  15 x 2-blade" between two flights.
+- A flight controller moved to another frame, or a frame given a new one:
+  "Move profile to this flight controller" on first connect of an unknown ID.
+  Boards without a chip ID fall back to the name.
+
+### Who reads it
+
+- Initial tune: no inputs of its own; prop size and battery from the
+  profile, with an "Edit build" link.
+- AutoTune: prop size from the profile; its field goes.
+- Notch and filters: the blade count sets the harmonics. 2-blade props
+  put strong noise at twice the motor frequency, 3-blade at three times,
+  so the starting INS_HNTCH_HMNCS includes them, and the noise page names
+  those peaks. KV × battery voltage gives a first notch frequency before
+  any log, replaced by the first hover log.
+- Power check: weight, props, KV and cells against the learned hover
+  throttle. Warns when a drone hovers near the bottom of the range (the
+  Matek quad at 0.125) or near the top.
+- Battery and failsafes: capacity for BATT_CAPACITY and BATT_LOW_MAH /
+  BATT_CRT_MAH; cells and chemistry for the voltages.
+- ESC: the right configurator (the ESC configurator website for BLHeli_S,
+  Bluejay and AM32; BLHeliSuite32 for BLHeli_32), SERVO_DSHOT_ESC and
+  bidirectional DShot.
+- MCP: a `drone_profile` tool, so the assistant knows the build without
+  asking.
+
+### Guided first setup
+
+A wizard on first connect of an unknown flight controller, and from a "Set
+up" button on the drone card to resume or redo it. One step per screen with
+Next and Back; a step can be skipped (it stays to do); progress is kept per
+drone. The steps reuse the existing pages and checks:
+
+1. Name the drone.
+2. Firmware: version check and an optional update to stable (desktop only).
+3. Build: the profile form.
+4. Frame and motor order: layout with diagram, then the motor test (props
+   off).
+5. ESCs: protocol, bidirectional DShot, telemetry, passthrough for the ESC
+   firmware.
+6. Radio: calibration and the flight mode switch (Loiter, AltHold,
+   Stabilize to start with).
+7. Sensors: level, compass calibration, GPS.
+8. Battery and failsafes: monitor, voltages, capacity, radio and battery
+   failsafes.
+9. Initial tune from the profile: filters with blade-aware notch
+   harmonics, thrust curve, acceleration limits.
+10. Logging: tuning logs for the first flights.
+11. Pre-arm check, then "Ready for the first hover" with the first-flight
+    checklist (hover in AltHold, download the log, then filters, then
+    AutoTune).
+
+Each step shows its checks as pass/warn/fail and writes through the usual
+review. Changes that need a reboot are collected and offered as one reboot
+at the end of the step. The Setup guide page becomes the wizard's overview.
+
+### Navigation in part 1
+
+Only what the profile needs: a drone card at the top of the sidebar (name,
+connection, setup progress, "Edit build"), and the duplicate prop and
+battery inputs removed from Initial tune and AutoTune.
+
+### Order of work
+
+1. `core::profile`: the struct, seeding from parameters, the parameter
+   changes an edit implies, mismatch checks; stored per drone (desktop);
+   `drone_profile` for MCP. Tests.
+2. Drone card and Build form; Initial tune and AutoTune read the profile.
+3. The readers: blade-aware notch harmonics and first notch frequency,
+   power check, capacity failsafes, ESC firmware advice.
+4. The wizard: step list, progress per drone, Next/Back/skip, reboot
+   batching, reusing the page renderers.
+5. Web: profiles in browser storage (with web step 3).
+6. Dated profile changes in flight history.
+
 ## Revisit: log analysis UI, comparing logs
 
 The log analysis pages (Readiness, Noise, Filters, PIDs) work on one open
