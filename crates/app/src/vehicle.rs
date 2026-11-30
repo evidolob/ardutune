@@ -985,6 +985,8 @@ pub struct WriteResult {
     name: String,
     value: Option<f32>,
     error: Option<String>,
+    /// Takes effect after a reboot (ArduPilot's parameter metadata).
+    reboot: bool,
 }
 
 #[derive(Serialize)]
@@ -1029,9 +1031,10 @@ pub async fn apply_changes<R: Runtime>(app: AppHandle<R>, names: Option<Vec<Stri
                     if let Some(p) = c.params.get_mut(&ch.name) {
                         p.value = v;
                     }
-                    results.push(WriteResult { name: ch.name.clone(), value: Some(v), error: None });
+                    let reboot = paramdoc::doc(&ch.name).is_some_and(|d| d.reboot);
+                    results.push(WriteResult { name: ch.name.clone(), value: Some(v), error: None, reboot });
                 }
-                Err(e) => results.push(WriteResult { name: ch.name.clone(), value: None, error: Some(e.to_string()) }),
+                Err(e) => results.push(WriteResult { name: ch.name.clone(), value: None, error: Some(e.to_string()), reboot: false }),
             }
         }
         let view = ApplyView { backup: backup.map(|b| b.display().to_string()), results };
@@ -1130,16 +1133,26 @@ pub async fn param_table<R: Runtime>(app: AppHandle<R>) -> CmdResult<ParamTable>
     .await
 }
 
-/// Reboots the flight controller; the connection is closed.
+/// Reboots the flight controller. With `reconnect`, waits for it to come
+/// back, reconnects and reads the parameters again (a reboot can add some,
+/// such as the notch filter's once it's enabled), returning the vehicle;
+/// otherwise the connection is closed.
 #[tauri::command]
-pub async fn reboot<R: Runtime>(app: AppHandle<R>) -> CmdResult<()> {
-    blocking(app, |app| {
+pub async fn reboot<R: Runtime>(app: AppHandle<R>, reconnect: Option<bool>) -> CmdResult<Option<VehicleInfo>> {
+    blocking(app, move |app| {
         let state = app.state::<AppState>();
         let mut slot = lock(&state.vehicle);
-        let r = connected(&mut slot)?.link.reboot();
-        check(&mut slot, r)?;
-        *slot = None;
-        Ok(())
+        if !reconnect.unwrap_or(false) {
+            let r = connected(&mut slot)?.link.reboot();
+            check(&mut slot, r)?;
+            *slot = None;
+            return Ok(None);
+        }
+        let c = slot.take().ok_or("Not connected to a vehicle.")?;
+        let link = c.link.reboot_and_reconnect(&c.address, REBOOT_TIMEOUT).map_err(|e| format!("{e} (after rebooting: reconnect by hand)"))?;
+        *slot = Some(Connected { link, ..c });
+        let mut progress = Reporter::new(app, "Reading parameters after the reboot");
+        refresh_params(&mut slot, &mut |got, total| progress.update(got, total)).map(Some)
     })
     .await
 }

@@ -524,12 +524,28 @@ async function flashFirmware() {
   }
 }
 
+/** Reboots the flight controller; the desktop app reconnects and reads the parameters again. */
 async function reboot() {
-  const ok = await vehicleTask("Rebooting…", () => invoke("reboot").then(() => true));
-  if (ok) {
-    set({ vehicle: null, vehicleLogs: null, modal: null });
-    toast("The flight controller is rebooting. Reconnect in a few seconds.", "info");
+  if (WEB) {
+    const ok = await vehicleTask("Rebooting…", () => invoke("reboot").then(() => true));
+    if (ok) {
+      set({ vehicle: null, vehicleLogs: null, modal: null });
+      toast("The flight controller is rebooting. Reconnect in a few seconds.", "info");
+    }
+    return ok;
   }
+  set({ modal: null });
+  const vehicle = await vehicleTask("Rebooting, then reconnecting…", () => invoke("reboot", { reconnect: true }));
+  if (vehicle) {
+    set({ vehicle, vehicleLogs: null, setup: null, ptable: null, config: { ...state.config, view: null }, wizard: { ...state.wizard, rebootDue: false } });
+    toast("Rebooted and reconnected: the changes are in effect.", "info");
+    refreshSummary();
+    if (state.view === "config") loadConfig();
+    return true;
+  }
+  // The reconnect failed: the connection is gone.
+  refreshStatus();
+  return false;
 }
 
 /** Reviews and writes the staged parameter edits. */
@@ -1030,6 +1046,7 @@ const actions = {
   wizardBack: () => wizardMove(-1),
   wizardSkip: () => wizardNext(true),
   closeWizard: () => set({ wizard: { ...state.wizard, open: false } }),
+  wizardRebootLater: () => set({ wizard: { ...state.wizard, rebootDue: true }, modal: null }),
   loadBattery: () => loadBattery(),
   calibrateVolts: () => calibrateBattery("volts"),
   calibrateCurrent: () => calibrateBattery("current"),
@@ -3191,6 +3208,8 @@ function wizardMove(delta) {
 }
 
 async function wizardNext(skip = false) {
+  // One reboot for everything this step wrote that needs it.
+  if (state.wizard.rebootDue && !(await reboot())) return;
   const w = state.wizard;
   if (w.step === "name" && !skip) {
     const name = document.getElementById("wizName")?.value.trim() ?? "";
@@ -3261,7 +3280,7 @@ function wizardView() {
       <span class="spacer"></span>
       <button class="btn" data-action="wizardBack" ${i === 0 ? "disabled" : ""}>Back</button>
       ${last ? "" : `<button class="btn" data-action="wizardSkip">Skip for now</button>`}
-      <button class="btn primary" data-action="wizardNext">${last ? "Finish" : "Done, next step"}</button>
+      <button class="btn primary" data-action="wizardNext">${w.rebootDue ? "Reboot, then next step" : last ? "Finish" : "Done, next step"}</button>
     </div>`;
 }
 
@@ -3736,11 +3755,17 @@ function modal() {
         <table>${r.results
           .map((x) => `<tr><td>${x.error ? chip("fail", "failed") : chip("pass", "ok")}</td><td class="mono">${esc(x.name)}</td><td>${x.error ? esc(x.error) : fmt(x.value)}</td></tr>`)
           .join("")}</table>
-        <p><b>${ok} of ${r.results.length}</b> written and verified. Reboot the flight controller so every change takes effect.</p>
-        <div class="actions">
-          ${ok ? `<button class="btn primary" data-action="reboot">Reboot now</button>` : ""}
-          <button class="btn" data-action="closeModal">Later</button>
-        </div>`;
+        ${(() => {
+          const later = r.results.filter((x) => !x.error && x.reboot).map((x) => x.name);
+          if (!later.length) return `<p><b>${ok} of ${r.results.length}</b> written and verified; they take effect now.</p><div class="actions"><button class="btn primary" data-action="closeModal">Close</button></div>`;
+          const which = later.length > 4 ? `${later.length} of them` : later.join(", ");
+          return `<p><b>${ok} of ${r.results.length}</b> written and verified. ${esc(which)} take${later.length === 1 && later.length <= 4 ? "s" : ""} effect after a reboot.</p>
+            <div class="actions">${
+              state.wizard.open
+                ? `<button class="btn primary" data-action="wizardRebootLater">Reboot at the end of this step</button><button class="btn" data-action="reboot">Reboot now</button>`
+                : `<button class="btn primary" data-action="reboot">Reboot now</button><button class="btn" data-action="closeModal">Later</button>`
+            }</div>`;
+        })()}`;
       break;
     }
   }

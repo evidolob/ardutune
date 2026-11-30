@@ -540,8 +540,14 @@ fn analyse_connect_download_write_and_reboot() {
     assert!(!Path::new(manual["path"].as_str().unwrap()).exists());
     assert!(call("delete_backup", json!({ "path": path })).is_err(), "only backups can be deleted");
 
-    call("reboot", json!({})).unwrap();
+    // Reboot and reconnect: back with the parameters read again.
+    let back = call("reboot", json!({ "reconnect": true })).unwrap();
+    assert!(back["params"].as_u64().unwrap() > 10, "{back}");
     assert_eq!(mock.state().reboots, 2);
+    assert!(!call("vehicle_status", json!({})).unwrap().is_null());
+
+    call("reboot", json!({})).unwrap();
+    assert_eq!(mock.state().reboots, 3);
     assert_eq!(call("vehicle_status", json!({})).unwrap(), Value::Null);
 
     let _ = std::fs::remove_dir_all(&data);
