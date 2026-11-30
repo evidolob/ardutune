@@ -456,11 +456,26 @@ server read the same thing.
 - Frame class and type: the flight controller is the truth. The profile
   shows and edits FRAME_CLASS/FRAME_TYPE, written through the usual review,
   and only remembers them for logs and offline use.
-- Frame size (motor-to-motor, mm) and take-off weight (g).
+- Frame size (motor-to-motor, mm) and take-off weight (g, optional; see
+  below).
 - Props: diameter (inches) and blade count (2, 3, 4+).
 - Motors: KV.
 - ESC firmware: BLHeli_S/Bluejay, BLHeli_32, AM32 or other.
 - Battery: cells, chemistry, capacity (mAh).
+
+Take-off weight is hard to know for a new build, so the field is optional
+and comes with help:
+- Best: weigh it ready to fly (battery, GPS, camera, everything that flies)
+  on a kitchen or luggage scale. The form says so first.
+- Before it's assembled: a small calculator that adds the parts (frame,
+  motors × count, props × count, ESC, flight controller, receiver, GPS,
+  camera or payload, battery, wiring and straps), each with a typical
+  value for the frame size to start from, and the total goes into the
+  field.
+- Left empty, nothing breaks: the power check then uses the learned hover
+  throttle from the first flights (MOT_THST_HOVER, CTUN), which is what
+  matters in the air anyway. The weight only adds a warning before the
+  first flight.
 
 Filling it in:
 - Seeded on first connect from what the vehicle already says: cells and
@@ -488,8 +503,9 @@ Filling it in:
   so the starting INS_HNTCH_HMNCS includes them, and the noise page names
   those peaks. KV × battery voltage gives a first notch frequency before
   any log, replaced by the first hover log.
-- Power check: weight, props, KV and cells against the learned hover
-  throttle. Warns when a drone hovers near the bottom of the range (the
+- Power check: before the first flight, weight, props, KV and cells give a
+  rough expected hover throttle (only when the weight is known); after it,
+  the learned hover throttle decides. Warns when a drone hovers near the bottom of the range (the
   Matek quad at 0.125) or near the top.
 - Battery and failsafes: capacity for BATT_CAPACITY and BATT_LOW_MAH /
   BATT_CRT_MAH; cells and chemistry for the voltages.
