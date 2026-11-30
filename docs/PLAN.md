@@ -601,8 +601,8 @@ battery inputs removed from Initial tune and AutoTune.
    battery (Ct 0.1, 80% of no-load speed), thrust to weight, then the
    learned hover throttle once it has flown. Capacity failsafes are on
    Battery and failsafes; Frame and hardware names the ESC tool for the
-   build's ESC firmware. Not yet: blade-pass peaks named on the Noise
-   page (needs the build in the log analysis).
+   build's ESC firmware. The Noise page names the blade-pass frequency
+   from the build of the vehicle that flew the log.
 4. Done in the sidebar: Initial setup in the order above, with
    placeholders for the two new pages.
 5. Done: Accelerometer page. ArduPilot's six-position calibration
@@ -634,11 +634,14 @@ battery inputs removed from Initial tune and AutoTune.
    controller ID). It opens on its own when an unnamed flight controller
    connects for the first time, and from "Set up" on the drone card and
    the Setup overview, which resume at the first step not done. The web app
-   leaves out the desktop-only steps. Not yet: batching a step's reboots
-   into one (the pages still offer their own).
+   leaves out the desktop-only steps. Writes say which parameters need a
+   reboot; in the guided setup they're collected into one reboot at the end
+   of the step, and "Reboot now" reconnects and reads the parameters again.
 9. Web: profiles in browser storage. Started with step 2 (localStorage,
    per browser); backups and drone names follow with web step 3.
-10. Dated profile changes in flight history.
+10. Done: dated build changes in Flight history (earlier builds kept with
+    the drone; shown between flights dated by GPS). Accelerometer and
+    compass calibration also work in the web app.
 
 ## Revisit: log analysis UI, comparing logs
 

@@ -31,6 +31,9 @@ pub struct Session {
     gps_first_fix_s: Option<f64>,
     /// The drone's build, kept by the page in browser storage.
     profile: profile::Profile,
+    /// Calibrations being followed.
+    accel_cal: Option<ardutune_link::AccelCal>,
+    compass_cal: Option<ardutune_link::CompassCal>,
 }
 
 impl Session {
@@ -48,6 +51,8 @@ impl Session {
             gps_saw_no_fix: false,
             gps_first_fix_s: None,
             profile: profile::Profile::default(),
+            accel_cal: None,
+            compass_cal: None,
         }
     }
 
@@ -224,6 +229,58 @@ fn run(s: &mut Session, cmd: &str, args: &Value, log: Option<&Loaded>) -> Result
         "vehicle_config" => to_value(config::view(s.p()))?,
         "autotune_status" => to_value(autotune::view(s.p(), arg(args, "propIn")?, log.map(|l| &l.log)))?,
         "logging_status" => to_value(logging::view(s.p()))?,
+        // Accelerometer calibration: six positions, level, simple.
+        "accel_status" => to_value(setup::accel_state(s.p()))?,
+        "accel_cal_start" => {
+            s.link.accel_cal_start()?;
+            s.accel_cal = Some(ardutune_link::AccelCal::default());
+            Value::Null
+        }
+        "accel_cal_poll" => {
+            let mut cal = s.accel_cal.take().ok_or("No accelerometer calibration is running.")?;
+            s.link.accel_cal_poll(&mut cal, std::time::Duration::from_millis(400))?;
+            match cal.done {
+                // The new calibration, for the checks.
+                Some(true) => s.params = s.link.fetch_params(&mut |_, _| {})?,
+                Some(false) => {}
+                None => s.accel_cal = Some(cal.clone()),
+            }
+            to_value(cal)?
+        }
+        "accel_cal_place" => {
+            s.link.accel_cal_place(arg(args, "position")?)?;
+            Value::Null
+        }
+        "accel_level" => {
+            if arg::<Option<bool>>(args, "simple")?.unwrap_or(false) {
+                s.link.accel_simple()?;
+            } else {
+                s.link.accel_level()?;
+            }
+            s.params = s.link.fetch_params(&mut |_, _| {})?;
+            to_value(setup::accel_state(s.p()))?
+        }
+        // Compass calibration, as in the desktop app.
+        "compass_cal_start" => {
+            s.link.compass_cal_start()?;
+            s.compass_cal = Some(ardutune_link::CompassCal::default());
+            Value::Null
+        }
+        "compass_cal_poll" => {
+            let mut cal = s.compass_cal.take().ok_or("No compass calibration is running.")?;
+            let r = s.link.compass_cal_poll(&mut cal, std::time::Duration::from_millis(400));
+            s.compass_cal = Some(cal.clone());
+            r?;
+            to_value(cal)?
+        }
+        "compass_cal_finish" => {
+            let accept: bool = arg(args, "accept")?;
+            s.link.compass_cal_finish(accept)?;
+            if !accept {
+                s.compass_cal = None;
+            }
+            Value::Null
+        }
         "battery_page" => {
             let b = s.link.battery_sample(std::time::Duration::from_millis(1200))?;
             let live = battery::Live { volts: b.volts, amps: b.amps, consumed_mah: b.consumed_mah, remaining_pct: b.remaining_pct };
@@ -495,7 +552,27 @@ mod tests {
         assert_eq!(mock.state().params["SERIAL4_PROTOCOL"].0, 16.0);
         let table = call(&mut session, "param_table", &none, None).unwrap();
         assert!(table["rows"].as_array().unwrap().len() > 100);
-        assert!(call(&mut session, "compass_cal_start", &none, None).unwrap_err().contains("desktop app"));
+        // Accelerometer calibration through the six positions, then level.
+        call(&mut session, "accel_cal_start", &none, None).unwrap();
+        let mut asked = Vec::new();
+        for _ in 0..30 {
+            let cal = call(&mut session, "accel_cal_poll", &none, None).unwrap();
+            if !cal["done"].is_null() {
+                assert_eq!(cal["done"], json!(true), "{cal}");
+                break;
+            }
+            if let Some(pos) = cal["position"].as_u64().filter(|p| !asked.contains(p)) {
+                asked.push(pos);
+                call(&mut session, "accel_cal_place", &json!({ "position": pos }), None).unwrap();
+            }
+        }
+        assert_eq!(asked, [1, 2, 3, 4, 5, 6]);
+        call(&mut session, "accel_level", &none, None).unwrap();
+        // Compass calibration starts and reports.
+        call(&mut session, "compass_cal_start", &none, None).unwrap();
+        let cal = call(&mut session, "compass_cal_poll", &none, None).unwrap();
+        assert!(cal["compasses"].is_array(), "{cal}");
+        call(&mut session, "compass_cal_finish", &json!({ "accept": false }), None).unwrap();
         let logs = call(&mut session, "list_vehicle_logs", &none, None).unwrap();
         let first = logs[0]["id"].as_u64().expect("the mock has logs") as u16;
         let (name, bytes) = download_log(&mut session, first, &mut |_, _| {}).unwrap();

@@ -93,7 +93,7 @@
 
   // Commands the web version runs on the vehicle (the rest need the desktop app).
   const VEHICLE = new Set([
-    "list_ports", "vehicle_status", "param_table", "prepare_changes", "apply_changes", "reboot", "vehicle_config", "autotune_status", "logging_status", "battery_page",
+    "list_ports", "vehicle_status", "param_table", "prepare_changes", "apply_changes", "reboot", "vehicle_config", "autotune_status", "logging_status", "battery_page", "accel_status", "accel_cal_start", "accel_cal_poll", "accel_cal_place", "accel_level", "compass_cal_start", "compass_cal_poll", "compass_cal_finish",
     "vehicle_pack", "initial_tune", "motor_layout", "motor_test", "motor_check", "rc_status", "rc_choices", "detect_switch", "gps_status",
     "serial_status", "arming_check", "setup_guide", "list_vehicle_logs", "erase_vehicle_logs", "delete_vehicle_log",
   ]);

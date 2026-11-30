@@ -6,7 +6,7 @@ const invoke = (cmd, args = {}) => tauri.core.invoke(cmd, args);
 /** The web app (`crates/web`): log analysis, and the vehicle over Web Serial. */
 const WEB = !!window.ARDUTUNE_WEB;
 /** Pages the web app can't offer yet: they need the computer's files or firmware downloads. */
-const WEB_DESKTOP_ONLY = new Set(["firmware", "accel", "history", "compare", "params", "assistant"]);
+const WEB_DESKTOP_ONLY = new Set(["firmware", "history", "compare", "params", "assistant"]);
 const DESKTOP_URL = "https://github.com/evidolob/ardutune/releases";
 
 /** Views that analyse the open log. */
@@ -2567,10 +2567,7 @@ function coverage(mask) {
 function compassGpsView() {
   const head = `<h1>Compass and GPS</h1><p class="lead">Calibrate the compass with everything mounted (battery in place: current and magnets near the compass shift it), then check that the GPS has a good fix.</p>`;
   if (!state.vehicle) return head + notConnected("calibrate its compass and see its GPS");
-  const compass = WEB
-    ? `<h2 class="pagesection">Compass</h2><div class="banner info">Compass calibration needs the ArduTune desktop app for now.</div>`
-    : compassView(true);
-  return head + compass + gpsView(true);
+  return head + compassView(true) + gpsView(true);
 }
 
 function compassView(embedded = false) {
