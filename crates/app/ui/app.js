@@ -19,11 +19,30 @@ const LOG_VIEWS = [
 ];
 /** The sidebar, in the order a build goes: set it up, configure it, tune it from flight logs, and find out what's wrong. */
 const NAV = [
-  ["Initial setup", [["build", "Drone build"], ["setup", "Setup guide"], ["firmware", "Firmware"], ["config", "Frame and hardware"], ["motors", "Motor test"], ["compass", "Compass calibration"], ["tune", "Initial tune"]]],
-  ["Configuration", [["ports", "Serial ports"], ["rc", "RC channels"], ["gps", "GPS"], ["allparams", "Parameters"], ["params", "Backups"]]],
+  // In setup order: firmware first (an update can rename parameters), the build every step reads, hardware with one reboot,
+  // motor test, radio, sensors, battery and failsafes, the initial tune, then the pre-arm check before the first hover.
+  [
+    "Initial setup",
+    [
+      ["setup", "Setup overview"],
+      ["firmware", "Firmware"],
+      ["build", "Drone build"],
+      ["config", "Frame and hardware"],
+      ["ports", "Serial ports"],
+      ["motors", "Motor test"],
+      ["rc", "Radio"],
+      ["accel", "Accelerometer"],
+      ["compass", "Compass"],
+      ["gps", "GPS"],
+      ["battery", "Battery and failsafes"],
+      ["tune", "Initial tune"],
+      ["prearm", "Pre-arm check"],
+    ],
+  ],
+  ["Configuration", [["allparams", "Parameters"], ["params", "Backups"]]],
   ["Tuning", [["vlogs", "Logs on vehicle"], ["history", "Flight history"], ["autotune", "AutoTune"]]],
   ["Log analysis", ["log", ["overview", "Readiness"], ["noise", "Noise"], ["filters", "Filters"], ["pid", "PIDs"]]],
-  ["Troubleshoot", [["prearm", "Pre-arm check"], ["diagnose", "Crash diagnosis"]]],
+  ["Troubleshoot", [["diagnose", "Crash diagnosis"]]],
   ["Assistant", [["assistant", "AI assistant"]]],
 ];
 /** Rows shown at once in the parameter list; refine the search for more. */
@@ -1827,7 +1846,7 @@ function firmwareView() {
 }
 
 function setupView() {
-  const head = `<h1>Setup guide</h1><p class="lead">Your vehicle's setup checked step by step, from frame to logging, against its live parameters and status. Fix the steps in order; you review every change before it is written, and each value is verified.</p>`;
+  const head = `<h1>Setup overview</h1><p class="lead">Your vehicle's setup checked step by step, from frame to logging, against its live parameters and status. Fix the steps in order; you review every change before it is written, and each value is verified.</p>`;
   if (!state.vehicle) return head + notConnected("check its setup");
   const g = state.setup;
   const again = `<div class="actions"><button class="btn" data-action="setupGuide" ${state.vehicleBusy ? "disabled" : ""}>${g ? "Check again" : "Check the setup"}</button></div>`;
@@ -2722,6 +2741,13 @@ function buildView() {
   return head + form + (state.build.showCalc ? weightCalculator() : "") + changes;
 }
 
+/** A setup step whose page isn't built yet: what it will do, and where to do it meanwhile. */
+function comingView(title, what) {
+  return `<h1>${esc(title)}</h1><p class="lead">${esc(what)}</p>
+    <div class="banner info">This page is coming in the next steps of the setup overhaul.
+      <div class="actions"><button class="btn" data-action="go" data-view="setup">Setup overview</button></div></div>`;
+}
+
 function tuneView() {
   const head = `<h1>Initial tune</h1><p class="lead">Starting values for a new build from its prop size and battery: gyro and rate filters, acceleration limits, thrust curve and battery range. They are the values ArduPilot's initial tune parameters calculator gives, so the first hover and AutoTune start from somewhere sensible.</p>`;
   if (!state.vehicle) return head + notConnected("calculate its starting values");
@@ -3233,6 +3259,10 @@ function content() {
       return tuneView();
     case "build":
       return buildView();
+    case "accel":
+      return comingView("Accelerometer", "ArduPilot's six-position accelerometer calibration, then level: the vehicle asks for each position (level, on each side, nose up and down, upside down) and ArduTune shows which to do next. Until this page is built, run it from a ground station; the Setup overview checks whether it was done.");
+    case "battery":
+      return comingView("Battery and failsafes", "The battery monitor and its calibration, the capacity and the low and critical levels from the drone build, and what the vehicle does when the radio or the battery fails. Until this page is built, the Setup overview checks and fixes the same things in its Battery and Failsafes steps.");
     case "rc":
       return rcView();
     case "gps":

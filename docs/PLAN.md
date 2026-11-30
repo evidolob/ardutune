@@ -520,30 +520,43 @@ Filling it in:
 A wizard on first connect of an unknown flight controller, and from a "Set
 up" button on the drone card to resume or redo it. One step per screen with
 Next and Back; a step can be skipped (it stays to do); progress is kept per
-drone. The steps reuse the existing pages and checks:
+drone. The same order is the Initial setup section of the sidebar, so there
+is one sequence to learn. Principles: one page per step, at most one reboot
+per step, every write through the review.
 
-1. Name the drone.
-2. Firmware: version check and an optional update to stable (desktop only).
-3. Build: the profile form.
-4. Frame and motor order: layout with diagram, then the motor test (props
-   off).
-5. ESCs: protocol, bidirectional DShot, telemetry, passthrough for the ESC
-   firmware.
-6. Radio: calibration and the flight mode switch (Loiter, AltHold,
-   Stabilize to start with).
-7. Sensors: level, compass calibration, GPS.
-8. Battery and failsafes: monitor, voltages, capacity, radio and battery
-   failsafes.
-9. Initial tune from the profile: filters with blade-aware notch
-   harmonics, thrust curve, acceleration limits.
-10. Logging: tuning logs for the first flights.
-11. Pre-arm check, then "Ready for the first hover" with the first-flight
-    checklist (hover in AltHold, download the log, then filters, then
-    AutoTune).
+0. Setup overview (the Setup guide today): progress on the steps below.
+1. Firmware: version check and update to stable, with a backup first
+   (desktop only). First, because an update can rename or reset
+   parameters (4.7 renamed about 150), so the rest is set once, on the
+   final firmware.
+2. Drone build: writes nothing; every later step reads it.
+3. Frame and hardware: frame class and type, board orientation, ESC
+   protocol and bidirectional DShot, serial ports (GPS, telemetry, ESC
+   telemetry). All need a reboot, so one reboot ends the step. Before the
+   motor test (layout and protocol) and the sensors (the GPS and compass
+   are only found once their ports are set). Serial ports fold into this
+   page; their advanced settings stay under Configuration.
+4. Motor test (props off): order and direction, with fixes, before
+   anything is calibrated around a wiring mistake.
+5. Radio: calibration, flight modes (Stabilize, AltHold, Loiter), arming.
+   Before the failsafes. The AutoTune switch waits for the Tuning section.
+6. Accelerometer (new page): ArduPilot's six-position calibration, then
+   level. Board orientation must be final.
+7. Compass and GPS: compass calibration with everything mounted (battery
+   in place: current and magnets near the compass shift it), then the GPS
+   fix check. One page, from today's two.
+8. Battery and failsafes (new page): monitor and its calibration, capacity,
+   low and critical levels from the build, radio and battery failsafe
+   actions; from the checks the setup guide has today.
+9. Initial tune from the build: filters with blade-aware notch harmonics,
+   thrust curve, acceleration limits. Last before flying, once frame and
+   build are final.
+10. Pre-arm check, tuning logs on, then "Ready for the first hover" with the
+    first-flight checklist (hover in AltHold, download the log, then
+    filters, then AutoTune).
 
-Each step shows its checks as pass/warn/fail and writes through the usual
-review. Changes that need a reboot are collected and offered as one reboot
-at the end of the step. The Setup guide page becomes the wizard's overview.
+Configuration then keeps what is returned to later: Parameters, Backups,
+and the advanced parts of serial ports, RC and GPS.
 
 ### Navigation in part 1
 
@@ -565,11 +578,19 @@ battery inputs removed from Initial tune and AutoTune.
    controller ID.
 3. The readers: blade-aware notch harmonics and first notch frequency,
    power check, capacity failsafes, ESC firmware advice.
-4. The wizard: step list, progress per drone, Next/Back/skip, reboot
+4. Done in the sidebar: Initial setup in the order above, with
+   placeholders for the two new pages.
+5. Accelerometer page: six-position calibration
+   (MAV_CMD_PREFLIGHT_CALIBRATION, the vehicle asking for each position)
+   and level.
+6. Battery and failsafes page.
+7. Compass and GPS on one page; serial ports folded into Frame and
+   hardware.
+8. The wizard: step list, progress per drone, Next/Back/skip, reboot
    batching, reusing the page renderers.
-5. Web: profiles in browser storage. Started with step 2 (localStorage,
+9. Web: profiles in browser storage. Started with step 2 (localStorage,
    per browser); backups and drone names follow with web step 3.
-6. Dated profile changes in flight history.
+10. Dated profile changes in flight history.
 
 ## Revisit: log analysis UI, comparing logs
 
