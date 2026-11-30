@@ -576,8 +576,18 @@ battery inputs removed from Initial tune and AutoTune.
    sidebar, and Initial tune and AutoTune reading the build instead of
    their own fields. The web app keeps builds in browser storage, by flight
    controller ID.
-3. The readers: blade-aware notch harmonics and first notch frequency,
-   power check, capacity failsafes, ESC firmware advice.
+3. Done: the readers. Initial tune starts the harmonic notch while it's
+   still at ArduPilot's defaults: turned on first if off; ESC tracking
+   (REF 1) with RPM telemetry, else throttle (REF the hover throttle);
+   HMNCS from the blade count (1st plus the blade-pass harmonic: 2nd for
+   two blades, 3rd for three, 4th for four); FREQ from KV × pack voltage ×
+   √hover throttle (70% of it as the floor with ESC tracking), BW half of
+   it. A power check on Drone build: static thrust from prop, KV and
+   battery (Ct 0.1, 80% of no-load speed), thrust to weight, then the
+   learned hover throttle once it has flown. Capacity failsafes are on
+   Battery and failsafes; Frame and hardware names the ESC tool for the
+   build's ESC firmware. Not yet: blade-pass peaks named on the Noise
+   page (needs the build in the log analysis).
 4. Done in the sidebar: Initial setup in the order above, with
    placeholders for the two new pages.
 5. Done: Accelerometer page. ArduPilot's six-position calibration

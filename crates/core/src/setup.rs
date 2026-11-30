@@ -104,7 +104,7 @@ pub(crate) fn int(p: Param, name: &str) -> Option<i64> {
 }
 
 /// Serial ports with `SERIALn_PROTOCOL == protocol`.
-fn ports_with(p: Param, protocol: f64) -> Vec<u32> {
+pub(crate) fn ports_with(p: Param, protocol: f64) -> Vec<u32> {
     (0..10).filter(|n| p(&format!("SERIAL{n}_PROTOCOL")) == Some(protocol)).collect()
 }
 

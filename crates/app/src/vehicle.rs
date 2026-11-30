@@ -520,10 +520,16 @@ pub struct TuneInput {
     prop_in: f64,
     cells: Option<u32>,
     chemistry: Option<setup::Chemistry>,
+    /// From the drone build, for the starting notch filter.
+    #[serde(default)]
+    blades: Option<u8>,
+    #[serde(default)]
+    motor_kv: Option<f64>,
 }
 
 fn initial(live: &Params, t: &TuneInput) -> CmdResult<tune::InitialTune> {
-    tune::initial_tune(|n| live.get(n).map(|p| p.value as f64), t.prop_in, t.cells, t.chemistry)
+    let motors = tune::Motors { blades: t.blades, kv: t.motor_kv };
+    tune::initial_tune_with(|n| live.get(n).map(|p| p.value as f64), t.prop_in, t.cells, t.chemistry, &motors)
 }
 
 #[derive(Serialize)]

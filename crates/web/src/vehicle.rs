@@ -98,6 +98,11 @@ struct TuneInput {
     prop_in: f64,
     cells: Option<u32>,
     chemistry: Option<setup::Chemistry>,
+    /// From the drone build, for the starting notch filter.
+    #[serde(default)]
+    blades: Option<u8>,
+    #[serde(default)]
+    motor_kv: Option<f64>,
 }
 
 /// Runs vehicle command `cmd` with its JSON `args`. `session` is `None`
@@ -241,7 +246,7 @@ fn run(s: &mut Session, cmd: &str, args: &Value, log: Option<&Loaded>) -> Result
         }
         "initial_tune" => {
             let t: TuneInput = arg(args, "tune")?;
-            to_value(tune::initial_tune(s.p(), t.prop_in, t.cells, t.chemistry)?)?
+            to_value(tune::initial_tune_with(s.p(), t.prop_in, t.cells, t.chemistry, &tune::Motors { blades: t.blades, kv: t.motor_kv })?)?
         }
         "motor_layout" => to_value(motors::layout(s.p())?)?,
         "motor_test" => {
@@ -405,7 +410,7 @@ fn prepare(s: &mut Session, args: &Value, log: Option<&Loaded>) -> Result<Value,
             .collect(),
         _ if source == "initial_tune" => {
             let t = inputs.tune.ok_or("No prop size given.")?;
-            reasons(tune::initial_tune(&p, t.prop_in, t.cells, t.chemistry)?.changes)
+            reasons(tune::initial_tune_with(&p, t.prop_in, t.cells, t.chemistry, &tune::Motors { blades: t.blades, kv: t.motor_kv })?.changes)
         }
         _ if source == "rc_calibration" => reasons(rc::calibration(&p, &inputs.captured.ok_or("No radio calibration captured.")?)?),
         _ if source == "motors" => reasons(motors::check(&p, &inputs.observations.ok_or("No motor test results given.")?)?.changes),

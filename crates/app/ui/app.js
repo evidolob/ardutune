@@ -437,7 +437,7 @@ async function loadPack() {
 
 function tuneInput() {
   const b = state.profile?.profile ?? {};
-  return { prop_in: b.prop_in, cells: b.cells ?? null, chemistry: b.chemistry ?? null };
+  return { prop_in: b.prop_in, cells: b.cells ?? null, chemistry: b.chemistry ?? null, blades: b.blades ?? null, motor_kv: b.motor_kv ?? null };
 }
 
 async function calculateTune() {
@@ -2262,6 +2262,7 @@ function configView() {
       <div>${diagram}
         <div class="card"><h2>Configure the ESCs</h2>
           <p class="muted">AM32, Bluejay and BLHeli_32 ESCs have their own settings (direction, timing, startup power, RPM telemetry), set with their own tool through the flight controller.</p>
+          ${escToolHint()}
           <ol class="fieldlist">
             <li>ESC passthrough on, ESC protocol DShot (left), written; remove the propellers.</li>
             <li>Connect the flight battery so the ESCs have power.</li>
@@ -2281,6 +2282,19 @@ function configView() {
       <button class="btn primary" data-action="configWrite" ${n && !state.vehicleBusy ? "" : "disabled"}>Write ${n || ""} change${n === 1 ? "" : "s"}…</button>
       ${n ? `<button class="link" data-action="configDiscard">discard</button>` : ""}
     </div>`;
+}
+
+/** The configurator for the ESC firmware in the drone build. */
+function escToolHint() {
+  const esc_ = state.profile?.profile?.esc;
+  const tool = {
+    blheli_s: ["Bluejay / BLHeli_S", "esc-configurator.com, in Chrome (needs ArduPilot 4.5+)"],
+    am32: ["AM32", "AM32 Configurator (am32.ca)"],
+    blheli32: ["BLHeli_32", "BLHeliSuite32, interface \"BLHeli32/AM32 Bootloader (Betaflight/Cleanflight)\""],
+  }[esc_];
+  return tool
+    ? `<div class="banner info">Your build has <b>${esc(tool[0])}</b> ESCs: use ${esc(tool[1])}.</div>`
+    : `<p class="muted">Set the ESC firmware on <button class="link" data-action="go" data-view="build">Drone build</button> and ArduTune points to the right tool.</p>`;
 }
 
 function portsView() {
@@ -2835,7 +2849,18 @@ function buildView() {
         ${changesTable(v.changes, true)}
         <div class="actions"><button class="btn primary" data-action="write" data-source="profile" data-title="settings from the build" ${state.vehicleBusy ? "disabled" : ""}>Write to vehicle…</button></div></div>`
     : "";
-  return head + form + (state.build.showCalc ? weightCalculator() : "") + changes;
+  const pw = v.power;
+  const power = pw
+    ? `<div class="card"><h2>Power</h2>
+        <div class="stats">
+          ${stat("Thrust", `${num(pw.thrust_g / 1000, 1)} kg`, `about ${num(pw.thrust_g_per_motor / 1000, 1)} kg per motor × ${pw.motors}, estimated`)}
+          ${pw.thrust_to_weight ? stat("Thrust to weight", `${num(pw.thrust_to_weight, 1)} : 1`, pw.expected_hover ? `hover around ${num(pw.expected_hover * 100, 0)}% expected` : "") : ""}
+          ${pw.learned_hover ? stat("Hover throttle", `${num(pw.learned_hover * 100, 0)}%`, "learned in flight (MOT_THST_HOVER)") : ""}
+        </div>
+        <div class="banner ${pw.status === "warn" ? "warn" : pw.status === "pass" ? "pass" : "info"}">${esc(pw.verdict)}</div>
+        <p class="muted">The thrust is estimated from the prop size, KV and battery (typical props, within about a third of a thrust stand's figure). Once the drone has flown, the hover throttle it learns decides.</p></div>`
+    : "";
+  return head + form + (state.build.showCalc ? weightCalculator() : "") + power + changes;
 }
 
 // ---------- battery and failsafes ----------

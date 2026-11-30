@@ -175,12 +175,87 @@ pub struct View {
     pub profile: Profile,
     pub missing: Vec<&'static str>,
     pub changes: Vec<ParamChange>,
+    /// Thrust against weight, when props, KV and battery are known.
+    pub power: Option<Power>,
 }
 
 pub fn view(param: impl Fn(&str) -> Option<f64>, stored: &Profile) -> View {
     let p: Param = &param;
     let profile = stored.clone().filled_from(&Profile::seed(p));
-    View { missing: profile.missing(), changes: implied_changes(p, &profile), profile }
+    View { missing: profile.missing(), changes: implied_changes(p, &profile), power: power(p, &profile), profile }
+}
+
+/// A rough power estimate, and what the vehicle learned in flight.
+#[derive(Debug, Clone, Serialize)]
+pub struct Power {
+    pub motors: u32,
+    /// Static thrust at full throttle, per motor and in all, g.
+    pub thrust_g_per_motor: f64,
+    pub thrust_g: f64,
+    pub thrust_to_weight: Option<f64>,
+    /// Hover throttle the estimate expects (thrust share), 0-1.
+    pub expected_hover: Option<f64>,
+    /// MOT_THST_HOVER once the vehicle has learned it in flight.
+    pub learned_hover: Option<f64>,
+    pub status: crate::readiness::Status,
+    pub verdict: String,
+}
+
+/// Typical thrust coefficient of a multicopter prop (pitch about half the
+/// diameter), and the share of the no-load speed reached under load.
+const THRUST_COEFFICIENT: f64 = 0.1;
+const LOADED_SPEED: f64 = 0.8;
+const AIR_DENSITY: f64 = 1.225;
+const HOVER_DEFAULT: f64 = 0.35;
+
+fn motor_count(frame_class: Option<u8>) -> u32 {
+    match frame_class {
+        Some(2 | 5) => 6,
+        Some(3 | 4) => 8,
+        Some(7) => 3,
+        Some(12) => 12,
+        _ => 4,
+    }
+}
+
+/// Static thrust from the prop and the motors' loaded speed:
+/// T = Ct × ρ × n² × D⁴ (n in turns per second, D in metres). Within about
+/// a third of a thrust stand's figure; the learned hover throttle replaces it.
+pub fn power(param: impl Fn(&str) -> Option<f64>, profile: &Profile) -> Option<Power> {
+    use crate::readiness::Status;
+    let p: Param = &param;
+    let (prop, kv, cells, chem) = (profile.prop_in?, profile.motor_kv?, profile.cells?, profile.chemistry?);
+    let volts = f64::from(cells) * chem.cell_range().0.min(4.2) * 0.9;
+    let n = kv * volts * LOADED_SPEED / 60.0;
+    let d = prop * 0.0254;
+    let per_motor = THRUST_COEFFICIENT * AIR_DENSITY * n * n * d.powi(4) / 9.81 * 1000.0;
+    let motors = motor_count(profile.frame_class);
+    let thrust = per_motor * f64::from(motors);
+    let tw = profile.weight_g.map(|w| thrust / w);
+    let expected = profile.weight_g.map(|w| w / thrust);
+    let learned = p("MOT_THST_HOVER").filter(|h| (*h - HOVER_DEFAULT).abs() > 1e-3 && p("MOT_HOVER_LEARN") != Some(0.0));
+    let (status, verdict) = match (learned, tw) {
+        (Some(h), _) if h <= 0.15 => (
+            Status::Warn,
+            format!("It hovers at {:.0}% throttle, near the bottom of the range: so much power that some motors drop to their minimum when it corrects, and it has little room to do so. A heavier pack, smaller props or lower-KV motors bring the hover up.", h * 100.0),
+        ),
+        (Some(h), _) if h >= 0.6 => (Status::Warn, format!("It hovers at {:.0}% throttle: little power left to climb, correct or fight wind. Lighten it or give it more thrust.", h * 100.0)),
+        (Some(h), _) => (Status::Pass, format!("It hovers at {:.0}% throttle, learned in flight: a good margin both ways.", h * 100.0)),
+        (None, Some(r)) if r < 2.0 => (Status::Warn, format!("About {r:.1}:1 thrust to weight: below 2:1 it hovers above half throttle with little margin. A rough estimate; the first flights tell.")),
+        (None, Some(r)) if r > 6.0 => (Status::Warn, format!("About {r:.1}:1 thrust to weight: it will hover near the bottom of the throttle range, where motors drop to their minimum during corrections. A rough estimate; the first flights tell.")),
+        (None, Some(r)) => (Status::Info, format!("About {r:.1}:1 thrust to weight: a usable margin. A rough estimate; the first flights tell.")),
+        (None, None) => (Status::Info, "Enter the take-off weight to compare the thrust with it, or fly: the drone learns its hover throttle.".to_owned()),
+    };
+    Some(Power {
+        motors,
+        thrust_g_per_motor: per_motor.round(),
+        thrust_g: thrust.round(),
+        thrust_to_weight: tw,
+        expected_hover: expected,
+        learned_hover: learned,
+        status,
+        verdict,
+    })
 }
 
 #[cfg(test)]
@@ -261,6 +336,34 @@ mod tests {
         let mut edt = m.clone();
         edt.insert("SERVO_DSHOT_ESC".into(), 3.0);
         assert!(implied_changes(|n| edt.get(n).copied(), &profile).iter().all(|c| c.name != "SERVO_DSHOT_ESC"));
+    }
+
+    #[test]
+    fn power_estimate_and_learned_hover() {
+        // The 15-inch quad: 350 KV on 8S LiPo, 4970 g, learned hover 0.155.
+        let profile = Profile {
+            prop_in: Some(15.0),
+            motor_kv: Some(350.0),
+            cells: Some(8),
+            chemistry: Some(Chemistry::LiPo),
+            weight_g: Some(4970.0),
+            frame_class: Some(1),
+            ..Profile::default()
+        };
+        let none = |_: &str| None;
+        let est = power(none, &profile).unwrap();
+        // Thrust stands put a 15-inch prop on 350 KV / 8S at roughly 4-5 kg.
+        assert!((3500.0..6000.0).contains(&est.thrust_g_per_motor), "{est:?}");
+        assert_eq!(est.motors, 4);
+        assert!(est.learned_hover.is_none() && est.thrust_to_weight.is_some());
+        let m = vehicle(&[("MOT_THST_HOVER", 0.155), ("MOT_HOVER_LEARN", 2.0)]);
+        let flown = power(|n| m.get(n).copied(), &profile).unwrap();
+        assert_eq!(flown.learned_hover, Some(0.155));
+        assert_eq!(flown.status, crate::readiness::Status::Pass);
+        let m = vehicle(&[("MOT_THST_HOVER", 0.125), ("MOT_HOVER_LEARN", 2.0)]);
+        assert_eq!(power(|n| m.get(n).copied(), &profile).unwrap().status, crate::readiness::Status::Warn, "the Matek quad's hover");
+        // Not enough to estimate.
+        assert!(power(none, &Profile { motor_kv: None, ..profile }).is_none());
     }
 
     #[test]

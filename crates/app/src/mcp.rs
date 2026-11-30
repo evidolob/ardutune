@@ -371,8 +371,8 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "initial_tune",
-            "Starting values for a build from its prop size (and optional `cells`, `chemistry`: li_po, li_po_hv, li_ion), compared with the vehicle.",
-            json!({ "prop_in": { "type": "number" }, "cells": { "type": "integer" }, "chemistry": { "type": "string" } }),
+            "Starting values for a build from its prop size (and optional `cells`, `chemistry`: li_po, li_po_hv, li_ion; `blades` and `motor_kv` add a starting harmonic notch), compared with the vehicle. drone_profile has these for the connected drone.",
+            json!({ "prop_in": { "type": "number" }, "cells": { "type": "integer" }, "chemistry": { "type": "string" }, "blades": { "type": "integer" }, "motor_kv": { "type": "number" } }),
             &["prop_in"],
         ),
         tool("list_vehicle_logs", "Logs on the vehicle's SD card: id, size, date (only when the vehicle's clock could be right) and the path of a copy already downloaded to this computer, which open_log can open without downloading again.", none.clone(), &[]),
@@ -466,8 +466,14 @@ fn call_tool<R: Runtime>(app: &AppHandle<R>, name: &str, args: &Value) -> Result
         "drone_profile" => block(vehicle::drone_profile(app)),
         "autotune_status" => block(vehicle::autotune_status(app, num(args, "prop_in"))),
         "initial_tune" => {
-            let input = serde_json::from_value(json!({ "prop_in": num(args, "prop_in"), "cells": args.get("cells"), "chemistry": args.get("chemistry") }))
-                .map_err(|e| e.to_string())?;
+            let input = serde_json::from_value(json!({
+                "prop_in": num(args, "prop_in"),
+                "cells": args.get("cells"),
+                "chemistry": args.get("chemistry"),
+                "blades": args.get("blades"),
+                "motor_kv": args.get("motor_kv"),
+            }))
+            .map_err(|e| e.to_string())?;
             block(vehicle::initial_tune(app, input))
         }
         "list_vehicle_logs" => block(vehicle::list_vehicle_logs(app)),

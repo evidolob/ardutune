@@ -40,6 +40,120 @@ fn round_to(v: f64, places: i32) -> f64 {
 }
 
 pub fn initial_tune(param: impl Fn(&str) -> Option<f64>, prop_in: f64, cells: Option<u32>, chemistry: Option<Chemistry>) -> Result<InitialTune, String> {
+    initial_tune_with(param, prop_in, cells, chemistry, &Motors::default())
+}
+
+/// What the drone build says about the motors and props, for the starting
+/// notch filter.
+#[derive(Debug, Clone, Copy, Default, serde::Deserialize)]
+pub struct Motors {
+    pub blades: Option<u8>,
+    pub kv: Option<f64>,
+}
+
+/// The initial tune, plus a starting harmonic notch from the blade count and
+/// motor KV while the notch is still at ArduPilot's defaults.
+pub fn initial_tune_with(
+    param: impl Fn(&str) -> Option<f64>,
+    prop_in: f64,
+    cells: Option<u32>,
+    chemistry: Option<Chemistry>,
+    motors: &Motors,
+) -> Result<InitialTune, String> {
+    let p: Param = &param;
+    let mut t = base_tune(p, prop_in, cells, chemistry)?;
+    t.changes.extend(starting_notch(p, t.cells, t.chemistry, motors));
+    Ok(t)
+}
+
+/// ArduPilot's defaults for the notch: a notch still at them was never set up.
+const NOTCH_DEFAULT_FREQ: f64 = 80.0;
+const NOTCH_DEFAULT_BW: f64 = 40.0;
+/// MOT_THST_HOVER's default, used until the vehicle has learned its own.
+const HOVER_DEFAULT: f64 = 0.35;
+
+/// Nominal volts per cell.
+fn nominal_cell(chemistry: Chemistry) -> f64 {
+    match chemistry {
+        Chemistry::LiPo => 3.7,
+        Chemistry::LiPoHv => 3.8,
+        Chemistry::LiIon => 3.6,
+    }
+}
+
+/// The motors' speed at hover, Hz: KV × pack voltage gives the no-load
+/// speed, and thrust grows with speed squared, so hover speed is about
+/// √(hover throttle) of it. A first guess until a hover log measures it.
+pub fn hover_motor_hz(kv: f64, cells: u32, chemistry: Chemistry, hover: f64) -> f64 {
+    kv * f64::from(cells) * nominal_cell(chemistry) * hover.clamp(0.05, 1.0).sqrt() / 60.0
+}
+
+/// HMNCS for the blade count: the first harmonic (imbalance, once per turn)
+/// and the blade-pass frequency (blades × motor speed).
+pub fn harmonics_for_blades(blades: u8) -> f64 {
+    let bits: u32 = match blades {
+        3 => 0b101,  // 1st and 3rd
+        4 => 0b1001, // 1st and 4th
+        _ => 0b11,   // 1st and 2nd
+    };
+    f64::from(bits)
+}
+
+fn starting_notch(p: Param, cells: u32, chemistry: Chemistry, motors: &Motors) -> Vec<ParamChange> {
+    let mut out = Vec::new();
+    match p("INS_HNTCH_ENABLE") {
+        Some(0.0) => {
+            out.extend(change(
+                p,
+                "INS_HNTCH_ENABLE",
+                1.0,
+                "Turn on the harmonic notch filter for motor noise; after the reboot, calculate again to set it up for this build",
+            ));
+            return out;
+        }
+        Some(_) => {}
+        None => return out,
+    }
+    // Set up already (by hand or from a log): leave it alone.
+    if p("INS_HNTCH_FREQ") != Some(NOTCH_DEFAULT_FREQ) || p("INS_HNTCH_BW") != Some(NOTCH_DEFAULT_BW) {
+        return out;
+    }
+    let bdshot = p("SERVO_BLH_BDMASK").is_some_and(|m| m != 0.0) && p("MOT_PWM_TYPE").is_some_and(|t| (4.0..=7.0).contains(&t));
+    let rpm = bdshot || !crate::setup::ports_with(p, 16.0).is_empty();
+    let hover = p("MOT_THST_HOVER").filter(|h| *h > 0.0).unwrap_or(HOVER_DEFAULT);
+    if rpm {
+        out.extend(change(p, "INS_HNTCH_MODE", 3.0, "Follow each motor's speed from ESC telemetry"));
+        out.extend(change(p, "INS_HNTCH_REF", 1.0, "1 turns tracking on for ESC telemetry"));
+    } else {
+        out.extend(change(p, "INS_HNTCH_MODE", 1.0, "Follow the throttle (no ESC RPM telemetry)"));
+        out.extend(change(
+            p,
+            "INS_HNTCH_REF",
+            (hover * 1000.0).round() / 1000.0,
+            "The hover throttle: the notch sits at its frequency there and follows the throttle",
+        ));
+    }
+    if let Some(kv) = motors.kv {
+        let hz = hover_motor_hz(kv, cells, chemistry, hover);
+        // With ESC telemetry FREQ is a floor below the motors; with throttle it's the hover frequency.
+        let freq = if rpm { (hz * 0.7).round() } else { hz.round() }.clamp(15.0, 400.0);
+        let why = format!("Estimated hover motor speed {hz:.0} Hz from {kv:.0} KV on {cells}S; the first hover log measures it");
+        out.extend(change(p, "INS_HNTCH_FREQ", freq, if rpm { format!("{why}. A floor below the motors' speed") } else { why }));
+        out.extend(change(p, "INS_HNTCH_BW", (freq / 2.0).round(), "Half the frequency, as ArduPilot advises"));
+    }
+    if let Some(blades) = motors.blades {
+        let h = harmonics_for_blades(blades);
+        out.extend(change(
+            p,
+            "INS_HNTCH_HMNCS",
+            h,
+            format!("{blades}-blade props: once per turn and the blade-pass frequency ({blades}× the motor speed); takes effect after a reboot"),
+        ));
+    }
+    out
+}
+
+fn base_tune(param: Param, prop_in: f64, cells: Option<u32>, chemistry: Option<Chemistry>) -> Result<InitialTune, String> {
     if !(2.0..=40.0).contains(&prop_in) {
         return Err("Prop size must be between 2 and 40 inches.".to_owned());
     }
@@ -208,5 +322,43 @@ mod tests {
         assert!(t.changes.iter().all(|c| !c.name.starts_with("MOT_BAT")));
         assert!(t.after[1].contains("PSC_ACCZ_P"));
         assert!(initial_tune(|n| m.get(n).copied(), 0.0, None, None).is_err());
+    }
+
+    #[test]
+    fn starting_notch_from_the_build() {
+        // A notch never set up, bidirectional DShot: ESC tracking, a floor
+        // below the estimated hover speed, harmonics for the blade count.
+        let base = [
+            ("INS_HNTCH_ENABLE", 1.0),
+            ("INS_HNTCH_MODE", 0.0),
+            ("INS_HNTCH_REF", 0.0),
+            ("INS_HNTCH_FREQ", 80.0),
+            ("INS_HNTCH_BW", 40.0),
+            ("INS_HNTCH_HMNCS", 1.0),
+            ("MOT_THST_HOVER", 0.16),
+            ("MOT_PWM_TYPE", 5.0),
+            ("SERVO_BLH_BDMASK", 15.0),
+        ];
+        let m: HashMap<String, f64> = base.iter().map(|(k, v)| (k.to_string(), *v)).collect();
+        let motors = Motors { blades: Some(2), kv: Some(350.0) };
+        let t = initial_tune_with(|n| m.get(n).copied(), 15.0, Some(8), Some(Chemistry::LiPo), &motors).unwrap();
+        // 350 KV × 29.6 V × √0.16 / 60 = 69 Hz; the floor at 70% of it.
+        assert_eq!((value(&t, "INS_HNTCH_MODE"), value(&t, "INS_HNTCH_REF")), (3.0, 1.0));
+        assert_eq!((value(&t, "INS_HNTCH_FREQ"), value(&t, "INS_HNTCH_BW")), (48.0, 24.0));
+        assert_eq!(value(&t, "INS_HNTCH_HMNCS"), 3.0, "2-blade: 1st and 2nd");
+        let tri = initial_tune_with(|n| m.get(n).copied(), 15.0, Some(8), Some(Chemistry::LiPo), &Motors { blades: Some(3), kv: None }).unwrap();
+        assert_eq!(value(&tri, "INS_HNTCH_HMNCS"), 5.0, "3-blade: 1st and 3rd");
+        assert!(tri.changes.iter().all(|c| c.name != "INS_HNTCH_FREQ"), "no KV, no frequency");
+
+        // A notch set up from a log is left alone; one that's off is turned on first.
+        let mut tuned = m.clone();
+        tuned.insert("INS_HNTCH_FREQ".into(), 45.0);
+        let t = initial_tune_with(|n| tuned.get(n).copied(), 15.0, Some(8), Some(Chemistry::LiPo), &motors).unwrap();
+        assert!(t.changes.iter().all(|c| !c.name.starts_with("INS_HNTCH")), "{:?}", t.changes);
+        let mut off = m.clone();
+        off.insert("INS_HNTCH_ENABLE".into(), 0.0);
+        let t = initial_tune_with(|n| off.get(n).copied(), 15.0, Some(8), Some(Chemistry::LiPo), &motors).unwrap();
+        let notch: Vec<&str> = t.changes.iter().filter(|c| c.name.starts_with("INS_HNTCH")).map(|c| c.name.as_str()).collect();
+        assert_eq!(notch, ["INS_HNTCH_ENABLE"]);
     }
 }
