@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ardutune_core::utc::{date_time, file_stamp};
-use ardutune_core::{arming, autotune, config, gps, logging, motors, paramdoc, params, profile, rc, serial, setup, switch, tune};
+use ardutune_core::{arming, autotune, battery, config, gps, logging, motors, paramdoc, params, profile, rc, serial, setup, switch, tune};
 use ardutune_link::{plan, ports, CompassCal, Link, Params};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
@@ -382,6 +382,8 @@ pub struct Inputs {
     observations: Option<Vec<motors::Observation>>,
     /// (channel, min, max, centre) µs.
     captured: Option<Vec<(u8, u16, u16, u16)>>,
+    /// A sensor calibration: (what the vehicle reads, what was measured).
+    readings: Option<(f64, f64)>,
 }
 
 /// Works out what writing a set of recommendations would change on the
@@ -397,7 +399,7 @@ pub async fn prepare_changes<R: Runtime>(
     values: Option<Vec<(String, f64)>>,
     inputs: Option<Inputs>,
 ) -> CmdResult<PlanView> {
-    let Inputs { tune, observations, captured } = inputs.unwrap_or_default();
+    let Inputs { tune, observations, captured, readings } = inputs.unwrap_or_default();
     blocking(app, move |app| {
         let state = app.state::<AppState>();
         let mut slot = lock(&state.vehicle);
@@ -422,6 +424,14 @@ pub async fn prepare_changes<R: Runtime>(
             _ if source == "motors" => {
                 let seen = observations.ok_or("No motor test results given.")?;
                 motor_verdict(&c.params, &seen)?.changes.into_iter().map(|c| (c.name, c.value, Some(c.reason))).collect()
+            }
+            // Battery sensor calibration: (read, measured) volts or (counted, charged) mAh.
+            _ if source == "battery_volts" || source == "battery_current" => {
+                let (read, measured) = readings.ok_or("No readings given.")?;
+                let p = |n: &str| c.params.get(n).map(|p| p.value as f64);
+                let ch =
+                    if source == "battery_volts" { battery::voltage_calibration(p, read, measured)? } else { battery::current_calibration(p, read, measured)? };
+                vec![(ch.name, ch.value, Some(ch.reason))]
             }
             _ => wanted(app, c, &source, path.clone())?,
         };
@@ -467,6 +477,12 @@ fn wanted<R: Runtime>(app: &AppHandle<R>, c: &Connected, source: &str, path: Opt
         let path = path.ok_or("No parameter file given.")?;
         let text = std::fs::read_to_string(&path).map_err(|e| format!("reading {path}: {e}"))?;
         return Ok(params::parse(&text)?.into_iter().map(|(n, v)| (n, v, None)).collect());
+    }
+    // The Battery and failsafes page's fixes, with the pack from the build.
+    if source == "battery" {
+        let stored = c.drone.as_ref().map(|d| d.profile.clone()).unwrap_or_default();
+        let page = battery::page(|n| live.get(n).map(|p| p.value as f64), &stored, battery::Live::default());
+        return Ok(page.changes.into_iter().map(|ch| (ch.name, ch.value, Some(ch.reason))).collect());
     }
     // What the drone's build implies (battery range, capacity, ESC type).
     if source == "profile" {
@@ -854,6 +870,23 @@ pub async fn compass_cal_finish<R: Runtime>(app: AppHandle<R>, accept: bool) -> 
             connected(&mut slot)?.compass_cal = None;
         }
         Ok(())
+    })
+    .await
+}
+
+/// The Battery and failsafes page: the monitor with a live reading, the pack
+/// (from the drone build when entered), failsafe checks and fixes.
+#[tauri::command]
+pub async fn battery_page<R: Runtime>(app: AppHandle<R>) -> CmdResult<battery::Page> {
+    blocking(app, |app| {
+        let state = app.state::<AppState>();
+        let mut slot = lock(&state.vehicle);
+        let r = connected(&mut slot)?.link.battery_sample(Duration::from_millis(1200));
+        let s = check(&mut slot, r)?;
+        let c = connected(&mut slot)?;
+        let stored = c.drone.as_ref().map(|d| d.profile.clone()).unwrap_or_default();
+        let live = battery::Live { volts: s.volts, amps: s.amps, consumed_mah: s.consumed_mah, remaining_pct: s.remaining_pct };
+        Ok(battery::page(|n| c.params.get(n).map(|p| p.value as f64), &stored, live))
     })
     .await
 }

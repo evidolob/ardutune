@@ -586,7 +586,15 @@ battery inputs removed from Initial tune and AutoTune.
    level on its own (param 5 = 2), and the simple level-only calibration
    (param 5 = 4) for drones too big to turn over; parameters read again
    after each. Desktop only for now, like the compass calibration.
-6. Battery and failsafes page.
+6. Done: Battery and failsafes page. A live reading (voltage, current,
+   capacity used and remaining, from SYS_STATUS and BATTERY_STATUS), the
+   pack from the drone build (else MOT_BAT_VOLT_MAX/MIN), the setup
+   guide's monitor and failsafe checks with that pack, the capacity and
+   capacity levels (ArduTune's suggestion: low with a quarter of the pack
+   left, critical with 15%, only where the current is measured and the
+   levels are off), and calibration of the voltage multiplier against a
+   voltmeter and of the current scale against what the charger put back.
+   Desktop and web.
 7. Compass and GPS on one page; serial ports folded into Frame and
    hardware.
 8. The wizard: step list, progress per drone, Next/Back/skip, reboot

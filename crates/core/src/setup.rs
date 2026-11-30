@@ -417,6 +417,12 @@ fn where_rc(ports: &[u32]) -> String {
 // ---------- 4. Failsafes ----------
 
 fn failsafes(p: Param) -> Step {
+    let (items, changes) = failsafe_checks(p, pack(p).map(|k| (k, "from MOT_BAT_VOLT_MAX/MIN")));
+    step("failsafes", "Failsafes", "What the vehicle does on its own when the radio, battery or position estimate fails.", items, changes)
+}
+
+/// The failsafe checks, with the battery pack and where it came from.
+pub(crate) fn failsafe_checks(p: Param, pack_info: Option<((u32, Chemistry), &str)>) -> (Vec<Item>, Vec<ParamChange>) {
     let mut items = Vec::new();
     let mut changes = Vec::new();
     match int(p, "FS_THR_ENABLE") {
@@ -442,7 +448,7 @@ fn failsafes(p: Param) -> Step {
         }
         None => {}
     }
-    battery_failsafe(p, &mut items, &mut changes);
+    battery_failsafe(p, pack_info, &mut items, &mut changes);
     if int(p, "FS_EKF_ACTION") == Some(0) {
         items.push(item(Status::Warn, "EKF failsafe is off", "FS_EKF_ACTION = 1 lands if the position estimate goes bad."));
     }
@@ -450,7 +456,7 @@ fn failsafes(p: Param) -> Step {
         items.push(item(Status::Warn, "Crash check is off", "FS_CRASH_CHECK = 1 disarms after a crash so the motors stop."));
         changes.extend(change(p, "FS_CRASH_CHECK", 1.0, "Disarm automatically after a crash"));
     }
-    step("failsafes", "Failsafes", "What the vehicle does on its own when the radio, battery or position estimate fails.", items, changes)
+    (items, changes)
 }
 
 /// Battery chemistry, from the per-cell voltages in MOT_BAT_VOLT_MAX/MIN
@@ -512,11 +518,11 @@ fn round1(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
 }
 
-fn battery_failsafe(p: Param, items: &mut Vec<Item>, changes: &mut Vec<ParamChange>) {
+fn battery_failsafe(p: Param, pack_info: Option<((u32, Chemistry), &str)>, items: &mut Vec<Item>, changes: &mut Vec<ParamChange>) {
     let Some(low_act) = int(p, "BATT_FS_LOW_ACT") else { return };
     let gps = p("GPS1_TYPE").or_else(|| p("GPS_TYPE")).is_some_and(|t| t != 0.0);
     let (rtl, rtl_name) = if gps { (2.0, "return home") } else { (1.0, "land") };
-    let Some((cells, chem)) = pack(p) else {
+    let Some(((cells, chem), from)) = pack_info else {
         // Without the pack, only check that something is set.
         let none = p("BATT_LOW_VOLT").unwrap_or(0.0) == 0.0 && p("BATT_LOW_MAH").unwrap_or(0.0) == 0.0;
         if low_act == 0 || none {
@@ -535,10 +541,8 @@ fn battery_failsafe(p: Param, items: &mut Vec<Item>, changes: &mut Vec<ParamChan
     let (low, crit) = (round1(low_cell * n), round1(crit_cell * n));
     items.push(item(
         Status::Info,
-        format!("Battery: {cells}S {} (from MOT_BAT_VOLT_MAX/MIN)", chem.name()),
-        format!(
-            "Suggested failsafes for this pack: low {low} V ({low_cell} V per cell) → {rtl_name}, critical {crit} V ({crit_cell} V per cell) → land. If the pack is different, correct MOT_BAT_VOLT_MAX/MIN first."
-        ),
+        format!("Battery: {cells}S {} ({from})", chem.name()),
+        format!("Suggested failsafes for this pack: low {low} V ({low_cell} V per cell) → {rtl_name}, critical {crit} V ({crit_cell} V per cell) → land."),
     ));
 
     let low_level = Level { param: "BATT_LOW_VOLT", action: "BATT_FS_LOW_ACT", what: "low", value: low, bounds: (crit_cell, 3.8), act: (rtl, rtl_name) };
@@ -597,7 +601,7 @@ fn capitalise(s: &str) -> String {
 
 // ---------- 5. Battery monitor ----------
 
-fn battery(p: Param, live: &Live) -> Step {
+pub(crate) fn battery(p: Param, live: &Live) -> Step {
     let mut items = Vec::new();
     match int(p, "BATT_MONITOR") {
         Some(0) => items.push(item(

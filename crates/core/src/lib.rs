@@ -2,6 +2,7 @@
 
 pub mod arming;
 pub mod autotune;
+pub mod battery;
 pub mod config;
 pub mod dataflash;
 pub mod diagnose;

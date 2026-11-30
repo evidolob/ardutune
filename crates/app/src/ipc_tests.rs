@@ -262,6 +262,19 @@ fn analyse_connect_download_write_and_reboot() {
     call("apply_changes", json!({ "backup": false })).unwrap();
     assert_eq!(call("logging_status", json!({})).unwrap()["mode"], "normal");
 
+    // Battery and failsafes: a live reading, the pack, and sensor calibration
+    // planned like any write.
+    let page = call("battery_page", json!({})).unwrap();
+    assert_eq!(page["live"]["volts"], json!(16.12), "{page}");
+    assert_eq!((page["live"]["amps"].clone(), page["live"]["consumed_mah"].clone()), (json!(1.5), json!(230.0)));
+    assert!(page["failsafe_items"].as_array().is_some_and(|i| !i.is_empty()), "{page}");
+    call("prepare_changes", json!({ "source": "battery", "label": "writing battery and failsafe settings" })).unwrap();
+    let volts = call("prepare_changes", json!({ "source": "battery_volts", "label": "voltage calibration", "inputs": { "readings": [16.12, 16.5] } }));
+    match volts {
+        Ok(plan) => assert_eq!(plan["rows"][0]["name"], "BATT_VOLT_MULT", "{plan}"),
+        Err(e) => assert!(e.contains("BATT_VOLT_MULT"), "{e}"),
+    }
+
     // Accelerometer: the six positions the vehicle asks for, confirmed one by
     // one, then level; the parameters are read again after each.
     let before = call("accel_status", json!({})).unwrap();

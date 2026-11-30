@@ -641,6 +641,37 @@ impl Link {
         self.command_explained(cmd, [0.0; 7], what)
     }
 
+    /// Listens for the battery as the vehicle measures it: voltage, current,
+    /// capacity used and remaining.
+    pub fn battery_sample(&mut self, listen: Duration) -> Result<BatterySample> {
+        for id in [SYS_STATUS_ID, BATTERY_STATUS_ID] {
+            self.command(MavCmd::MAV_CMD_SET_MESSAGE_INTERVAL, [id, 500_000.0, 0.0, 0.0, 0.0, 0.0, 0.0])?;
+        }
+        let mut b = BatterySample::default();
+        let deadline = Instant::now() + listen;
+        while let Some(msg) = self.next(deadline)? {
+            match msg {
+                MavMessage::SYS_STATUS(s) => {
+                    b.volts = b.volts.or((s.voltage_battery != u16::MAX).then_some(f64::from(s.voltage_battery) / 1000.0));
+                    b.amps = b.amps.or((s.current_battery >= 0).then_some(f64::from(s.current_battery) / 100.0));
+                    b.remaining_pct = b.remaining_pct.or((s.battery_remaining >= 0).then_some(f64::from(s.battery_remaining)));
+                }
+                // The first battery: its cell voltages add up to the pack.
+                MavMessage::BATTERY_STATUS(s) if s.id == 0 => {
+                    let mv: f64 = s.voltages.iter().filter(|v| **v != u16::MAX).map(|v| f64::from(*v)).sum();
+                    if mv > 0.0 {
+                        b.volts = Some(mv / 1000.0);
+                    }
+                    b.amps = (s.current_battery >= 0).then_some(f64::from(s.current_battery) / 100.0).or(b.amps);
+                    b.consumed_mah = (s.current_consumed >= 0).then_some(f64::from(s.current_consumed));
+                    b.remaining_pct = (s.battery_remaining >= 0).then_some(f64::from(s.battery_remaining)).or(b.remaining_pct);
+                }
+                _ => {}
+            }
+        }
+        Ok(b)
+    }
+
     /// Starts ArduPilot's six-position accelerometer calibration (it
     /// calibrates the gyros first, so the vehicle must be still). The
     /// vehicle then asks for each position: follow with
@@ -901,6 +932,7 @@ const SYSTEM_TIME_ID: f32 = 2.0;
 const GPS_RAW_INT_ID: f32 = 24.0;
 const GPS2_RAW_ID: f32 = 124.0;
 const SYS_STATUS_ID: f32 = 1.0;
+const BATTERY_STATUS_ID: f32 = 147.0;
 const RC_CHANNELS_ID: f32 = 65.0;
 
 impl ArmingStatus {
@@ -1254,6 +1286,15 @@ impl Link {
 const STATUSTEXT_LEN: usize = 50;
 const MAG_CAL_PROGRESS_ID: f32 = 191.0;
 const MAG_CAL_REPORT_ID: f32 = 192.0;
+
+/// The battery as the vehicle measures it; `None` where it doesn't.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct BatterySample {
+    pub volts: Option<f64>,
+    pub amps: Option<f64>,
+    pub consumed_mah: Option<f64>,
+    pub remaining_pct: Option<f64>,
+}
 
 /// MAV_CMD_PREFLIGHT_CALIBRATION param 5: full (six-position) accelerometer
 /// calibration, level (trim) and simple (level only).

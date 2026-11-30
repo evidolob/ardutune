@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use ardutune_core::sources::{self, Wanted};
-use ardutune_core::{arming, autotune, config, gps, logging, motors, paramdoc, profile, rc, serial, setup, switch, tune};
+use ardutune_core::{arming, autotune, battery, config, gps, logging, motors, paramdoc, profile, rc, serial, setup, switch, tune};
 use ardutune_link::{plan, Link, Params};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -90,6 +90,7 @@ struct Inputs {
     tune: Option<TuneInput>,
     observations: Option<Vec<motors::Observation>>,
     captured: Option<Vec<(u8, u16, u16, u16)>>,
+    readings: Option<(f64, f64)>,
 }
 
 #[derive(Deserialize)]
@@ -218,6 +219,11 @@ fn run(s: &mut Session, cmd: &str, args: &Value, log: Option<&Loaded>) -> Result
         "vehicle_config" => to_value(config::view(s.p()))?,
         "autotune_status" => to_value(autotune::view(s.p(), arg(args, "propIn")?, log.map(|l| &l.log)))?,
         "logging_status" => to_value(logging::view(s.p()))?,
+        "battery_page" => {
+            let b = s.link.battery_sample(std::time::Duration::from_millis(1200))?;
+            let live = battery::Live { volts: b.volts, amps: b.amps, consumed_mah: b.consumed_mah, remaining_pct: b.remaining_pct };
+            to_value(battery::page(s.p(), &s.profile, live))?
+        }
         // The page keeps the build in browser storage and passes it in.
         "drone_profile" => {
             s.profile = arg::<Option<profile::Profile>>(args, "stored")?.unwrap_or_default();
@@ -404,6 +410,13 @@ fn prepare(s: &mut Session, args: &Value, log: Option<&Loaded>) -> Result<Value,
         _ if source == "rc_calibration" => reasons(rc::calibration(&p, &inputs.captured.ok_or("No radio calibration captured.")?)?),
         _ if source == "motors" => reasons(motors::check(&p, &inputs.observations.ok_or("No motor test results given.")?)?.changes),
         _ if source == "profile" => reasons(profile::view(&p, &s.profile).changes),
+        _ if source == "battery" => reasons(battery::page(&p, &s.profile, battery::Live::default()).changes),
+        _ if source == "battery_volts" || source == "battery_current" => {
+            let (read, measured) = inputs.readings.ok_or("No readings given.")?;
+            let ch =
+                if source == "battery_volts" { battery::voltage_calibration(&p, read, measured)? } else { battery::current_calibration(&p, read, measured)? };
+            reasons(vec![ch])
+        }
         _ => {
             let ctx = sources::Context { last_arming: s.last_arming.as_ref(), last_gps: s.last_gps.as_ref() };
             match sources::from_params(&p, &source, &ctx) {

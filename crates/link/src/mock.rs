@@ -75,6 +75,8 @@ pub struct MockState {
     pub accel_cal_position: Option<u32>,
     /// Finished calibrations: "full", "level", "simple".
     pub accel_cals: Vec<&'static str>,
+    /// Battery: millivolts, current in centiamps, mAh used.
+    pub battery: (u16, i16, i32),
 }
 
 impl MockState {
@@ -239,6 +241,7 @@ impl MockState {
             mag_cal_cancels: 0,
             accel_cal_position: None,
             accel_cals: Vec::new(),
+            battery: (16_120, 150, 230),
             drop_log_chunk_every: None,
             drop_param_indices: BTreeSet::new(),
             reboots: 0,
@@ -344,6 +347,15 @@ fn run(conn: impl MavConnection<MavMessage>, state: Arc<Mutex<MockState>>, stop:
                 terrain_alt_variance: 0.0,
                 // Attitude, velocities, relative and absolute horizontal position, vertical position.
                 flags: EkfStatusFlags::from_bits_truncate(if st.gps.is_some_and(|g| g.0 as u8 >= 3) { 0x3F } else { 0x07 }),
+                ..Default::default()
+            }));
+            // A 4S pack under a small load, as ArduPilot reports it.
+            let (mv, ca, mah) = st.battery;
+            send(MavMessage::BATTERY_STATUS(mavlink::dialects::ardupilotmega::BATTERY_STATUS_DATA {
+                current_consumed: mah,
+                current_battery: ca,
+                battery_remaining: 80,
+                voltages: [mv, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
                 ..Default::default()
             }));
             let rc = st.rc;

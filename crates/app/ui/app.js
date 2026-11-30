@@ -71,6 +71,7 @@ const state = {
   setup: null, // latest setup guide
   compass: { cal: null, running: false }, // compass calibration progress
   accel: { status: null, cal: null, running: false, placing: false, done: [] }, // accelerometer calibration; done: positions confirmed
+  battery: null, // Battery and failsafes page
   // RC channels page; modes: staged FLTMODEn changes; seen: per channel {lo, hi, vals} since the page opened
   autotune: { view: null, prop: "" }, // AutoTune page and its sidebar badge; prop: inches as typed
   logging: null, // tuning or normal logs on the vehicle, and the changes to switch
@@ -167,6 +168,7 @@ function go(view) {
   if (view === "autotune" && state.vehicle) loadAutotune();
   if (view === "build" && state.vehicle) refreshSummary();
   if (view === "accel" && state.vehicle) loadAccel();
+  if (view === "battery" && state.vehicle && !state.vehicleBusy) loadBattery();
   if (view === "tune" && state.vehicle && !state.profile) refreshSummary();
   if (view === "assistant") loadMcp();
   if (view === "allparams" && state.vehicle && !state.ptable && !state.vehicleBusy) loadParams();
@@ -351,6 +353,19 @@ async function placeAccel() {
     set({ accel: { ...state.accel, placing: false } });
     toast(e);
   }
+}
+
+async function loadBattery() {
+  const page = await vehicleTask("Reading the battery…", () => invoke("battery_page"));
+  if (page) set({ battery: page });
+}
+
+/** A battery sensor calibration from the two numbers typed on the page. */
+function calibrateBattery(kind) {
+  const read = Number(String(document.getElementById(kind === "volts" ? "bvread" : "bcread")?.value ?? "").replace(",", "."));
+  const measured = Number(String(document.getElementById(kind === "volts" ? "bvmeas" : "bcmeas")?.value ?? "").replace(",", "."));
+  if (!read || !measured) return toast(kind === "volts" ? "Enter the voltmeter reading." : "Enter both capacities.");
+  writeChanges(kind === "volts" ? "battery_volts" : "battery_current", kind === "volts" ? "voltage calibration" : "current calibration", null, { readings: [read, measured] });
 }
 
 async function levelAccel(simple) {
@@ -752,6 +767,7 @@ async function confirmWrite(backup) {
       loadMotors();
     }
     if (state.view === "params") refreshBackups();
+    if (state.view === "battery") loadBattery();
     refreshSummary();
   } catch (e) {
     set({ modal: { ...m, stage: "confirm" } });
@@ -996,6 +1012,9 @@ const actions = {
   checkMotors,
   writeMotors: () => writeChanges("motors", "motor order and direction fixes", null, { observations: observations() }),
   saveBuild: () => saveBuild(),
+  loadBattery: () => loadBattery(),
+  calibrateVolts: () => calibrateBattery("volts"),
+  calibrateCurrent: () => calibrateBattery("current"),
   startAccelCal: () => startAccelCal(),
   placeAccel: () => placeAccel(),
   levelAccel: () => levelAccel(false),
@@ -2804,6 +2823,61 @@ function buildView() {
   return head + form + (state.build.showCalc ? weightCalculator() : "") + changes;
 }
 
+// ---------- battery and failsafes ----------
+
+/** Status items as a check list. */
+function checkList(items) {
+  return `<ul class="checks">${items
+    .map((c) => `<li><div>${chip(c.status)}</div><div><div class="title">${esc(c.title)}</div>${c.detail ? `<div class="detail">${esc(c.detail)}</div>` : ""}</div></li>`)
+    .join("")}</ul>`;
+}
+
+function batteryView() {
+  const head = `<h1>Battery and failsafes</h1><p class="lead">The battery monitor and its calibration, the low and critical levels for the pack, and what the drone does on its own when the battery runs low or the radio link is lost.</p>`;
+  if (!state.vehicle) return head + notConnected("set up its battery and failsafes");
+  const b = state.battery;
+  if (!b) return head + busy(state.vehicleBusy || "Reading the battery…");
+  const off = state.vehicleBusy ? "disabled" : "";
+  const L = b.live;
+  const val = (v, unit, digits = 1) => (v === null || v === undefined ? "–" : `${num(v, digits)} ${unit}`);
+  const live = `<div class="stats">
+      ${stat("Voltage", val(L.volts, "V", 2))}
+      ${stat("Current", val(L.amps, "A"))}
+      ${stat("Used", val(L.consumed_mah, "mAh", 0), b.current_sensor ? "since power-up" : "no current sensor")}
+      ${stat("Remaining", val(L.remaining_pct, "%", 0))}
+    </div>`;
+  const k = b.pack;
+  const pack = k
+    ? `<p><b>${k.cells}S ${esc(CHEM_NAMES[k.chemistry])}${k.capacity_mah ? `, ${fmt(k.capacity_mah)} mAh` : ""}</b> <span class="muted">${k.from === "build" ? "from the drone build" : "read from MOT_BAT_VOLT_MAX/MIN"}</span> · <button class="link" data-action="go" data-view="build">${k.from === "build" ? "Edit build" : "Enter the pack on Drone build"}</button></p>`
+    : `<div class="banner warn">ArduTune doesn't know the pack, so it can't suggest the failsafe levels. <button class="link" data-action="go" data-view="build">Enter it on Drone build</button></div>`;
+  const changes = b.changes.length
+    ? `<div class="card"><h2>Suggested changes</h2>${changesTable(b.changes, true)}
+        <div class="actions"><button class="btn primary" data-action="write" data-source="battery" data-title="battery and failsafe settings" ${off}>Write to vehicle…</button></div></div>`
+    : "";
+  const consumed = L.consumed_mah ?? "";
+  const calibrate = `<div class="card"><h2>Calibrate the sensors</h2>
+      <h3>Voltage</h3>
+      <p class="muted">Measure the battery with a voltmeter while it's connected, and compare. A difference of more than 0.1 V is worth correcting: the failsafe levels depend on it.</p>
+      <div class="form"><label>The drone reads <span><input type="text" id="bvread" inputmode="decimal" value="${L.volts ? num(L.volts, 2) : ""}" style="width:6em"> V</span></label>
+        <label>The voltmeter shows <span><input type="text" id="bvmeas" inputmode="decimal" style="width:6em"> V</span></label></div>
+      <div class="actions"><button class="btn" data-action="calibrateVolts" ${off}>Calibrate…</button></div>
+      ${
+        b.current_sensor
+          ? `<h3>Current</h3>
+        <p class="muted">After a flight, before disconnecting, note how much the drone counted as used. Then charge the pack and note how much the charger put back. If they differ, the current scale is off and so is the remaining capacity.</p>
+        <div class="form"><label>The drone counted <span><input type="text" id="bcread" inputmode="decimal" value="${consumed === "" ? "" : num(consumed, 0)}" style="width:6em"> mAh</span></label>
+          <label>The charger put back <span><input type="text" id="bcmeas" inputmode="decimal" style="width:6em"> mAh</span></label></div>
+        <div class="actions"><button class="btn" data-action="calibrateCurrent" ${off}>Calibrate…</button></div>`
+          : ""
+      }
+    </div>`;
+  return `${head}${live}
+    <div class="actions"><button class="btn" data-action="loadBattery" ${off}>Read again</button></div>
+    <div class="card"><h2>Battery</h2>${pack}${checkList(b.monitor_items)}</div>
+    <div class="card"><h2>Failsafes</h2>${checkList(b.failsafe_items)}</div>
+    ${changes}${calibrate}`;
+}
+
 // ---------- accelerometer ----------
 
 /** ArduPilot's ACCELCAL_VEHICLE_POS positions: name and how to place the drone. */
@@ -2865,13 +2939,6 @@ function accelView() {
         <p class="muted">${large ? "On a drone this size, turning it over can be impractical. " : ""}ArduPilot's simple calibration needs the drone level only. It corrects the offsets but not the scale, so it's less accurate: use it only when the six positions aren't possible.</p>
         <div class="actions"><button class="btn" data-action="simpleAccel" ${busyOff}>Simple calibration</button></div></div>
     </div>`;
-}
-
-/** A setup step whose page isn't built yet: what it will do, and where to do it meanwhile. */
-function comingView(title, what) {
-  return `<h1>${esc(title)}</h1><p class="lead">${esc(what)}</p>
-    <div class="banner info">This page is coming in the next steps of the setup overhaul.
-      <div class="actions"><button class="btn" data-action="go" data-view="setup">Setup overview</button></div></div>`;
 }
 
 function tuneView() {
@@ -3388,7 +3455,7 @@ function content() {
     case "accel":
       return accelView();
     case "battery":
-      return comingView("Battery and failsafes", "The battery monitor and its calibration, the capacity and the low and critical levels from the drone build, and what the vehicle does when the radio or the battery fails. Until this page is built, the Setup overview checks and fixes the same things in its Battery and Failsafes steps.");
+      return batteryView();
     case "rc":
       return rcView();
     case "gps":

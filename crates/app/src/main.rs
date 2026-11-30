@@ -149,6 +149,7 @@ fn setup<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             vehicle::logging_status,
             vehicle::drone_profile,
             vehicle::accel_status,
+            vehicle::battery_page,
             vehicle::accel_cal_start,
             vehicle::accel_cal_poll,
             vehicle::accel_cal_place,
