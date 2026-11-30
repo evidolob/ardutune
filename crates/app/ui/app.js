@@ -1626,7 +1626,7 @@ function historyView() {
               <td class="num">${cell(s.vibration, prev?.summary.vibration)}</td>
               <td class="num">${cell(s.noise_pre, prev?.summary.noise_pre, 1)} → ${cell(s.noise_post, prev?.summary.noise_post, 1)}</td>
               <td class="num">${axes}${osc.length ? `<div class="warn-text">oscillation: ${esc(osc.join(", "))}</div>` : ""}</td>
-              <td style="white-space:nowrap">${changes}</td>
+              <td style="white-space:nowrap">${changes}${f.build_changes?.length ? `<div class="build-change">Build: ${esc(f.build_changes.join("; "))}</div>` : ""}</td>
               <td><label class="muted" title="Compare this flight"><input type="checkbox" data-cmp="${esc(f.path)}" ${state.compare.selected.includes(f.path) ? "checked" : ""}> compare</label></td>
             </tr>
             ${

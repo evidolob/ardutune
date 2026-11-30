@@ -33,11 +33,15 @@ pub struct Drone {
     /// The build, as the pilot entered it.
     #[serde(default)]
     pub profile: ardutune_core::profile::Profile,
+    /// Earlier builds, oldest first, each dated by when it was saved: flight
+    /// history says what changed between two flights.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier_builds: Vec<ardutune_core::profile::Profile>,
 }
 
 impl Drone {
     pub fn new(uid: Option<String>, serial: Option<String>) -> Self {
-        Drone { uid, serial, name: None, board: None, last_seen: None, last_position: None, profile: Default::default() }
+        Drone { uid, serial, name: None, board: None, last_seen: None, last_position: None, profile: Default::default(), earlier_builds: Vec::new() }
     }
 
     /// The ID it is filed under: the chip ID, else the banner one.
@@ -98,6 +102,10 @@ pub fn set_position<R: Runtime>(app: &AppHandle<R>, key: &str, known: Option<ard
 pub fn set_profile<R: Runtime>(app: &AppHandle<R>, key: &str, profile: ardutune_core::profile::Profile) -> CmdResult<Option<Drone>> {
     let mut drones = load(app)?;
     let Some(d) = drones.iter_mut().find(|d| d.is(key)) else { return Ok(None) };
+    // Keep the build it replaces when something that matters changed.
+    if d.profile.updated.is_some() && !ardutune_core::profile::describe_changes(&d.profile, &profile).is_empty() {
+        d.earlier_builds.push(d.profile.clone());
+    }
     d.profile = profile;
     let d = d.clone();
     store(app, &drones)?;

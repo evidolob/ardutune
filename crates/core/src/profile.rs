@@ -258,6 +258,43 @@ pub fn power(param: impl Fn(&str) -> Option<f64>, profile: &Profile) -> Option<P
     })
 }
 
+/// How a build changed, in words ("props 15″ × 3 → 15″ × 2").
+pub fn describe_changes(before: &Profile, after: &Profile) -> Vec<String> {
+    let mut out = Vec::new();
+    let num = |v: Option<f64>| v.map_or_else(|| "?".to_owned(), crate::params::format_value);
+    let props = |p: &Profile| p.prop_in.map(|d| format!("{}″{}", crate::params::format_value(d), p.blades.map_or_else(String::new, |b| format!(" × {b}"))));
+    if (before.prop_in, before.blades) != (after.prop_in, after.blades) {
+        out.push(format!("props {} → {}", props(before).unwrap_or_else(|| "?".into()), props(after).unwrap_or_else(|| "?".into())));
+    }
+    if before.motor_kv != after.motor_kv {
+        out.push(format!("motors {} → {} KV", num(before.motor_kv), num(after.motor_kv)));
+    }
+    let pack = |p: &Profile| match (p.cells, p.chemistry) {
+        (Some(c), Some(k)) => format!("{c}S {}{}", k.name(), p.capacity_mah.map_or_else(String::new, |m| format!(" {m:.0} mAh"))),
+        _ => "?".to_owned(),
+    };
+    if (before.cells, before.chemistry, before.capacity_mah) != (after.cells, after.chemistry, after.capacity_mah) {
+        out.push(format!("battery {} → {}", pack(before), pack(after)));
+    }
+    if before.esc != after.esc {
+        let esc = |p: &Profile| p.esc.map_or("?", EscFirmware::name);
+        out.push(format!("ESCs {} → {}", esc(before), esc(after)));
+    }
+    if before.weight_g != after.weight_g {
+        out.push(format!("take-off weight {} → {} g", num(before.weight_g), num(after.weight_g)));
+    }
+    if before.frame_mm != after.frame_mm {
+        out.push(format!("frame {} → {} mm", num(before.frame_mm), num(after.frame_mm)));
+    }
+    out
+}
+
+/// The build in effect at `when` ("YYYY-MM-DD HH:MM:SS" UTC): the last of
+/// `builds` (each dated by `updated`, oldest first) saved by then.
+pub fn build_at<'a>(builds: &'a [Profile], when: &str) -> Option<&'a Profile> {
+    builds.iter().rfind(|b| b.updated.as_deref().is_some_and(|u| u <= when))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -364,6 +401,25 @@ mod tests {
         assert_eq!(power(|n| m.get(n).copied(), &profile).unwrap().status, crate::readiness::Status::Warn, "the Matek quad's hover");
         // Not enough to estimate.
         assert!(power(none, &Profile { motor_kv: None, ..profile }).is_none());
+    }
+
+    #[test]
+    fn build_changes_in_words_and_by_date() {
+        let tri = Profile {
+            prop_in: Some(15.0),
+            blades: Some(3),
+            cells: Some(8),
+            chemistry: Some(Chemistry::LiPo),
+            updated: Some("2026-11-01 10:00:00".into()),
+            ..Profile::default()
+        };
+        let two = Profile { blades: Some(2), updated: Some("2026-11-20 09:00:00".into()), ..tri.clone() };
+        assert_eq!(describe_changes(&tri, &two), ["props 15″ × 3 → 15″ × 2"]);
+        assert!(describe_changes(&tri, &tri).is_empty());
+        let builds = [tri.clone(), two.clone()];
+        assert_eq!(build_at(&builds, "2026-11-15 12:00:00").and_then(|b| b.blades), Some(3));
+        assert_eq!(build_at(&builds, "2026-11-22 12:00:00").and_then(|b| b.blades), Some(2));
+        assert!(build_at(&builds, "2026-10-01 12:00:00").is_none());
     }
 
     #[test]

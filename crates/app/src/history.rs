@@ -10,6 +10,7 @@ use std::time::UNIX_EPOCH;
 
 use ardutune_core::history::{self, FlightSummary};
 use ardutune_core::log::Log;
+use ardutune_core::profile;
 use ardutune_core::utc::date_time;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
@@ -48,6 +49,9 @@ pub struct Flight {
     summary: FlightSummary,
     /// Tuning parameters changed since this vehicle's previous flight.
     changes: Vec<(String, Option<f64>, Option<f64>)>,
+    /// Drone build changes since the previous flight ("props 15″ × 3 → 15″ × 2"),
+    /// for flights dated by GPS.
+    build_changes: Vec<String>,
     #[serde(skip)]
     order: (u8, u32, i64, i64),
 }
@@ -168,6 +172,7 @@ pub async fn flight_history<R: Runtime>(app: AppHandle<R>) -> CmdResult<Vec<Vehi
                 order: order(&summary, modified),
                 summary,
                 changes: Vec::new(),
+                build_changes: Vec::new(),
             };
             match groups.iter_mut().find(|g| g.id == id) {
                 Some(g) => g.flights.push(flight),
@@ -185,6 +190,16 @@ pub async fn flight_history<R: Runtime>(app: AppHandle<R>) -> CmdResult<Vec<Vehi
             for i in 1..g.flights.len() {
                 let changes = history::changes(&g.flights[i - 1].summary, &g.flights[i].summary);
                 g.flights[i].changes = changes;
+            }
+            // Build changes, where both flights have a GPS date to place them by.
+            if let Some(d) = g.id.as_deref().and_then(|id| known.iter().find(|d| d.is(id))) {
+                let builds: Vec<ardutune_core::profile::Profile> = d.earlier_builds.iter().cloned().chain(std::iter::once(d.profile.clone())).collect();
+                for i in 1..g.flights.len() {
+                    let (Some(a), Some(b)) = (g.flights[i - 1].when.as_deref(), g.flights[i].when.as_deref()) else { continue };
+                    if let (Some(x), Some(y)) = (profile::build_at(&builds, a), profile::build_at(&builds, b)) {
+                        g.flights[i].build_changes = profile::describe_changes(x, y);
+                    }
+                }
             }
             g.flights.reverse();
         }

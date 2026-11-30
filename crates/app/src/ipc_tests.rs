@@ -317,6 +317,13 @@ fn analyse_connect_download_write_and_reboot() {
     let plan = call("prepare_changes", json!({ "source": "profile", "label": "writing the build" })).unwrap();
     let rows = plan["rows"].as_array().unwrap();
     assert!(rows.iter().any(|r| r["name"] == "BATT_CAPACITY" && r["value"] == json!(5200.0)), "the new pack: {plan}");
+    // A second save that changes the props keeps the first build, dated.
+    let mut two = saved["profile"].clone();
+    two["blades"] = json!(2);
+    call("save_drone_profile", json!({ "profile": two })).unwrap();
+    let drones: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(data.join("drones.json")).unwrap()).unwrap();
+    let kept = &drones[0]["earlier_builds"];
+    assert_eq!((kept.as_array().map(|a| a.len()), kept[0]["blades"].clone()), (Some(1), json!(3)), "{drones}");
     let mut bad = saved["profile"].clone();
     bad["prop_in"] = json!(80.0);
     assert!(call("save_drone_profile", json!({ "profile": bad })).unwrap_err().contains("Prop size"));
