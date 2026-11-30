@@ -1570,3 +1570,59 @@ a.card {
   padding-top: 18px;
   border-top: 1px solid var(--border);
 }
+
+/* Guided setup: the steps along the top, Back/Skip/Next along the bottom. */
+.wizhead {
+  margin-bottom: 18px;
+}
+
+.wizsteps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.wizstep {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.wizstep.done {
+  color: var(--pass);
+  border-color: var(--pass);
+}
+
+.wizstep.skipped {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
+.wizstep.now {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.wizbar {
+  position: sticky;
+  bottom: -64px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 12px 0 64px;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+
+.wizbar .spacer {
+  flex: 1;
+}

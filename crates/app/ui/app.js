@@ -71,6 +71,7 @@ const state = {
   compass: { cal: null, running: false }, // compass calibration progress
   accel: { status: null, cal: null, running: false, placing: false, done: [] }, // accelerometer calibration; done: positions confirmed
   battery: null, // Battery and failsafes page
+  wizard: { open: false, step: null, done: [], skipped: [] }, // guided first setup; progress kept per drone
   // RC channels page; modes: staged FLTMODEn changes; seen: per channel {lo, hi, vals} since the page opened
   autotune: { view: null, prop: "" }, // AutoTune page and its sidebar badge; prop: inches as typed
   logging: null, // tuning or normal logs on the vehicle, and the changes to switch
@@ -148,9 +149,11 @@ async function analyse(kind) {
   render();
 }
 
-function go(view) {
+function go(view, inWizard = false) {
   // GPS is part of Compass and GPS.
   if (view === "gps") view = "compass";
+  // Going anywhere outside the guided setup leaves it (it can be resumed).
+  if (!inWizard && state.wizard.open) state.wizard = { ...state.wizard, open: false };
   set({ view, modal: null });
   if (["diagnose", "noise", "filters", "pid"].includes(view)) analyse(view);
   if (view === "connection" && !state.ports) refreshPorts();
@@ -191,6 +194,8 @@ async function connect() {
     set({ vehicle, connecting: false, vehicleLogs: null, arming: null, setup: null, compass: { cal: null, running: false }, motors: { ...state.motors, layout: null, seen: [], verdict: null, propsOff: false }, tune: { ...state.tune, pack: null, result: null, cells: null, chemistry: null }, ptable: null, staged: {}, popen: null, fw: null, releases: null, autotune: { ...state.autotune, view: null }, logging: null, profile: null, build: { draft: null, calc: {}, showCalc: false } });
     toast(`Connected: ${vehicle.kind}, ${vehicle.params} parameters read.`, "info");
     refreshSummary();
+    // A flight controller ArduTune hasn't seen set up: start the guided setup.
+    if (!vehicle.name && !readWizard(vehicle.uid)) openWizard();
   } catch (e) {
     set({ connecting: false });
     toast(e);
@@ -1014,6 +1019,12 @@ const actions = {
   checkMotors,
   writeMotors: () => writeChanges("motors", "motor order and direction fixes", null, { observations: observations() }),
   saveBuild: () => saveBuild(),
+  openWizard: (d) => openWizard(d.step || null),
+  wizardGo: (d) => wizardGo(d.step),
+  wizardNext: () => wizardNext(),
+  wizardBack: () => wizardMove(-1),
+  wizardSkip: () => wizardNext(true),
+  closeWizard: () => set({ wizard: { ...state.wizard, open: false } }),
   loadBattery: () => loadBattery(),
   calibrateVolts: () => calibrateBattery("volts"),
   calibrateCurrent: () => calibrateBattery("current"),
@@ -1232,7 +1243,7 @@ function nav() {
   const b = state.profile;
   const drone = v && b
     ? `<div class="navdrone"><div class="muted">${esc(buildSummary(b.profile) || "Build not described yet")}</div>
-        <button class="link" data-action="go" data-view="build">${b.missing.length ? `${b.missing.length} to fill in` : "Edit build"}</button></div>`
+        <button class="link" data-action="go" data-view="build">${b.missing.length ? `${b.missing.length} to fill in` : "Edit build"}</button> · ${wizardLink()}</div>`
     : "";
   return (
     connection +
@@ -1932,6 +1943,11 @@ function firmwareView() {
 function setupView() {
   const head = `<h1>Setup overview</h1><p class="lead">Your vehicle's setup checked step by step, from frame to logging, against its live parameters and status. Fix the steps in order; you review every change before it is written, and each value is verified.</p>`;
   if (!state.vehicle) return head + notConnected("check its setup");
+  const head2 = head + `<div class="banner info"><b>Guided setup.</b> Step through the setup pages in order, from firmware to the first hover; progress is kept for this drone. <div class="actions">${wizardLink(true)}</div></div>`;
+  return setupOverviewBody(head2);
+}
+
+function setupOverviewBody(head) {
   const g = state.setup;
   const again = `<div class="actions"><button class="btn" data-action="setupGuide" ${state.vehicleBusy ? "disabled" : ""}>${g ? "Check again" : "Check the setup"}</button></div>`;
   if (!g) return head + (state.vehicleBusy ? busy(state.vehicleBusy) : again);
@@ -2981,6 +2997,157 @@ function accelView() {
     </div>`;
 }
 
+// ---------- guided first setup ----------
+
+/** [id, title, page]: the Initial setup pages in order, plus naming and the first hover. */
+const WIZARD_STEPS = [
+  ["name", "Name", null],
+  ["firmware", "Firmware", "firmware"],
+  ["build", "Drone build", "build"],
+  ["config", "Frame and hardware", "config"],
+  ["ports", "Serial ports", "ports"],
+  ["motors", "Motor test", "motors"],
+  ["rc", "Radio", "rc"],
+  ["accel", "Accelerometer", "accel"],
+  ["compass", "Compass and GPS", "compass"],
+  ["battery", "Battery and failsafes", "battery"],
+  ["tune", "Initial tune", "tune"],
+  ["prearm", "Pre-arm check", "prearm"],
+  ["finish", "First hover", null],
+];
+
+/** The steps this build can do (the web app skips the desktop-only pages). */
+const wizardSteps = () => WIZARD_STEPS.filter(([, , view]) => !(WEB && view && WEB_DESKTOP_ONLY.has(view)));
+
+function readWizard(uid) {
+  if (!uid) return null;
+  try {
+    return JSON.parse(localStorage.getItem(`ardutune.setup.${uid}`) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+function saveWizard() {
+  const uid = state.vehicle?.uid;
+  if (!uid) return;
+  const { step, done, skipped } = state.wizard;
+  try {
+    localStorage.setItem(`ardutune.setup.${uid}`, JSON.stringify({ step, done, skipped }));
+  } catch {
+    // Private window or blocked storage: progress lasts until the app closes.
+  }
+}
+
+/** "Set up" / "Continue setup (4 of 13)" / "Set up again", for the drone card and the Setup overview. */
+function wizardLink(button = false) {
+  const saved = readWizard(state.vehicle?.uid);
+  const n = wizardSteps().length;
+  const done = saved ? wizardSteps().filter(([id]) => saved.done.includes(id)).length : 0;
+  const label = !saved ? "Start guided setup" : done >= n ? "Guided setup again" : `Continue guided setup (${done} of ${n} done)`;
+  return `<button class="${button ? "btn primary" : "link"}" data-action="openWizard">${esc(button ? label : !saved ? "Set up" : done >= n ? "Set up again" : `Setup ${done}/${n}`)}</button>`;
+}
+
+function openWizard(step = null) {
+  if (!state.vehicle) return toast("Connect to the drone first.");
+  const saved = readWizard(state.vehicle.uid) ?? { step: null, done: [], skipped: [] };
+  const steps = wizardSteps();
+  const first = steps.find(([id]) => !saved.done.includes(id) && !saved.skipped.includes(id))?.[0] ?? steps[0][0];
+  state.wizard = { open: true, step: step ?? saved.step ?? first, done: saved.done, skipped: saved.skipped };
+  wizardGo(state.wizard.step);
+}
+
+function wizardGo(id) {
+  const step = wizardSteps().find(([s]) => s === id) ?? wizardSteps()[0];
+  state.wizard = { ...state.wizard, open: true, step: step[0] };
+  saveWizard();
+  // The page's own loaders run as if it were opened from the menu.
+  go(step[2] ?? "setup", true);
+  if (step[0] === "finish" && state.vehicle) refreshSummary();
+}
+
+function wizardMove(delta) {
+  const steps = wizardSteps();
+  const i = steps.findIndex(([id]) => id === state.wizard.step);
+  const next = steps[Math.min(Math.max(i + delta, 0), steps.length - 1)];
+  wizardGo(next[0]);
+}
+
+async function wizardNext(skip = false) {
+  const w = state.wizard;
+  if (w.step === "name" && !skip) {
+    const name = document.getElementById("wizName")?.value.trim() ?? "";
+    if (!name) return toast("Give the drone a name, or skip this step.");
+    if (name !== state.vehicle?.name) await nameDrone(state.vehicle.uid, name);
+  }
+  const mark = (list) => [...new Set([...list, w.step])];
+  state.wizard = skip
+    ? { ...w, skipped: mark(w.skipped), done: w.done.filter((s) => s !== w.step) }
+    : { ...w, done: mark(w.done), skipped: w.skipped.filter((s) => s !== w.step) };
+  const steps = wizardSteps();
+  if (w.step === steps[steps.length - 1][0]) {
+    saveWizard();
+    set({ wizard: { ...state.wizard, open: false } });
+    toast("Guided setup finished. It's on the Setup overview if you want to go through it again.", "info");
+    return;
+  }
+  wizardMove(1);
+}
+
+function wizardName() {
+  return `<h1>Name this drone</h1>
+    <p class="lead">A name tells this drone's backups, logs and flights apart from your other drones'. It's kept on this computer, by the flight controller's ID.</p>
+    <div class="card"><div class="form"><label>Name <span><input type="text" id="wizName" value="${esc(state.vehicle?.name ?? "")}" placeholder="15-inch long range" spellcheck="false" style="width:18em"></span></label></div></div>`;
+}
+
+function wizardFinish() {
+  const l = state.logging;
+  const logs = !l
+    ? ""
+    : l.mode === "tuning"
+      ? `<p>${chip("pass", "tuning logs")} The first flights will be logged for the analyses.</p>`
+      : `<div class="banner warn"><b>Switch to tuning logs for the first flights.</b> The noise and filter analysis needs the high-rate gyro data they record.
+          <div class="actions"><button class="btn primary" data-action="write" data-source="logging:tuning" data-title="tuning logs" ${state.vehicleBusy ? "disabled" : ""}>Switch to tuning logs…</button></div></div>`;
+  return `<h1>Ready for the first hover</h1>
+    <p class="lead">The drone is set up. The first flight is a short hover that tells ArduTune how it actually behaves: its noise, its hover throttle and how it responds.</p>
+    ${logs}
+    <div class="card"><h2>The first flight</h2><ol class="fieldlist">
+      <li>Props on, each the right way round for its motor (the motor test showed the directions). A full battery.</li>
+      <li>A calm day and an open space. Arm in Stabilize or AltHold, take off to 2-3 m.</li>
+      <li>Hover hands-off for 30-60 s in AltHold, then a few gentle stick moves on each axis.</li>
+      <li>Land, disarm, and download the log on <b>Logs on vehicle</b>.</li>
+      <li>Open it: <b>Readiness</b> first, then <b>Filters</b> sets the notch filter from the measured noise. After that, <b>AutoTune</b>.</li>
+    </ol>
+    <div class="actions"><button class="btn" data-action="go" data-view="vlogs">Logs on vehicle</button> <button class="btn" data-action="go" data-view="autotune">AutoTune</button></div></div>`;
+}
+
+function wizardView() {
+  if (!state.vehicle) {
+    state.wizard = { ...state.wizard, open: false };
+    return content();
+  }
+  const w = state.wizard;
+  const steps = wizardSteps();
+  const i = Math.max(0, steps.findIndex(([id]) => id === w.step));
+  const strip = steps
+    .map(([id, title], k) => {
+      const cls = id === w.step ? "now" : w.done.includes(id) ? "done" : w.skipped.includes(id) ? "skipped" : "";
+      return `<button class="wizstep ${cls}" data-action="wizardGo" data-step="${id}" title="${esc(title)}">${w.done.includes(id) ? "✓" : k + 1} ${esc(title)}</button>`;
+    })
+    .join("");
+  const body = w.step === "name" ? wizardName() : w.step === "finish" ? wizardFinish() : content();
+  const last = i === steps.length - 1;
+  return `<div class="wizhead"><div class="muted">Guided setup · step ${i + 1} of ${steps.length}</div><div class="wizsteps">${strip}</div></div>
+    ${body}
+    <div class="wizbar">
+      <button class="link" data-action="closeWizard">Leave guided setup</button>
+      <span class="spacer"></span>
+      <button class="btn" data-action="wizardBack" ${i === 0 ? "disabled" : ""}>Back</button>
+      ${last ? "" : `<button class="btn" data-action="wizardSkip">Skip for now</button>`}
+      <button class="btn primary" data-action="wizardNext">${last ? "Finish" : "Done, next step"}</button>
+    </div>`;
+}
+
 function tuneView() {
   const head = `<h1>Initial tune</h1><p class="lead">Starting values for a new build from its prop size and battery: gyro and rate filters, acceleration limits, thrust curve and battery range. They are the values ArduPilot's initial tune parameters calculator gives, so the first hover and AutoTune start from somewhere sensible.</p>`;
   if (!state.vehicle) return head + notConnected("calculate its starting values");
@@ -3570,7 +3737,7 @@ function render() {
   const t = state.toast;
   put("header", header());
   put("nav", nav());
-  put("main", content());
+  put("main", state.wizard.open ? wizardView() : content());
   animateDots();
   put(
     "#overlay",

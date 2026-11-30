@@ -610,8 +610,17 @@ battery inputs removed from Initial tune and AutoTune.
    only the GPS part works for now); links to the GPS page lead there.
    Serial ports stays a page of its own, right after Frame and hardware
    (folding it in made that page too long).
-8. The wizard: step list, progress per drone, Next/Back/skip, reboot
-   batching, reusing the page renderers.
+8. Done: the guided setup. The Initial setup pages in order, plus naming
+   the drone first and a "Ready for the first hover" screen last (tuning
+   logs, the first flight, then Filters and AutoTune). Each step shows the
+   page itself inside a frame: a strip of all steps (done, skipped, current;
+   any can be opened), and Back, "Skip for now" and "Done, next step".
+   Progress is kept per drone (browser storage in the app, by flight
+   controller ID). It opens on its own when an unnamed flight controller
+   connects for the first time, and from "Set up" on the drone card and
+   the Setup overview, which resume at the first step not done. The web app
+   leaves out the desktop-only steps. Not yet: batching a step's reboots
+   into one (the pages still offer their own).
 9. Web: profiles in browser storage. Started with step 2 (localStorage,
    per browser); backups and drone names follow with web step 3.
 10. Dated profile changes in flight history.
