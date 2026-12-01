@@ -1654,3 +1654,15 @@ label.cmpref {
   color: var(--warn);
   margin-top: 2px;
 }
+
+/* Language switch in the header. */
+.langsel {
+  margin-left: auto;
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+}

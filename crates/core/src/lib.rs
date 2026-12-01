@@ -11,6 +11,7 @@ pub mod filters;
 pub mod form;
 pub mod gps;
 pub mod history;
+pub mod i18n;
 pub mod log;
 pub mod logging;
 pub mod motors;

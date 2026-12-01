@@ -157,6 +157,8 @@
         return JSON.parse(await call("analysis", { kind: args.kind }));
       case "close_log":
         return call("close_log");
+      case "set_language":
+        return call("set_language", { lang: args.lang });
       case "connect":
         return connectSerial();
       case "download_vehicle_log": {

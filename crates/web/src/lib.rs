@@ -69,6 +69,12 @@ fn run_analysis(kind: &str) -> Result<String, String> {
     })
 }
 
+/// The language the page shows ("en", "uk"): the core's messages follow it.
+#[wasm_bindgen]
+pub fn set_language(lang: &str) {
+    ardutune_core::i18n::set_lang(ardutune_core::i18n::Lang::from_tag(lang));
+}
+
 /// Forgets the open log.
 #[wasm_bindgen]
 pub fn close_log() {

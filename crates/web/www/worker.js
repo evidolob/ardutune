@@ -23,6 +23,10 @@ self.onmessage = async ({ data: { id, cmd, args, bytes } }) => {
         ardutune.close_log();
         value = null;
         break;
+      case "set_language":
+        ardutune.set_language(args.lang);
+        value = null;
+        break;
       case "vehicle_connect":
         value = ardutune.vehicle_connect(
           args.ctrl,

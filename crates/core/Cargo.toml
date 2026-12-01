@@ -10,3 +10,8 @@ serde.workspace = true
 rustfft = "6"
 flate2 = "1"
 serde_json.workspace = true
+fluent-bundle = "0.16.0"
+unic-langid = "0.9.6"
+
+[dev-dependencies]
+fluent-syntax = "0.12.0"

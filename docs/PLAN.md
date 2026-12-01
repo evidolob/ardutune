@@ -815,6 +815,15 @@ CLI.
   - Screenshots of the main pages in both languages for review.
 - **Docs and stores:** a Ukrainian README section. The installers, Flatpak
   metainfo and the web app manifest get Ukrainian names and descriptions.
+- **Done, first part:** Fluent catalogs (`crates/core/locales/*.ftl` for
+  the core, `crates/app/ui/locales/*.ftl` for the interface); `core::i18n`
+  with `t!("id", name = value)`, the language per thread (the app sets it
+  for each command, the web app in its worker), `num()` with a decimal
+  comma in Ukrainian; a small Fluent reader in `app.js`; a language switch
+  in the header, from the system language at first and remembered; tests
+  that both languages have the same keys and that every interface key
+  exists. Translated so far: header, sidebar, welcome, connection page,
+  the "connect to …" prompts and the guided setup's step names.
 - **Order:**
   1. UI strings first, while the structure is fresh.
   2. Then the core's messages area by area (pre-arm, setup, GPS…).

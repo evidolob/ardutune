@@ -35,6 +35,8 @@ pub struct AppState {
     /// Flights analysed for comparing, by file (with its size and time, so
     /// a changed file is analysed again).
     pub flights: Mutex<std::collections::HashMap<String, compare::Cached>>,
+    /// The window's language, for the core's messages.
+    pub lang: Mutex<ardutune_core::i18n::Lang>,
 }
 
 /// Locks a mutex, recovering the data if a panicking command poisoned it.
@@ -49,7 +51,20 @@ where
     T: Send + 'static,
     F: FnOnce(&AppHandle<R>) -> CmdResult<T> + Send + 'static,
 {
-    tauri::async_runtime::spawn_blocking(move || f(&app)).await.map_err(|e| e.to_string())?
+    // The core's messages come out in the language the window shows.
+    let lang = *lock(&app.state::<AppState>().lang);
+    tauri::async_runtime::spawn_blocking(move || {
+        ardutune_core::i18n::set_lang(lang);
+        f(&app)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The language the window shows ("en", "uk"): the core's messages follow it.
+#[tauri::command]
+fn set_language<R: Runtime>(app: AppHandle<R>, lang: ardutune_core::i18n::Lang) {
+    *lock(&app.state::<AppState>().lang) = lang;
 }
 
 #[derive(Clone, Serialize)]
@@ -152,6 +167,7 @@ fn setup<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             vehicle::autotune_status,
             vehicle::logging_status,
             vehicle::drone_profile,
+            set_language,
             compare::compare_flights,
             vehicle::accel_status,
             vehicle::battery_page,

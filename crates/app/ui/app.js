@@ -9,41 +9,136 @@ const WEB = !!window.ARDUTUNE_WEB;
 const WEB_DESKTOP_ONLY = new Set(["firmware", "history", "compare", "params", "assistant"]);
 const DESKTOP_URL = "https://github.com/evidolob/ardutune/releases";
 
-/** Views that analyse the open log. */
-const LOG_VIEWS = [
-  ["overview", "Readiness"],
-  ["diagnose", "Crash diagnosis"],
-  ["noise", "Noise"],
-  ["filters", "Filters"],
-  ["pid", "PIDs"],
+// ---------- language ----------
+// The interface's text comes from Fluent catalogs (locales/en.ftl, locales/uk.ftl), read here by a small
+// reader for the subset they use: `id = text` (indented lines continue it), { $name } arguments, and
+// selectors on one line per variant ({ $n -> [one] ... *[other] ... }) with Ukrainian plural forms.
+// Ids ending in "-html" may contain markup; their arguments must be escaped by the caller.
+
+const LANGUAGES = [
+  ["en", "English"],
+  ["uk", "Українська"],
 ];
-/** The sidebar, in the order a build goes: set it up, configure it, tune it from flight logs, and find out what's wrong. */
+let LANG = (() => {
+  try {
+    const saved = localStorage.getItem("ardutune.lang");
+    if (LANGUAGES.some(([l]) => l === saved)) return saved;
+  } catch {
+    // No storage: follow the system.
+  }
+  return (navigator.language || "en").toLowerCase().startsWith("uk") ? "uk" : "en";
+})();
+const CATALOGS = {};
+
+function parseFtl(text) {
+  const out = new Map();
+  let id = null;
+  let lines = [];
+  const flush = () => id && out.set(id, lines.join("\n").trim());
+  for (const line of text.split("\n")) {
+    const m = /^([a-zA-Z][\w-]*)\s*=\s?(.*)$/.exec(line);
+    if (m) {
+      flush();
+      [id, lines] = [m[1], [m[2]]];
+    } else if (id && /^\s+\S/.test(line)) {
+      lines.push(line.trim());
+    } else if (/^\S/.test(line)) {
+      flush();
+      id = null;
+    }
+  }
+  flush();
+  return out;
+}
+
+function formatFtl(pattern, args) {
+  let out = "";
+  let i = 0;
+  while (i < pattern.length) {
+    const open = pattern.indexOf("{", i);
+    if (open < 0) {
+      out += pattern.slice(i);
+      break;
+    }
+    out += pattern.slice(i, open);
+    let depth = 0;
+    let close = open;
+    for (; close < pattern.length; close++) {
+      if (pattern[close] === "{") depth++;
+      else if (pattern[close] === "}" && --depth === 0) break;
+    }
+    out += placeable(pattern.slice(open + 1, close).trim(), args);
+    i = close + 1;
+  }
+  return out;
+}
+
+function placeable(inner, args) {
+  const select = /^\$(\w+)\s*->\s*([\s\S]*)$/.exec(inner);
+  if (select) {
+    const value = args[select[1]];
+    const variants = select[2]
+      .split("\n")
+      .map((l) => /^(\*?)\[([^\]]+)\]\s?(.*)$/.exec(l.trim()))
+      .filter(Boolean);
+    const key = typeof value === "number" ? new Intl.PluralRules(LANG).select(value) : String(value);
+    const chosen = variants.find((v) => v[2] === String(value)) ?? variants.find((v) => v[2] === key) ?? variants.find((v) => v[1] === "*");
+    return chosen ? formatFtl(chosen[3], args) : "";
+  }
+  const arg = /^\$(\w+)$/.exec(inner);
+  if (arg) {
+    const v = args[arg[1]];
+    return v === undefined || v === null ? "" : String(v);
+  }
+  const literal = /^"(.*)"$/.exec(inner);
+  return literal ? literal[1] : `{${inner}}`;
+}
+
+/** Interface text `id` in the chosen language, falling back to English, then the id. */
+function t(id, args = {}) {
+  const pattern = CATALOGS[LANG]?.get(id) ?? CATALOGS.en?.get(id);
+  return pattern === undefined ? id : formatFtl(pattern, args);
+}
+
+async function loadCatalogs() {
+  for (const [lang] of LANGUAGES) {
+    try {
+      CATALOGS[lang] = parseFtl(await fetch(`locales/${lang}.ftl`).then((r) => r.text()));
+    } catch {
+      CATALOGS[lang] = new Map();
+    }
+  }
+  invoke("set_language", { lang: LANG }).catch(() => {});
+}
+
+function setLanguage(lang) {
+  LANG = lang;
+  try {
+    localStorage.setItem("ardutune.lang", lang);
+  } catch {
+    // Kept for this session only.
+  }
+  document.documentElement.lang = lang;
+  invoke("set_language", { lang }).catch(() => {});
+  // Analyses and checks were worked out in the old language.
+  set({ analyses: {}, setup: null, arming: null, battery: null });
+}
+
+/** Views that analyse the open log. */
+const LOG_VIEWS = [["overview"], ["diagnose"], ["noise"], ["filters"], ["pid"]];
+/** The sidebar, in the order a build goes: set it up, configure it, tune it from flight logs, and find out what's wrong.
+ *  Labels are "nav-<id>" in the catalogs, section titles "nav-section-<key>". */
 const NAV = [
   // In setup order: firmware first (an update can rename parameters), the build every step reads, hardware with one reboot,
   // motor test, radio, sensors, battery and failsafes, the initial tune, then the pre-arm check before the first hover.
-  [
-    "Initial setup",
-    [
-      ["setup", "Setup overview"],
-      ["firmware", "Firmware"],
-      ["build", "Drone build"],
-      ["config", "Frame and hardware"],
-      ["ports", "Serial ports"],
-      ["motors", "Motor test"],
-      ["rc", "Radio"],
-      ["accel", "Accelerometer"],
-      ["compass", "Compass and GPS"],
-      ["battery", "Battery and failsafes"],
-      ["tune", "Initial tune"],
-      ["prearm", "Pre-arm check"],
-    ],
-  ],
-  ["Configuration", [["allparams", "Parameters"], ["params", "Backups"]]],
-  ["Tuning", [["vlogs", "Logs on vehicle"], ["history", "Flight history"], ["compare", "Compare flights"], ["autotune", "AutoTune"]]],
-  ["Log analysis", ["log", ["overview", "Readiness"], ["noise", "Noise"], ["filters", "Filters"], ["pid", "PIDs"]]],
-  ["Troubleshoot", [["diagnose", "Crash diagnosis"]]],
-  ["Assistant", [["assistant", "AI assistant"]]],
+  ["initial-setup", ["setup", "firmware", "build", "config", "ports", "motors", "rc", "accel", "compass", "battery", "tune", "prearm"]],
+  ["configuration", ["allparams", "params"]],
+  ["tuning", ["vlogs", "history", "compare", "autotune"]],
+  ["log-analysis", ["log", "overview", "noise", "filters", "pid"]],
+  ["troubleshoot", ["diagnose"]],
+  ["assistant", ["assistant"]],
 ];
+const navLabel = (id) => t(`nav-${id}`);
 /** Rows shown at once in the parameter list; refine the search for more. */
 const PARAM_ROWS = 300;
 
@@ -106,7 +201,8 @@ const esc = (s) =>
 
 /** Parameter values as ArduPilot shows them: f32 noise trimmed. */
 const fmt = (v) => (v === null || v === undefined ? "–" : String(Number(Number(v).toPrecision(6))));
-const num = (v, digits = 0) => (v === null || v === undefined ? "–" : Number(v).toFixed(digits));
+/** A measured number for reading: a decimal comma in Ukrainian. (Parameter values, `fmt`, keep the point.) */
+const num = (v, digits = 0) => (v === null || v === undefined ? "–" : LANG === "uk" ? Number(v).toFixed(digits).replace(".", ",") : Number(v).toFixed(digits));
 const ms = (v) => (v === null || v === undefined ? "–" : `${num(v)} ms`);
 const chip = (kind, text = kind) => `<span class="chip ${esc(kind)}">${esc(text)}</span>`;
 const list = (items) => (items?.length ? `<ul class="plain">${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : "");
@@ -1185,6 +1281,7 @@ document.addEventListener("input", (e) => {
 });
 
 document.addEventListener("change", (e) => {
+  if (e.target.id === "langsel") setLanguage(e.target.value);
   const cmp = e.target.dataset.cmp;
   if (cmp !== undefined) {
     const c = state.compare;
@@ -1246,39 +1343,40 @@ function hideProgress() {
 function header() {
   const v = state.vehicle;
   const pill = v
-    ? `<span class="dot ${v.armed ? "armed" : "on"}"></span>${esc(v.label ?? `${v.kind} · sys ${v.system_id}`)} · ${v.armed ? "ARMED" : "disarmed"}`
-    : `<span class="dot"></span>No vehicle`;
+    ? `<span class="dot ${v.armed ? "armed" : "on"}"></span>${esc(v.label ?? `${v.kind} · sys ${v.system_id}`)} · ${esc(v.armed ? t("header-armed") : t("header-disarmed"))}`
+    : `<span class="dot"></span>${esc(t("header-no-vehicle"))}`;
   return `
     <div class="brand">Ardu<span>Tune</span></div>
-    <button class="btn" data-action="pickLog">Open log…</button>
+    <button class="btn" data-action="pickLog">${esc(t("header-open-log"))}</button>
     <div class="file">${state.log ? esc(state.log.path) : ""}</div>
+    <select id="langsel" class="langsel" title="${esc(t("header-language"))}">${LANGUAGES.map(([l, name]) => `<option value="${l}" ${l === LANG ? "selected" : ""}>${name}</option>`).join("")}</select>
     <button class="pill" data-action="go" data-view="connection">${pill}</button>`;
 }
 
 function nav() {
   const needsLog = (id) => LOG_VIEWS.some(([v]) => v === id);
-  const item = ([id, label]) => {
+  const item = (id) => {
     const desktopOnly = WEB && WEB_DESKTOP_ONLY.has(id);
     const off = desktopOnly || (needsLog(id) && !state.log);
-    const why = desktopOnly ? "Needs the desktop app for now" : "Open a flight log first";
-    return `<button data-action="go" data-view="${id}" class="${state.view === id ? "active" : ""}" ${off ? `disabled title="${why}"` : ""}>${esc(label)}${badge(id)}</button>`;
+    const why = desktopOnly ? t("nav-needs-desktop") : t("nav-needs-log");
+    return `<button data-action="go" data-view="${id}" class="${state.view === id ? "active" : ""}" ${off ? `disabled title="${esc(why)}"` : ""}>${esc(navLabel(id))}${badge(id)}</button>`;
   };
   // Which log the analyses below it work on.
   const log = state.log
     ? `<div class="navlog open"><div class="navlogname" title="${esc(state.log.path)}">${esc(state.log.file_name)}</div>
-        <div class="navlogacts"><button class="link" data-action="pickLog">Open another</button> · <button class="link" data-action="closeLog">Close</button></div></div>`
-    : `<div class="navlog muted">No log open: <button class="link" data-action="pickLog">open one</button> or pick one from <button class="link" data-action="go" data-view="history">Flight history</button></div>`;
+        <div class="navlogacts"><button class="link" data-action="pickLog">${esc(t("navlog-open-another"))}</button> · <button class="link" data-action="closeLog">${esc(t("navlog-close"))}</button></div></div>`
+    : `<div class="navlog muted">${t("navlog-none-html", { open: `<button class="link" data-action="pickLog">${esc(t("navlog-open-one"))}</button>`, history: `<button class="link" data-action="go" data-view="history">${esc(navLabel("history"))}</button>` })}</div>`;
   const v = state.vehicle;
-  const connection = `<button data-action="go" data-view="connection" class="navconn ${state.view === "connection" ? "active" : ""}" title="${esc(v?.label ?? "Connect to a vehicle")}"><span><span class="dot ${v ? (v.armed ? "armed" : "on") : ""}"></span> ${v ? esc(v.label ?? "Vehicle") : "Connect"}</span></button>`;
+  const connection = `<button data-action="go" data-view="connection" class="navconn ${state.view === "connection" ? "active" : ""}" title="${esc(v?.label ?? t("nav-connect-title"))}"><span><span class="dot ${v ? (v.armed ? "armed" : "on") : ""}"></span> ${v ? esc(v.label ?? t("vehicle")) : esc(t("nav-connect"))}</span></button>`;
   const b = state.profile;
   const drone = v && b
-    ? `<div class="navdrone"><div class="muted">${esc(buildSummary(b.profile) || "Build not described yet")}</div>
-        <button class="link" data-action="go" data-view="build">${b.missing.length ? `${b.missing.length} to fill in` : "Edit build"}</button> · ${wizardLink()}</div>`
+    ? `<div class="navdrone"><div class="muted">${esc(buildSummary(b.profile) || t("navdrone-no-build"))}</div>
+        <button class="link" data-action="go" data-view="build">${esc(b.missing.length ? t("navdrone-to-fill", { n: b.missing.length }) : t("navdrone-edit-build"))}</button> · ${wizardLink()}</div>`
     : "";
   return (
     connection +
     drone +
-    NAV.map(([title, items]) => `<h3>${esc(title)}</h3>${items.map((i) => (i === "log" ? log : item(i))).join("")}`).join("")
+    NAV.map(([key, items]) => `<h3>${esc(t(`nav-section-${key}`))}</h3>${items.map((i) => (i === "log" ? log : item(i))).join("")}`).join("")
   );
 }
 
@@ -1305,14 +1403,11 @@ function badge(id) {
 
 function welcome() {
   return `<div class="welcome">
-    <h1>Diagnose and tune your multicopter</h1>
-    <p class="lead">Open a DataFlash log from a test flight. ArduTune checks whether it has the data needed for tuning,
-      explains crashes, analyses gyro noise and recommends filter and PID changes it can write straight to the vehicle.</p>
-    <div class="card" data-action="pickLog"><h2>Open a flight log</h2><div class="muted">A <code>.bin</code> file from the SD card or a download.</div></div>
-    <div class="card" data-action="go" data-view="connection"><h2>Connect to the vehicle</h2><div class="muted">${
-      WEB ? "Over USB, from Chrome, Edge or Opera: set up, check and write parameters." : "Over USB or telemetry: download logs, back up and write parameters."
-    }</div></div>
-    <div class="card" data-action="openSample"><h2>Try a sample flight</h2><div class="muted">A synthetic log with hover and stick snaps, to explore the app.</div></div>
+    <h1>${esc(t("welcome-title"))}</h1>
+    <p class="lead">${esc(t("welcome-lead"))}</p>
+    <div class="card" data-action="pickLog"><h2>${esc(t("welcome-open-log"))}</h2><div class="muted">${t("welcome-open-log-hint-html")}</div></div>
+    <div class="card" data-action="go" data-view="connection"><h2>${esc(t("welcome-connect"))}</h2><div class="muted">${esc(WEB ? t("welcome-connect-web") : t("welcome-connect-desktop"))}</div></div>
+    <div class="card" data-action="openSample"><h2>${esc(t("welcome-sample"))}</h2><div class="muted">${esc(t("welcome-sample-hint"))}</div></div>
   </div>`;
 }
 
@@ -1698,73 +1793,73 @@ function connectionView() {
   const v = state.vehicle;
   if (v)
     return `
-      <h1>${esc(v.name ?? "Vehicle")}</h1>
-      <p class="lead">Connected over <code>${esc(v.address)}</code>.</p>
+      <h1>${esc(v.name ?? t("vehicle"))}</h1>
+      <p class="lead">${t("conn-connected-over-html", { address: `<code>${esc(v.address)}</code>` })}</p>
       ${WEB ? "" : nameCard(v)}
       <div class="stats">
-        ${stat("Type", esc(v.kind), v.ardupilot ? "ArduPilot" : "not ArduPilot")}
-        ${v.uid ? stat("Flight controller", esc(v.board ?? "unknown board"), `ID …${esc(shortId(v.uid))}`) : ""}
-        ${v.uid ? "" : stat("System ID", v.system_id)}
-        ${stat("State", v.armed ? chip("fail", "armed") : chip("pass", "disarmed"))}
-        ${stat("Parameters", v.params)}
+        ${stat(t("conn-type"), esc(v.kind), esc(v.ardupilot ? "ArduPilot" : t("conn-not-ardupilot")))}
+        ${v.uid ? stat(t("conn-flight-controller"), esc(v.board ?? t("conn-unknown-board")), `ID …${esc(shortId(v.uid))}`) : ""}
+        ${v.uid ? "" : stat(t("conn-system-id"), v.system_id)}
+        ${stat(t("conn-state"), v.armed ? chip("fail", t("conn-armed")) : chip("pass", t("conn-disarmed")))}
+        ${stat(t("conn-parameters"), v.params)}
       </div>
-      ${v.armed ? `<div class="banner fail">The vehicle is armed. Parameters can only be written while disarmed.</div>` : ""}
+      ${v.armed ? `<div class="banner fail">${esc(t("conn-armed-no-writes"))}</div>` : ""}
       ${state.vehicleBusy ? busy(state.vehicleBusy) : ""}
       <div class="actions">
-        <button class="btn" data-action="go" data-view="vlogs">Logs on vehicle</button>
-        <button class="btn" data-action="refreshStatus">Refresh state</button>
-        <button class="btn" data-action="reboot" ${v.armed ? "disabled" : ""}>Reboot</button>
-        <button class="btn danger" data-action="disconnect">Disconnect</button>
+        <button class="btn" data-action="go" data-view="vlogs">${esc(navLabel("vlogs"))}</button>
+        <button class="btn" data-action="refreshStatus">${esc(t("conn-refresh"))}</button>
+        <button class="btn" data-action="reboot" ${v.armed ? "disabled" : ""}>${esc(t("conn-reboot"))}</button>
+        <button class="btn danger" data-action="disconnect">${esc(t("conn-disconnect"))}</button>
       </div>`;
 
   if (WEB) {
     const supported = "serial" in navigator;
     return `
-    <h1>Connect to the vehicle</h1>
-    <p class="lead">Over USB, straight from the browser. ArduTune reads all parameters on connect and never writes without showing you the changes first.</p>
-    ${supported ? "" : `<div class="banner warn"><b>This browser can't open USB ports.</b> Use Chrome, Edge or Opera on a computer (or Firefox 151 and later). Phones and Safari can't.</div>`}
+    <h1>${esc(t("conn-title"))}</h1>
+    <p class="lead">${esc(t("conn-lead-web"))}</p>
+    ${supported ? "" : `<div class="banner warn">${t("conn-no-web-serial-html")}</div>`}
     <div class="card">
       <h2>USB</h2>
-      <p class="muted">Plug the flight controller in, click Connect and choose it in the list the browser shows (often "STM32" or the board's name). Close other programs using it first: Mission Planner, QGroundControl, the desktop app.</p>
-      <div class="actions"><button class="btn primary" data-action="connect" ${state.connecting || !supported ? "disabled" : ""}>${state.connecting ? "Connecting…" : "Connect"}</button></div>
+      <p class="muted">${esc(t("conn-usb-web-hint"))}</p>
+      <div class="actions"><button class="btn primary" data-action="connect" ${state.connecting || !supported ? "disabled" : ""}>${esc(state.connecting ? t("conn-connecting") : t("conn-connect"))}</button></div>
     </div>
-    <p class="muted">Telemetry radios over the network, firmware updates, compass calibration and backups need the <a href="${DESKTOP_URL}" target="_blank" rel="noopener">desktop app</a> for now.</p>`;
+    <p class="muted">${t("conn-web-limits-html", { desktop: `<a href="${DESKTOP_URL}" target="_blank" rel="noopener">${esc(t("conn-desktop-app"))}</a>` })}</p>`;
   }
 
   const ports = state.ports;
   const portList = !ports
-    ? busy("Looking for serial ports…")
-    : `<label class="port"><input type="radio" name="port" value="auto" ${state.address === "auto" ? "checked" : ""}> <span><b>Automatic</b> <span class="muted">— the USB port that looks like a flight controller</span></span></label>
+    ? busy(t("conn-looking-for-ports"))
+    : `<label class="port"><input type="radio" name="port" value="auto" ${state.address === "auto" ? "checked" : ""}> <span><b>${esc(t("conn-automatic"))}</b> <span class="muted">— ${esc(t("conn-automatic-hint"))}</span></span></label>
        ${ports
          .map(
            (p) =>
-             `<label class="port"><input type="radio" name="port" value="${esc(p.address)}" ${state.address === p.address ? "checked" : ""}> <span><code>${esc(p.name)}</code> <span class="muted">${esc(p.description)}</span> ${p.likely_autopilot ? chip("pass", "flight controller") : ""}</span></label>`,
+             `<label class="port"><input type="radio" name="port" value="${esc(p.address)}" ${state.address === p.address ? "checked" : ""}> <span><code>${esc(p.name)}</code> <span class="muted">${esc(p.description)}</span> ${p.likely_autopilot ? chip("pass", t("conn-flight-controller-chip")) : ""}</span></label>`,
          )
          .join("")}`;
   return `
-    <h1>Connect to the vehicle</h1>
-    <p class="lead">Over USB, a telemetry radio or the network. ArduTune reads all parameters on connect and never writes without showing you the changes first.</p>
+    <h1>${esc(t("conn-title"))}</h1>
+    <p class="lead">${esc(t("conn-lead-desktop"))}</p>
     <div class="card">
-      <h2>Port</h2>
+      <h2>${esc(t("conn-port"))}</h2>
       ${portList}
       <div class="actions">
         <input type="text" id="address" value="${esc(state.address)}" spellcheck="false" placeholder="serial:/dev/ttyACM0:115200 · udpin:0.0.0.0:14550 · tcpout:host:5760">
-        <button class="btn primary" data-action="connect" ${state.connecting ? "disabled" : ""}>${state.connecting ? "Connecting…" : "Connect"}</button>
-        <button class="btn" data-action="refreshPorts">Rescan</button>
+        <button class="btn primary" data-action="connect" ${state.connecting ? "disabled" : ""}>${esc(state.connecting ? t("conn-connecting") : t("conn-connect"))}</button>
+        <button class="btn" data-action="refreshPorts">${esc(t("conn-rescan"))}</button>
       </div>
-      <div class="actions"><span class="hint">Address formats: <code>serial:&lt;port&gt;:&lt;baud&gt;</code>, <code>udpin:0.0.0.0:14550</code>, <code>tcpout:&lt;host&gt;:&lt;port&gt;</code>.</span></div>
+      <div class="actions"><span class="hint">${t("conn-address-formats-html")}</span></div>
     </div>`;
 }
 
 function notConnected(what) {
-  return `<div class="banner info">Connect to the vehicle to ${what}.</div><button class="btn primary" data-action="go" data-view="connection">Connect…</button>`;
+  return `<div class="banner info">${esc(t("not-connected", { what }))}</div><button class="btn primary" data-action="go" data-view="connection">${esc(t("connect-ellipsis"))}</button>`;
 }
 
 function vehicleLogsView() {
   const head = `<h1>Logs on the vehicle</h1><p class="lead">Download a log from the flight controller's SD card and analyse it. ${
     WEB ? "Each download is also saved to your browser's downloads. Over USB a big log takes a few minutes." : "Logs are saved in Documents/ArduTune/logs."
   }</p>`;
-  if (!state.vehicle) return head + notConnected("download its logs");
+  if (!state.vehicle) return head + notConnected(t("nc-logs"));
   const logs = state.vehicleLogs;
   return `${head}
     ${state.vehicleBusy ? busy(state.vehicleBusy) : ""}
@@ -1861,7 +1956,7 @@ function paramEditor(row) {
 
 function allParamsView() {
   const head = `<h1>Parameters</h1><p class="lead">Every parameter on the vehicle with its default and description. Stage changes, then review and write them together; every value is read back to verify it.</p>`;
-  if (!state.vehicle) return head + notConnected("see and change its parameters");
+  if (!state.vehicle) return head + notConnected(t("nc-params"));
   const t = state.ptable;
   if (!t) return head + (state.vehicleBusy ? busy(state.vehicleBusy) : `<button class="btn primary" data-action="loadParams">Read parameters</button>`);
   const f = state.pfilter;
@@ -1941,7 +2036,7 @@ function allParamsView() {
 
 function firmwareView() {
   const head = `<h1>Firmware</h1><p class="lead">What the flight controller runs, newer ArduPilot releases for its board, and installing firmware over USB.</p>`;
-  if (!state.vehicle) return head + notConnected("see and update its firmware");
+  if (!state.vehicle) return head + notConnected(t("nc-firmware"));
   const fw = state.fw;
   if (!fw) return head + (state.vehicleBusy ? busy(state.vehicleBusy) : `<button class="btn primary" data-action="loadFirmware">Read firmware version</button>`);
   const r = state.releases;
@@ -1976,7 +2071,7 @@ function firmwareView() {
 
 function setupView() {
   const head = `<h1>Setup overview</h1><p class="lead">Your vehicle's setup checked step by step, from frame to logging, against its live parameters and status. Fix the steps in order; you review every change before it is written, and each value is verified.</p>`;
-  if (!state.vehicle) return head + notConnected("check its setup");
+  if (!state.vehicle) return head + notConnected(t("nc-setup"));
   const head2 = head + `<div class="banner info"><b>Guided setup.</b> Step through the setup pages in order, from firmware to the first hover; progress is kept for this drone. <div class="actions">${wizardLink(true)}</div></div>`;
   return setupOverviewBody(head2);
 }
@@ -2130,7 +2225,7 @@ function otherRow(c) {
 
 function autotuneView() {
   const head = `<h1>AutoTune</h1><p class="lead">Gets the vehicle ready for ArduPilot's AutoTune: what to do before it, settings that suit the vehicle's size, the switches it needs, an optional QuikTune first, and how to fly, test and save the tune.</p>`;
-  if (!state.vehicle) return head + notConnected("prepare its AutoTune");
+  if (!state.vehicle) return head + notConnected(t("nc-autotune"));
   const a = state.autotune;
   const v = a.view;
   const bp = buildProp();
@@ -2152,7 +2247,7 @@ function autotuneView() {
       const btns = [
         c.changes.length ? `<button class="btn primary" data-action="write" data-source="autotune:${c.id}:${pr}" data-title="${esc(c.title.toLowerCase())}" ${busyOff}>Fix it…</button>` : "",
         c.switch ? switchBtn(c.switch, "Put it on a switch…") : "",
-        c.view ? `<button class="btn" data-action="go" data-view="${c.view}">Open ${esc(NAV.flatMap(([, i]) => i).find((i) => i[0] === c.view)?.[1] ?? c.view)}</button>` : "",
+        c.view ? `<button class="btn" data-action="go" data-view="${c.view}">${esc(t("open-page", { page: navLabel(c.view) }))}</button>` : "",
       ].join("");
       return `<div class="banner ${kind(c.status)}"><b>${esc(c.title)}</b> ${esc(c.detail)}${btns ? `<div class="actions">${btns}</div>` : ""}</div>`;
     })
@@ -2282,7 +2377,7 @@ function assistantView() {
 
 function configView() {
   const head = `<h1>Frame and hardware</h1><p class="lead">The settings every build needs: frame and motor layout, ESC protocol and motors, how the flight controller is mounted, and the battery monitor. Change what doesn't match your build, then write it all at once.</p>`;
-  if (!state.vehicle) return head + notConnected("see its configuration");
+  if (!state.vehicle) return head + notConnected(t("nc-config"));
   const v = state.config.view;
   if (!v) return head + busy("Reading the configuration…");
   const kind = (st) => (st === "fail" ? "fail" : st === "warn" ? "warn" : "info");
@@ -2349,7 +2444,7 @@ function escToolHint() {
 
 function portsView() {
   const head = `<h1>Serial ports</h1><p class="lead">What each of the flight controller's serial ports does and what's arriving on it. Set a port up for a GPS, receiver, OSD, ESC telemetry or telemetry radio in one step. Changes take effect after a reboot.</p>`;
-  if (!state.vehicle) return head + notConnected("see its serial ports");
+  if (!state.vehicle) return head + notConnected(t("nc-ports"));
   const v = state.serial.view;
   if (!v) return head + busy("Reading the serial ports…");
   const kind = (st) => (st === "fail" ? "fail" : st === "warn" ? "warn" : "info");
@@ -2434,7 +2529,7 @@ function gpsView(embedded = false) {
   const head = embedded
     ? `<h2 class="pagesection">GPS</h2><p class="muted">What the GPS sees now, whether it can be trusted, and its settings.</p>`
     : `<h1>GPS</h1><p class="lead">What the GPS sees now, whether it can be trusted, and its settings.</p>`;
-  if (!state.vehicle) return head + notConnected("see its GPS");
+  if (!state.vehicle) return head + notConnected(t("nc-gps"));
   const pg = state.gps.page;
   if (!pg) return head + busy("Listening to the GPS…");
   const u1 = pg.units[0];
@@ -2493,7 +2588,7 @@ function gpsView(embedded = false) {
 
 function rcView() {
   const head = `<h1>RC channels</h1><p class="lead">Your sticks, switches and knobs live, and what each one does. Put functions on switches and knobs, set the flight mode for each switch position, and calibrate the radio.</p>`;
-  if (!state.vehicle) return head + notConnected("see its radio channels");
+  if (!state.vehicle) return head + notConnected(t("nc-rc"));
   const st = state.rc.status;
   if (!st) return head + busy("Reading the radio…");
   const v = st.view;
@@ -2566,14 +2661,14 @@ function coverage(mask) {
 /** Compass calibration, then the GPS: one setup step, compass first. */
 function compassGpsView() {
   const head = `<h1>Compass and GPS</h1><p class="lead">Calibrate the compass with everything mounted (battery in place: current and magnets near the compass shift it), then check that the GPS has a good fix.</p>`;
-  if (!state.vehicle) return head + notConnected("calibrate its compass and see its GPS");
+  if (!state.vehicle) return head + notConnected(t("nc-compass-gps"));
   return head + compassView(true) + gpsView(true);
 }
 
 function compassView(embedded = false) {
   const why = `The flight controller calibrates every compass while you turn the vehicle through all directions. A good calibration gives a steady heading; a bad one causes "toilet-bowling" and fly-aways in GPS modes.`;
   const head = embedded ? `<h2 class="pagesection">Compass</h2><p class="muted">${why}</p>` : `<h1>Compass calibration</h1><p class="lead">${why}</p>`;
-  if (!state.vehicle) return head + notConnected("calibrate its compass");
+  if (!state.vehicle) return head + notConnected(t("nc-compass"));
   const { cal, running, accepted } = state.compass;
   const how = `<div class="card"><h2>How</h2><ul class="plain">
       <li>Go outdoors or at least away from steel: desks, cars, rebar floors, speakers, phones. Take off any metal watch.</li>
@@ -2647,7 +2742,7 @@ function motorDiagram(l, spinning) {
 
 function motorsView() {
   const head = `<h1>Motor test</h1><p class="lead">Checks every motor is wired to the right output and spins the right way. ArduTune spins one motor at a time; you say which one turned and in which direction, and it works out the fix.</p>`;
-  if (!state.vehicle) return head + notConnected("test its motors");
+  if (!state.vehicle) return head + notConnected(t("nc-motors"));
   const m = state.motors;
   const l = m.layout;
   if (!l) return head + busy("Reading the frame layout…");
@@ -2862,7 +2957,7 @@ function weightCalculator() {
 
 function buildView() {
   const head = `<h1>Drone build</h1><p class="lead">What this drone is made of, entered once: Initial tune, AutoTune, the notch filter and the battery settings read it from here.</p>`;
-  if (!state.vehicle) return head + notConnected("describe its build");
+  if (!state.vehicle) return head + notConnected(t("nc-build"));
   const v = state.profile;
   if (!v) return head + busy("Reading the vehicle…");
   const d = buildDraft();
@@ -2921,7 +3016,7 @@ function checkList(items) {
 
 function batteryView() {
   const head = `<h1>Battery and failsafes</h1><p class="lead">The battery monitor and its calibration, the low and critical levels for the pack, and what the drone does on its own when the battery runs low or the radio link is lost.</p>`;
-  if (!state.vehicle) return head + notConnected("set up its battery and failsafes");
+  if (!state.vehicle) return head + notConnected(t("nc-battery"));
   const b = state.battery;
   if (!b) return head + busy(state.vehicleBusy || "Reading the battery…");
   const off = state.vehicleBusy ? "disabled" : "";
@@ -2979,7 +3074,7 @@ const ACCEL_POSITIONS = {
 
 function accelView() {
   const head = `<h1>Accelerometer</h1><p class="lead">Calibrating the accelerometers gives the flight controller a true sense of level and of gravity, so it holds attitude and height properly. ArduPilot asks for six positions; take the props off first, and keep the drone still in each position.</p>`;
-  if (!state.vehicle) return head + notConnected("calibrate its accelerometers");
+  if (!state.vehicle) return head + notConnected(t("nc-accel"));
   const a = state.accel;
   const st = a.status;
   const busyOff = state.vehicleBusy || a.running ? "disabled" : "";
@@ -3131,24 +3226,26 @@ function compareResult(r) {
 // ---------- guided first setup ----------
 
 /** [id, title, page]: the Initial setup pages in order, plus naming and the first hover. */
+/** [id, page]: the Initial setup pages in order, plus naming and the first hover. Titles: navLabel(page), or "wizard-step-<id>". */
 const WIZARD_STEPS = [
-  ["name", "Name", null],
-  ["firmware", "Firmware", "firmware"],
-  ["build", "Drone build", "build"],
-  ["config", "Frame and hardware", "config"],
-  ["ports", "Serial ports", "ports"],
-  ["motors", "Motor test", "motors"],
-  ["rc", "Radio", "rc"],
-  ["accel", "Accelerometer", "accel"],
-  ["compass", "Compass and GPS", "compass"],
-  ["battery", "Battery and failsafes", "battery"],
-  ["tune", "Initial tune", "tune"],
-  ["prearm", "Pre-arm check", "prearm"],
-  ["finish", "First hover", null],
+  ["name", null],
+  ["firmware", "firmware"],
+  ["build", "build"],
+  ["config", "config"],
+  ["ports", "ports"],
+  ["motors", "motors"],
+  ["rc", "rc"],
+  ["accel", "accel"],
+  ["compass", "compass"],
+  ["battery", "battery"],
+  ["tune", "tune"],
+  ["prearm", "prearm"],
+  ["finish", null],
 ];
+const wizardTitle = ([id, view]) => (view ? navLabel(view) : t(`wizard-step-${id}`));
 
 /** The steps this build can do (the web app skips the desktop-only pages). */
-const wizardSteps = () => WIZARD_STEPS.filter(([, , view]) => !(WEB && view && WEB_DESKTOP_ONLY.has(view)));
+const wizardSteps = () => WIZARD_STEPS.filter(([, view]) => !(WEB && view && WEB_DESKTOP_ONLY.has(view)));
 
 function readWizard(uid) {
   if (!uid) return null;
@@ -3193,7 +3290,7 @@ function wizardGo(id) {
   state.wizard = { ...state.wizard, open: true, step: step[0] };
   saveWizard();
   // The page's own loaders run as if it were opened from the menu.
-  go(step[2] ?? "setup", true);
+  go(step[1] ?? "setup", true);
   if (step[0] === "finish" && state.vehicle) refreshSummary();
 }
 
@@ -3263,7 +3360,9 @@ function wizardView() {
   const steps = wizardSteps();
   const i = Math.max(0, steps.findIndex(([id]) => id === w.step));
   const strip = steps
-    .map(([id, title], k) => {
+    .map((step, k) => {
+      const [id] = step;
+      const title = wizardTitle(step);
       const cls = id === w.step ? "now" : w.done.includes(id) ? "done" : w.skipped.includes(id) ? "skipped" : "";
       return `<button class="wizstep ${cls}" data-action="wizardGo" data-step="${id}" title="${esc(title)}">${w.done.includes(id) ? "✓" : k + 1} ${esc(title)}</button>`;
     })
@@ -3283,7 +3382,7 @@ function wizardView() {
 
 function tuneView() {
   const head = `<h1>Initial tune</h1><p class="lead">Starting values for a new build from its prop size and battery: gyro and rate filters, acceleration limits, thrust curve and battery range. They are the values ArduPilot's initial tune parameters calculator gives, so the first hover and AutoTune start from somewhere sensible.</p>`;
-  if (!state.vehicle) return head + notConnected("calculate its starting values");
+  if (!state.vehicle) return head + notConnected(t("nc-starting-values"));
   const t = state.tune;
   if (!state.profile) return head + busy("Reading the drone's build…");
   const r = t.result;
@@ -3316,7 +3415,7 @@ function tuneView() {
 
 function prearmView() {
   const head = `<h1>Pre-arm check</h1><p class="lead">Why won't it arm? ArduTune asks the flight controller to run its pre-arm checks, listens to what it says and explains each problem. Start a check and try to arm while it listens to catch the reason it refuses.</p>`;
-  if (!state.vehicle) return head + notConnected("check why it won't arm");
+  if (!state.vehicle) return head + notConnected(t("nc-prearm"));
   const r = state.arming;
   const props = `<div class="banner warn"><b>Remove the propellers</b> before you try arming indoors or on the bench. If arming succeeds, the motors start spinning straight away.</div>`;
   const run = `${props}<div class="actions"><button class="btn primary" data-action="armingCheck" ${state.vehicleBusy ? "disabled" : ""}>${r ? "Check again" : "Run the check"}</button></div>`;
@@ -3889,4 +3988,6 @@ function render() {
 // The web app opens dropped files through this.
 if (WEB) window.ardutuneOpenLog = openLog;
 
+await loadCatalogs();
+document.documentElement.lang = LANG;
 render();

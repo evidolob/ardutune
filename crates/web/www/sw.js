@@ -8,6 +8,8 @@ const FILES = [
   "index.html",
   "app.js",
   "style.css",
+  "locales/en.ftl",
+  "locales/uk.ftl",
   "web-tauri.js",
   "worker.js",
   "pkg/ardutune_web.js",

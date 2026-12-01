@@ -15,6 +15,7 @@ cargo build --release --locked -p ardutune-web --target wasm32-unknown-unknown
 wasm-bindgen --target web --no-typescript --out-dir "$out/pkg" target/wasm32-unknown-unknown/release/ardutune_web.wasm
 
 cp crates/app/ui/app.js crates/app/ui/style.css "$out/"
+mkdir -p "$out/locales" && cp crates/app/ui/locales/*.ftl "$out/locales/"
 cp crates/web/www/*.html crates/web/www/*.js crates/web/www/manifest.webmanifest "$out/"
 cp crates/app/icons/128x128.png crates/app/icons/128x128@2x.png crates/app/icons/icon.png "$out/icons/"
 
