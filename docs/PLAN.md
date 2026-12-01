@@ -779,55 +779,28 @@ Not yet:
 
 ## Localization: English and Ukrainian
 
-The app speaks English and Ukrainian: the desktop app, the web app and the
-CLI.
+**Done.** The graphical interface, desktop and web, speaks English and
+Ukrainian. The CLI, the README and the store listings stay English.
 
-- **What gets translated:**
-  - The UI's own text in `crates/app/ui/app.js`: navigation, pages,
-    buttons, dialogs, toasts.
-  - Almost every explanation the user reads comes from the Rust core:
-    check titles and advice, change reasons, setup steps, diagnosis
-    causes, GPS, serial and AutoTune checks. Those strings move to message
-    catalogs too, or the translated UI would show English advice.
-- **How:**
-  - One message catalog per language, keyed by id, with arguments ("{fs} µs
-    is not below {min} µs").
-  - Fluent (`fluent-rs` in Rust and Fluent's JS library in the UI) handles
-    Ukrainian plurals (one, few, many) and argument formatting. A plain
-    JSON catalog with a small plural helper would also do.
-  - The core returns ids plus arguments, or renders text in the requested
-    language. Either way the desktop app, the web app (WebAssembly) and the
-    CLI share the same catalogs.
-- **Language choice:**
-  - From the operating system or browser on first start, switchable in the
-    app and remembered.
-  - The CLI follows `LANG` or takes a `--lang` flag.
-- **Numbers and units:** Ukrainian uses a decimal comma and spaces between
-  thousands, so values are formatted per language. Parameter names, units
-  and the values written to the vehicle stay as they are.
-- **ArduPilot's parameter descriptions** (bundled from apm.pdef) are English
-  only. They stay English for now, with the app's own short hints in both
-  languages.
-- **Checks:**
-  - CI fails when a key is missing in either language or a catalog has
-    unused keys.
-  - A pseudo-locale (accented, longer text) exercises the layout.
-  - Screenshots of the main pages in both languages for review.
-- **Docs and stores:** a Ukrainian README section. The installers, Flatpak
-  metainfo and the web app manifest get Ukrainian names and descriptions.
-- **Done, first part:** Fluent catalogs (`crates/core/locales/*.ftl` for
-  the core, `crates/app/ui/locales/*.ftl` for the interface); `core::i18n`
-  with `t!("id", name = value)`, the language per thread (the app sets it
-  for each command, the web app in its worker), `num()` with a decimal
-  comma in Ukrainian; a small Fluent reader in `app.js`; a language switch
-  in the header, from the system language at first and remembered; tests
-  that both languages have the same keys and that every interface key
-  exists. Translated so far: header, sidebar, welcome, connection page,
-  the "connect to …" prompts and the guided setup's step names.
-- **Order:**
-  1. UI strings first, while the structure is fresh.
-  2. Then the core's messages area by area (pre-arm, setup, GPS…).
-  3. Then the CLI.
+- **Catalogs:** Fluent, keyed by id with arguments. `crates/core/locales/*.ftl`
+  hold the core's messages (checks, advice, change reasons, findings, chart
+  labels, backend errors); `crates/app/ui/locales/*.ftl` hold the interface.
+- **How it runs:** `core::i18n` with `t!("id", name = value)`; the language is
+  per thread (the app sets it for each command, the web app in its worker);
+  `num()` gives a decimal comma in Ukrainian. `app.js` has a small Fluent
+  reader with plurals.
+- **Language choice:** from the system or browser at first start, switchable
+  in the header and remembered.
+- **Stays English:** ArduPilot names (flight modes, switch functions, frame
+  types, parameter names and their bundled descriptions), the vehicle's own
+  messages, the AI assistant's tool descriptions, exported parameter files.
+  Axis, area and stick role names travel as English ids and are shown
+  translated.
+- **Glossary:** in the comment at the top of `crates/app/ui/locales/uk.ftl`
+  (заармлено, аварійна дія, ESC, канали, тюнінг…).
+- **Checks:** tests fail when a key is missing in either language or an
+  interface key used in `app.js` has no message; a chart test checks its
+  labels follow the language.
 
 ## Before publishing on GitHub: license
 
