@@ -158,49 +158,87 @@ fn findings(r: &Card, c: &Card, changes: &[(String, Option<f64>, Option<f64>)]) 
     let mut out: Vec<(f64, String)> = Vec::new();
     let changed = |prefix: &str| changes.iter().any(|(n, ..)| n.starts_with(prefix));
     let filters_changed = changed("INS_HNTCH") || changed("INS_HNTC2") || changed("INS_GYRO_FILTER");
-    let because_filters = if filters_changed { " after the filter changes" } else { "" };
+    let because_filters = if filters_changed { crate::t!("compare-after-filter-changes") } else { String::new() };
 
     let noise = match (r.noise_post, c.noise_post) {
-        (Some(a), Some(b)) => Some((a, b, "after the filters")),
-        _ => r.noise_pre.zip(c.noise_pre).map(|(a, b)| (a, b, "before the filters")),
+        (Some(a), Some(b)) => Some((a, b, crate::t!("compare-after-filters"))),
+        _ => r.noise_pre.zip(c.noise_pre).map(|(a, b)| (a, b, crate::t!("compare-before-filters"))),
     };
     if let Some((a, b, what)) = noise {
         let p = pct(a, b);
         if p.abs() >= 10.0 {
-            out.push((p.abs(), format!("Gyro noise {what}: {a:.1} → {b:.1} deg/s ({p:+.0}%){because_filters}.")));
+            out.push((
+                p.abs(),
+                crate::t!(
+                    "compare-gyro-noise",
+                    what = what.clone(),
+                    a = crate::i18n::num(a, 1),
+                    b = crate::i18n::num(b, 1),
+                    p = format!("{p:+.0}"),
+                    why = because_filters.clone()
+                ),
+            ));
         }
     }
     if let (Some(a), Some(b)) = (r.vibration, c.vibration) {
         let p = pct(a, b);
         if p.abs() >= 20.0 {
-            out.push((p.abs() * 0.8, format!("Vibration: {a:.0} → {b:.0} m/s² ({p:+.0}%).")));
+            out.push((p.abs() * 0.8, crate::t!("compare-vibration", a = crate::i18n::num(a, 0), b = crate::i18n::num(b, 0), p = format!("{p:+.0}"))));
         }
     }
     for ca in &c.axes {
         let Some(ra) = r.axes.iter().find(|a| a.axis == ca.axis) else { continue };
         let gains = changed(&format!("ATC_RAT_{}", axis_param(&ca.axis))) || changed(&format!("ATC_ANG_{}", axis_param(&ca.axis)));
-        let why = if gains { format!(" after the {} gain changes", ca.axis) } else { String::new() };
+        let why = if gains { crate::t!("compare-after-gain-changes", v1 = axis_name(&ca.axis, false)) } else { String::new() };
         if let (Some(a), Some(b)) = (ra.overshoot_pct, ca.overshoot_pct) {
             if (b - a).abs() >= 5.0 {
-                out.push(((b - a).abs() * 2.0, format!("{} overshoot: {a:.0}% → {b:.0}%{why}.", capital(&ca.axis))));
+                out.push((
+                    (b - a).abs() * 2.0,
+                    crate::t!(
+                        "compare-overshoot",
+                        v1 = axis_name(&ca.axis, true),
+                        a = crate::i18n::num(a, 0),
+                        b = crate::i18n::num(b, 0),
+                        why = why.to_string()
+                    ),
+                ));
             }
         }
         if let (Some(a), Some(b)) = (ra.delay_ms, ca.delay_ms) {
             if (b - a).abs() >= 3.0 {
                 out.push((
                     (b - a).abs() * 3.0,
-                    format!("{} delay: {a:.0} → {b:.0} ms{}.", capital(&ca.axis), if filters_changed { because_filters.to_owned() } else { why.clone() }),
+                    crate::t!(
+                        "compare-delay-ms",
+                        v1 = axis_name(&ca.axis, true),
+                        a = crate::i18n::num(a, 0),
+                        b = crate::i18n::num(b, 0),
+                        v2 = (if filters_changed { because_filters.to_owned() } else { why.clone() }).to_string()
+                    ),
                 ));
             }
         }
         if let (Some(a), Some(b)) = (ra.rise_ms, ca.rise_ms) {
             if (b - a).abs() >= 10.0 && pct(a, b).abs() >= 15.0 {
-                out.push(((b - a).abs(), format!("{} rise time: {a:.0} → {b:.0} ms{why}.", capital(&ca.axis))));
+                out.push((
+                    (b - a).abs(),
+                    crate::t!(
+                        "compare-rise-time-ms",
+                        v1 = axis_name(&ca.axis, true),
+                        a = crate::i18n::num(a, 0),
+                        b = crate::i18n::num(b, 0),
+                        why = why.to_string()
+                    ),
+                ));
             }
         }
         match (ra.oscillation_hz, ca.oscillation_hz) {
-            (None, Some(f)) => out.push((90.0, format!("{} now oscillates at {f:.0} Hz{why}.", capital(&ca.axis)))),
-            (Some(f), None) => out.push((80.0, format!("The {} oscillation at {f:.0} Hz is gone{why}.", ca.axis))),
+            (None, Some(f)) => {
+                out.push((90.0, crate::t!("compare-now-oscillates-hz", v1 = axis_name(&ca.axis, true), f = crate::i18n::num(f, 0), why = why.to_string())))
+            }
+            (Some(f), None) => {
+                out.push((80.0, crate::t!("compare-oscillation-hz-gone", v1 = axis_name(&ca.axis, false), f = crate::i18n::num(f, 0), why = why.to_string())))
+            }
             _ => {}
         }
     }
@@ -208,20 +246,20 @@ fn findings(r: &Card, c: &Card, changes: &[(String, Option<f64>, Option<f64>)]) 
         if (b - a).abs() >= 0.02 {
             out.push((
                 (b - a).abs() * 300.0,
-                format!("Hover throttle: {:.0}% → {:.0}% (a different pack, payload or props, or the battery's charge).", a * 100.0, b * 100.0),
+                crate::t!("compare-hover-throttle-different-pack", v1 = crate::i18n::num(a * 100.0, 0), v2 = crate::i18n::num(b * 100.0, 0)),
             ));
         }
     }
     if let (Some(a), Some(b)) = (r.motor_spread_pct, c.motor_spread_pct) {
         if (b - a).abs() >= 5.0 {
-            out.push(((b - a).abs(), format!("Motor balance: outputs {a:.0}% → {b:.0}% apart (a moved battery or payload shifts it).")));
+            out.push(((b - a).abs(), crate::t!("compare-motor-balance-outputs-apart", a = crate::i18n::num(a, 0), b = crate::i18n::num(b, 0))));
         }
     }
     if c.autotune {
-        out.push((1.0, "This flight includes AutoTune; its step response comes from the parts flown outside AutoTune.".to_owned()));
+        out.push((1.0, crate::t!("compare-flight-includes-autotune-step")));
     }
     if out.is_empty() {
-        out.push((0.0, "No clear difference from the reference flight.".to_owned()));
+        out.push((0.0, crate::t!("compare-no-clear-difference-from")));
     }
     out.sort_by(|a, b| b.0.total_cmp(&a.0));
     out.into_iter().map(|(_, s)| s).collect()
@@ -235,15 +273,21 @@ fn axis_param(axis: &str) -> &'static str {
     }
 }
 
-fn capital(s: &str) -> String {
-    let mut c = s.chars();
-    c.next().map_or_else(String::new, |f| f.to_uppercase().collect::<String>() + c.as_str())
+/// "roll" as "roll" or "Roll", in the chosen language.
+fn axis_name(axis: &str, capital: bool) -> String {
+    let id = format!("compare-axis-{axis}{}", if capital { "-cap" } else { "" });
+    let name = crate::t!(&id);
+    if name == id {
+        axis.to_owned()
+    } else {
+        name
+    }
 }
 
 /// Compares `flights` with the one at `reference`.
 pub fn compare(flights: &[Flight], reference: usize) -> Result<Comparison, String> {
     if flights.len() < 2 {
-        return Err("Pick at least two flights to compare.".to_owned());
+        return Err(crate::t!("compare-pick-least-two-flights"));
     }
     let reference = reference.min(flights.len() - 1);
     let cards: Vec<Card> = flights.iter().map(card).collect();

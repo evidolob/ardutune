@@ -59,8 +59,8 @@ pub fn render(r: &NoiseReport) -> String {
         s,
         r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="system-ui, sans-serif" font-size="12">
 <rect width="100%" height="100%" fill="#ffffff"/>
-<text x="{LEFT}" y="24" font-size="16" font-weight="600" fill="#111827">Gyro noise spectrum (all axes, {})</text>"##,
-        r.selection
+<text x="{LEFT}" y="24" font-size="16" font-weight="600" fill="#111827">{}</text>"##,
+        xml(&crate::t!("plot-noise-title", selection = r.selection.clone()))
     );
 
     // Motor harmonic bands, green when a notch targets them.
@@ -133,14 +133,14 @@ pub fn render(r: &NoiseReport) -> String {
     let mut rows: Vec<f64> = Vec::new();
     for p in &r.peaks {
         let what = match p.class {
-            PeakClass::MotorHarmonic { harmonic, .. } => format!("{harmonic}× motor"),
-            PeakClass::FixedFrequency => "fixed".to_owned(),
-            PeakClass::ControlBand => "control band".to_owned(),
+            PeakClass::MotorHarmonic { harmonic, .. } => crate::t!("plot-peak-motor", n = harmonic.to_string()),
+            PeakClass::FixedFrequency => crate::t!("plot-peak-fixed"),
+            PeakClass::ControlBand => crate::t!("plot-peak-control"),
             PeakClass::Unknown => String::new(),
         };
         let (x, y) = (x_of(p.freq_hz), y_of(p.level_db));
         let row = rows.iter().position(|end| x > *end).unwrap_or(rows.len());
-        let label = format!("{:.0} Hz {what}", p.freq_hz);
+        let label = xml(crate::t!("plot-peak-label", f = format!("{:.0}", p.freq_hz), what = what).trim());
         let end = x + 7.0 * label.chars().count() as f64 + 8.0;
         if row == rows.len() {
             rows.push(end);
@@ -196,6 +196,7 @@ pub fn render(r: &NoiseReport) -> String {
     let gram_max = r.hover_motor_hz.map_or(fmax, |m| (8.0 * m).max(400.0)).min(fmax);
     spectrogram(&mut s, r, gram_max);
     s += "</svg>\n";
+    localise(&mut s);
     s
 }
 
@@ -340,9 +341,9 @@ pub fn render_filters(r: &FilterReport) -> String {
     let ty = |n: f64| TRADE_TOP + TH - n / noise_max * TH;
     let _ = writeln!(
         s,
-        r##"<text x="{LEFT}" y="{:.1}" font-size="16" font-weight="600" fill="#111827">Trade-off: delay at {:.0} Hz vs noise left above 45 Hz</text>"##,
+        r##"<text x="{LEFT}" y="{:.1}" font-size="16" font-weight="600" fill="#111827">{}</text>"##,
         TRADE_TOP - 16.0,
-        r.lag_ref_hz
+        xml(&crate::t!("plot-tradeoff-title", hz = format!("{:.0}", r.lag_ref_hz)))
     );
     grid(&mut s, LEFT, TRADE_TOP, plot_w, TH, 0.0, lag_max, 0.0, noise_max, &tx, &ty, "Delay (degrees of phase)", "Noise (°/s RMS)");
     let curve: Vec<String> = pts.iter().map(|(l, n)| format!("{:.1},{:.1}", tx(*l), ty(*n))).collect();
@@ -368,6 +369,7 @@ pub fn render_filters(r: &FilterReport) -> String {
         mark(e, QUIET, "Quieter", 10.0, 4.0);
     }
     s += "</svg>\n";
+    localise(&mut s);
     s
 }
 
@@ -455,20 +457,20 @@ pub fn render_pid(r: &PidReport) -> String {
         let dash = if a.includes_autotune { r##" stroke-dasharray="6 2""## } else { "" };
         let _ = writeln!(s, r##"<polyline fill="none" stroke="{colour}" stroke-width="2"{dash} points="{}"/>"##, pts.join(" "));
         let ly = TOP + 24.0 + 18.0 * legend as f64;
-        let note = if a.includes_autotune { " (incl. AutoTune)" } else { "" };
+        let note = if a.includes_autotune { crate::t!("plot-incl-autotune") } else { String::new() };
         let _ = writeln!(
             s,
-            r##"<line x1="{:.1}" y1="{ly}" x2="{:.1}" y2="{ly}" stroke="{colour}" stroke-width="2"{dash}/><text x="{:.1}" y="{:.1}" fill="#111827">{}: overshoot {:.0}%{note}</text>"##,
+            r##"<line x1="{:.1}" y1="{ly}" x2="{:.1}" y2="{ly}" stroke="{colour}" stroke-width="2"{dash}/><text x="{:.1}" y="{:.1}" fill="#111827">{}</text>"##,
             W - RIGHT - 300.0,
             W - RIGHT - 276.0,
             W - RIGHT - 270.0,
             ly + 4.0,
-            a.axis,
-            step.overshoot_pct
+            xml(&crate::t!("plot-overshoot", label = axis_label(a.axis), pct = format!("{:.0}", step.overshoot_pct), note = note.clone()))
         );
         legend += 1;
     }
     s += "</svg>\n";
+    localise(&mut s);
     s
 }
 
@@ -514,19 +516,19 @@ pub fn render_noise_overlay(flights: &[(&str, &crate::noise::Spectrum, bool, Vec
         let line: Vec<String> = pts.iter().map(|(f, d)| format!("{:.1},{:.1}", x_of(*f), y_of(*d))).collect();
         let _ = writeln!(s, r##"<polyline fill="none" stroke="{colour}" stroke-width="{}" points="{}"/>"##, if i == 0 { 2.5 } else { 1.8 }, line.join(" "));
         let ly = TOP + 18.0 + 18.0 * i as f64;
-        let what = if *post { "after filters" } else { "before filters" };
+        let what = crate::t!(if *post { "plot-after-filters" } else { "plot-before-filters" });
         let _ = writeln!(
             s,
-            r##"<line x1="{:.1}" y1="{ly}" x2="{:.1}" y2="{ly}" stroke="{colour}" stroke-width="2"/><text x="{:.1}" y="{:.1}" fill="#111827">{}{} ({what})</text>"##,
+            r##"<line x1="{:.1}" y1="{ly}" x2="{:.1}" y2="{ly}" stroke="{colour}" stroke-width="2"/><text x="{:.1}" y="{:.1}" fill="#111827">{}</text>"##,
             W - RIGHT - 330.0,
             W - RIGHT - 306.0,
             W - RIGHT - 300.0,
             ly + 4.0,
-            xml(label),
-            if i == 0 { ", reference" } else { "" }
+            xml(&crate::t!(if i == 0 { "plot-flight-reference" } else { "plot-flight" }, label = label.to_string(), what = what.clone()))
         );
     }
     s += "</svg>\n";
+    localise(&mut s);
     s
 }
 
@@ -556,7 +558,7 @@ pub fn render_steps_overlay(axes: &[AxisCurves]) -> String {
         let (y0, y1) = (0.0, (peak * 10.0).ceil() / 10.0 + 0.1);
         let x_of = |ms: f64| LEFT + ms / tmax * plot_w;
         let y_of = |v: f64| top + (y1 - v.clamp(y0, y1)) / (y1 - y0) * PH;
-        let _ = writeln!(s, r##"<text x="{LEFT}" y="{:.1}" font-size="14" font-weight="600" fill="#111827">{}</text>"##, top - 6.0, xml(axis));
+        let _ = writeln!(s, r##"<text x="{LEFT}" y="{:.1}" font-size="14" font-weight="600" fill="#111827">{}</text>"##, top - 6.0, xml(&axis_label(axis)));
         grid(&mut s, LEFT, top, plot_w, PH, 0.0, tmax, y0, y1, &x_of, &y_of, "Time (ms)", "Rate / target");
         let _ =
             writeln!(s, r##"<line x1="{LEFT}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#111827" stroke-dasharray="4 3"/>"##, y_of(1.0), W - RIGHT, y_of(1.0));
@@ -567,21 +569,88 @@ pub fn render_steps_overlay(axes: &[AxisCurves]) -> String {
             let ly = top + 16.0 + 16.0 * j as f64;
             let _ = writeln!(
                 s,
-                r##"<line x1="{:.1}" y1="{ly}" x2="{:.1}" y2="{ly}" stroke="{colour}" stroke-width="2"/><text x="{:.1}" y="{:.1}" fill="#111827">{}: overshoot {:.0}%</text>"##,
+                r##"<line x1="{:.1}" y1="{ly}" x2="{:.1}" y2="{ly}" stroke="{colour}" stroke-width="2"/><text x="{:.1}" y="{:.1}" fill="#111827">{}</text>"##,
                 W - RIGHT - 330.0,
                 W - RIGHT - 306.0,
                 W - RIGHT - 300.0,
                 ly + 4.0,
-                xml(label),
-                st.overshoot_pct
+                xml(&crate::t!("plot-overshoot", label = label.to_string(), pct = format!("{:.0}", st.overshoot_pct), note = String::new()))
             );
         }
     }
     s += "</svg>\n";
+    localise(&mut s);
     s
+}
+
+/// Fixed labels, drawn in English and translated when an SVG is finished.
+const LABELS: [(&str, &str); 24] = [
+    ("Frequency (Hz)", "plot-frequency"),
+    ("Before filters", "plot-before"),
+    ("After filters", "plot-after"),
+    ("Motor harmonic (notched)", "plot-motor-harmonic"),
+    ("Spectrogram before filters (line: motor speed)", "plot-spectrogram"),
+    ("Time (s)", "plot-time-s"),
+    ("Time (ms)", "plot-time-ms"),
+    ("Rate / target", "plot-rate-target"),
+    ("Power (dB)", "plot-power"),
+    ("dB re (°/s)²/Hz", "plot-db"),
+    ("Delay (degrees of phase)", "plot-delay"),
+    ("Noise (°/s RMS)", "plot-noise-rms"),
+    ("Gyro noise through the filters (all axes)", "plot-filters-title"),
+    ("Rate-loop step response (response to a unit step in target rate)", "plot-pid-title"),
+    ("Gyro noise by flight (dashed lines: each flight's notch)", "plot-noise-overlay-title"),
+    ("Step response by flight", "plot-steps-overlay-title"),
+    ("Recorded noise (before filters)", "plot-recorded"),
+    ("Logged after filters", "plot-logged-after"),
+    ("Simulated: current settings", "plot-sim-current"),
+    ("Simulated: recommended", "plot-sim-recommended"),
+    ("Simulated: quieter", "plot-sim-quieter"),
+    ("Current", "plot-current"),
+    ("Recommended", "plot-recommended"),
+    ("Quieter", "plot-quieter"),
+];
+
+fn localise(svg: &mut String) {
+    if crate::i18n::lang() == crate::i18n::Lang::En {
+        return;
+    }
+    for (en, id) in LABELS {
+        *svg = svg.replace(&format!(">{}<", xml(en)), &format!(">{}<", xml(&crate::t!(id))));
+    }
+}
+
+/// An axis the analyses name in English ("roll") in the chosen language.
+fn axis_label(axis: &str) -> String {
+    let id = format!("plot-axis-{axis}");
+    let name = crate::t!(&id);
+    if name == id {
+        axis.to_owned()
+    } else {
+        name
+    }
 }
 
 /// Text safe inside SVG.
 fn xml(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::i18n::{set_lang, Lang};
+    use crate::log::Log;
+    use crate::synth::{sample_flight, Preset};
+
+    #[test]
+    fn labels_follow_the_language() {
+        let log = Log::from_bytes(&sample_flight(Preset::Ready));
+        let r = crate::noise::analyse(&log).expect("noise");
+        set_lang(Lang::Uk);
+        let uk = super::render(&r);
+        set_lang(Lang::En);
+        let en = super::render(&r);
+        assert!(uk.contains(">Частота (Гц)<") && uk.contains("Спектр шуму гіроскопа"), "{uk}");
+        assert!(en.contains(">Frequency (Hz)<") && !en.contains("Частота"));
+    }
 }

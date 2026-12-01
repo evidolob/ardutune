@@ -344,14 +344,14 @@ async function downloadLog(id) {
 
 function askDelete(id) {
   const log = state.vehicleLogs?.find((l) => String(l.id) === String(id));
-  const what = log ? `log ${log.id} (${log.date ?? "no GPS time"}, ${num(log.size_mb, 1)} MB)` : `log ${id}`;
+  const what = log ? t("vlogs-log-detail", { id: log.id, date: log.date ?? t("no-gps-time"), size: num(log.size_mb, 1) }) : t("vlogs-log-n", { id });
   const newest = Math.max(...(state.vehicleLogs ?? []).map((l) => l.id)) === Number(id);
-  set({ modal: { stage: "delete", title: `Delete ${what}?`, id: Number(id), newest } });
+  set({ modal: { stage: "delete", title: t("vlogs-delete-title", { what }), id: Number(id), newest } });
 }
 
 function askErase() {
   const n = state.vehicleLogs?.length ?? 0;
-  set({ modal: { stage: "delete", title: `Erase all ${n} log${n === 1 ? "" : "s"} on the vehicle?`, id: null } });
+  set({ modal: { stage: "delete", title: t("vlogs-erase-title", { n }), id: null } });
 }
 
 async function confirmDelete() {
@@ -1321,6 +1321,25 @@ tauri.event.listen("mcp-activity", ({ payload }) => {
   if (state.mcp.status) set({ mcp: { ...state.mcp, status: { ...state.mcp.status, activity: [payload, ...state.mcp.status.activity].slice(0, 40) } } });
 });
 
+/** The backends (desktop and web worker) name their progress tasks in English; shown in the chosen language. */
+const PROGRESS_TASKS = {
+  "Analysing the flights": "progress-analysing",
+  "Reading flight logs": "progress-flight-logs",
+  "Reading parameters": "progress-params",
+  "Downloading log": "progress-log",
+  "Reading the new calibration": "progress-calibration",
+  "Writing parameters": "progress-writing",
+  "Reading parameters after the reboot": "progress-after-reboot",
+  "Downloading firmware": "progress-fw-download",
+  "Rebooting into the bootloader": "progress-fw-bootloader",
+  "Waiting for the bootloader": "progress-fw-waiting",
+  "Reconnecting to the new firmware": "progress-fw-reconnect",
+  "Erasing flash (keep USB connected)": "progress-fw-erasing",
+  "Writing firmware (keep USB connected)": "progress-fw-writing",
+  Verifying: "progress-fw-verifying",
+};
+const progressTask = (task) => (PROGRESS_TASKS[task] ? t(PROGRESS_TASKS[task]) : task);
+
 tauri.event.listen("progress", ({ payload: p }) => {
   if (!progressEl) {
     progressEl = document.createElement("div");
@@ -1330,7 +1349,7 @@ tauri.event.listen("progress", ({ payload: p }) => {
   const pct = p.total ? (100 * p.done) / p.total : 0;
   const big = p.total > 100000;
   const amount = big ? `${(p.done / 1e6).toFixed(1)} / ${(p.total / 1e6).toFixed(1)} MB` : `${p.done} / ${p.total}`;
-  progressEl.innerHTML = `<div>${esc(p.task)} — ${amount} (${pct.toFixed(0)}%)</div><div class="bar"><div style="width:${pct}%"></div></div>`;
+  progressEl.innerHTML = `<div>${esc(progressTask(p.task))} — ${amount} (${pct.toFixed(0)}%)</div><div class="bar"><div style="width:${pct}%"></div></div>`;
 });
 
 function hideProgress() {
@@ -1688,22 +1707,24 @@ const worstOvershoot = (f) => {
 };
 
 function historyView() {
-  const head = `<h1>Flight history</h1>
-    <p class="lead">Every log in Documents/ArduTune/logs, filed under the vehicle that flew it (each log records its flight controller's ID). Flights are numbered in the order flown, from the flight controller's power-up count, so the order is right even without GPS; a date is shown only when the log had a GPS fix. Lower is better for every number; green and red mark a change of more than 10% from the previous flight.</p>
+  const head = `<h1>${esc(navLabel("history"))}</h1>
+    <p class="lead">${esc(t("history-lead"))}</p>
     <div class="actions" style="margin-top:0">
-      <button class="btn" data-action="refreshHistory" ${state.historyBusy ? "disabled" : ""}>Refresh</button>
-      <button class="btn" data-action="importLog">Add a log file…</button>
-      <span class="hint">Logs downloaded with another ground station or copied off the SD card can be added too.</span>
+      <button class="btn" data-action="refreshHistory" ${state.historyBusy ? "disabled" : ""}>${esc(t("history-refresh"))}</button>
+      <button class="btn" data-action="importLog">${esc(t("history-add-log"))}</button>
+      <span class="hint">${esc(t("history-add-hint"))}</span>
     </div>`;
   const groups = state.history;
-  if (!groups) return head + busy("Reading flight logs…");
+  if (!groups) return head + busy(t("history-reading"));
   const n = state.compare.selected.length;
-  const bar = n ? `<div class="banner info">${n} flight${n === 1 ? "" : "s"} picked to compare. ${n >= 2 ? `<button class="btn primary" data-action="goCompare">Compare them</button>` : "Pick one more."} <button class="link" data-action="compareClear">clear</button></div>` : "";
-  if (!groups.length) return head + `<div class="card"><div class="muted">No logs yet. Download some from Logs on vehicle, or add log files.</div></div>`;
+  const bar = n
+    ? `<div class="banner info">${esc(t("history-picked", { n }))} ${n >= 2 ? `<button class="btn primary" data-action="goCompare">${esc(t("history-compare-them"))}</button>` : esc(t("history-pick-one-more"))} <button class="link" data-action="compareClear">${esc(t("clear"))}</button></div>`
+    : "";
+  if (!groups.length) return head + `<div class="card"><div class="muted">${esc(t("history-no-logs"))}</div></div>`;
   return (
     head +
     bar +
-    (state.historyBusy ? busy("Reading new logs…") : "") +
+    (state.historyBusy ? busy(t("history-reading-new")) : "") +
     groups
       .map((g) => {
         const flights = g.flights;
@@ -1711,7 +1732,7 @@ function historyView() {
         const metric = (label, unit, get, digits = 0) => {
           const vals = oldest.map(get);
           const latest = vals[vals.length - 1];
-          return `<div class="metric"><div class="label">${label}</div><div class="value">${latest === null || latest === undefined ? "–" : `${num(latest, digits)}<span class="unit"> ${unit}</span>`}</div>${sparkline(vals)}</div>`;
+          return `<div class="metric"><div class="label">${esc(label)}</div><div class="value">${latest === null || latest === undefined ? "–" : `${num(latest, digits)}<span class="unit"> ${esc(unit)}</span>`}</div>${sparkline(vals)}</div>`;
         };
         const rows = flights
           .map((f, i) => {
@@ -1725,25 +1746,28 @@ function historyView() {
                 return cell(a?.overshoot_pct, pa?.overshoot_pct);
               })
               .join(" / ");
-            const osc = s.axes.filter((a) => a.oscillation_hz).map((a) => `${a.axis} ${num(a.oscillation_hz)} Hz`);
+            const osc = s.axes.filter((a) => a.oscillation_hz).map((a) => `${t(`axis-${a.axis}`)} ${t("unit-hz", { v: num(a.oscillation_hz) })}`);
             const open = state.historyOpen.has(f.path);
             const changes = f.changes.length
-              ? `<button class="link" data-action="toggleChanges" data-path="${esc(f.path)}">${f.changes.length} change${f.changes.length === 1 ? "" : "s"}</button>`
-              : prev
-                ? `<span class="muted">none</span>`
-                : `<span class="muted">first</span>`;
+              ? `<button class="link" data-action="toggleChanges" data-path="${esc(f.path)}">${esc(t("history-n-changes", { n: f.changes.length }))}</button>`
+              : `<span class="muted">${esc(t(prev ? "history-none" : "history-first"))}</span>`;
+            const sub = [
+              s.boot_count ? t("history-boot", { n: s.boot_count, after: minutes(s.after_boot_s) }) : "",
+              t("history-flight-time", { time: minutes(s.flight_s) }),
+              s.autotune ? "AutoTune" : "",
+            ].filter(Boolean);
             return `<tr>
-              <td style="min-width:190px"><button class="link" style="white-space:nowrap" data-action="openHistoryLog" data-path="${esc(f.path)}" title="Open ${esc(f.file_name)}">#${f.number} · ${f.when ? `${esc(f.when)} UTC` : "no GPS time"}</button>
-                <div class="muted">${s.boot_count ? `boot ${s.boot_count}, ${minutes(s.after_boot_s)} after power-on · ` : ""}${minutes(s.flight_s)} flight${s.autotune ? " · AutoTune" : ""}</div></td>
+              <td style="min-width:190px"><button class="link" style="white-space:nowrap" data-action="openHistoryLog" data-path="${esc(f.path)}" title="${esc(t("history-open-file", { file: f.file_name }))}">#${f.number} · ${esc(f.when ? `${f.when} UTC` : t("no-gps-time"))}</button>
+                <div class="muted">${esc(sub.join(" · "))}</div></td>
               <td class="num">${cell(s.vibration, prev?.summary.vibration)}</td>
               <td class="num">${cell(s.noise_pre, prev?.summary.noise_pre, 1)} → ${cell(s.noise_post, prev?.summary.noise_post, 1)}</td>
-              <td class="num">${axes}${osc.length ? `<div class="warn-text">oscillation: ${esc(osc.join(", "))}</div>` : ""}</td>
-              <td style="white-space:nowrap">${changes}${f.build_changes?.length ? `<div class="build-change">Build: ${esc(f.build_changes.join("; "))}</div>` : ""}</td>
-              <td><label class="muted" title="Compare this flight"><input type="checkbox" data-cmp="${esc(f.path)}" ${state.compare.selected.includes(f.path) ? "checked" : ""}> compare</label></td>
+              <td class="num">${axes}${osc.length ? `<div class="warn-text">${esc(t("history-oscillation", { list: osc.join(", ") }))}</div>` : ""}</td>
+              <td style="white-space:nowrap">${changes}${f.build_changes?.length ? `<div class="build-change">${esc(t("history-build", { list: f.build_changes.join("; ") }))}</div>` : ""}</td>
+              <td><label class="muted" title="${esc(t("history-compare-title"))}"><input type="checkbox" data-cmp="${esc(f.path)}" ${state.compare.selected.includes(f.path) ? "checked" : ""}> ${esc(t("history-compare"))}</label></td>
             </tr>
             ${
               open
-                ? `<tr class="note"><td colspan="6"><table class="changes"><tr><th>Parameter</th><th class="num">Before</th><th></th><th class="num">This flight</th></tr>${f.changes
+                ? `<tr class="note"><td colspan="6"><table class="changes"><tr><th>${esc(t("fw-parameter"))}</th><th class="num">${esc(t("fw-before-col"))}</th><th></th><th class="num">${esc(t("history-this-flight"))}</th></tr>${f.changes
                     .map(([n, b, a]) => `<tr><td class="mono">${esc(n)}</td><td class="num">${fmt(b)}</td><td class="arrow">→</td><td class="num new">${fmt(a)}</td></tr>`)
                     .join("")}</table></td></tr>`
                 : ""
@@ -1751,22 +1775,23 @@ function historyView() {
           })
           .join("");
         const name = g.id
-          ? `<button class="link" data-action="askNameDrone" data-uid="${esc(g.id)}" data-from-log="${g.from_log}" data-board="${esc(g.board ?? "")}" data-name="${esc(g.named ? g.label : "")}">${g.named ? "Rename" : "Name"}</button>`
+          ? `<button class="link" data-action="askNameDrone" data-uid="${esc(g.id)}" data-from-log="${g.from_log}" data-board="${esc(g.board ?? "")}" data-name="${esc(g.named ? g.label : "")}">${esc(t(g.named ? "history-rename" : "history-name"))}</button>`
           : "";
+        const meta = [g.board ? esc(g.board) : "", esc(t("history-n-flights", { n: flights.length })), name, g.id ? "" : esc(t("history-no-id"))].filter(Boolean).join(" · ");
         return `<div class="card">
-          <h2>${esc(g.label)} ${g.connected ? chip("pass", "connected") : ""}</h2>
-          <p class="muted">${g.board ? `${esc(g.board)} · ` : ""}${flights.length} flight${flights.length === 1 ? "" : "s"}${name ? ` · ${name}` : ""}${g.id ? "" : " · these logs don't record a flight controller ID"}</p>
+          <h2>${esc(g.label)} ${g.connected ? chip("pass", t("history-connected")) : ""}</h2>
+          <p class="muted">${meta}</p>
           ${
             flights.length > 1
               ? `<div class="metrics">
-                  ${metric("Vibration", "m/s²", (f) => f.summary.vibration)}
-                  ${metric("Gyro noise after filters", "deg/s", (f) => f.summary.noise_post, 1)}
-                  ${metric("Worst overshoot", "%", worstOvershoot)}
+                  ${metric(t("history-vibration"), t("unit-ms2"), (f) => f.summary.vibration)}
+                  ${metric(t("history-noise-after"), t("unit-degs"), (f) => f.summary.noise_post, 1)}
+                  ${metric(t("history-worst-overshoot"), "%", worstOvershoot)}
                 </div>`
               : ""
           }
           <div class="scroll-x"><table>
-            <tr><th>Flight</th><th class="num">Vibration<div class="muted">m/s²</div></th><th class="num">Gyro noise<div class="muted">before → after filters, deg/s</div></th><th class="num">Overshoot<div class="muted">roll / pitch / yaw, %</div></th><th>Tuning changes</th><th></th></tr>
+            <tr><th>${esc(t("history-flight"))}</th><th class="num">${esc(t("history-vibration"))}<div class="muted">${esc(t("unit-ms2"))}</div></th><th class="num">${esc(t("history-noise"))}<div class="muted">${esc(t("history-noise-sub"))}</div></th><th class="num">${esc(t("history-overshoot"))}<div class="muted">${esc(t("history-overshoot-sub"))}</div></th><th>${esc(t("history-tuning-changes"))}</th><th></th></tr>
             ${rows}
           </table></div>
         </div>`;
@@ -1777,15 +1802,14 @@ function historyView() {
 
 /** Asks for a name for a new vehicle; offers renaming a named one. */
 function nameCard(v) {
-  if (!v.uid)
-    return `<div class="banner info">This flight controller doesn't report a chip ID, so its backups can't be told apart from other vehicles'. They are labelled by system ID (${v.system_id}).</div>`;
+  if (!v.uid) return `<div class="banner info">${esc(t("name-no-uid", { id: v.system_id }))}</div>`;
   if (v.name)
-    return `<div class="actions" style="margin-top:-6px"><button class="link" data-action="askNameDrone" data-uid="${esc(v.uid)}" data-name="${esc(v.name)}">Rename this vehicle</button></div>`;
-  return `<div class="card"><h2>Name this vehicle</h2>
-      <p class="muted">ArduTune recognises each flight controller by its chip ID. A name makes this vehicle's backups easy to find when you have several.</p>
+    return `<div class="actions" style="margin-top:-6px"><button class="link" data-action="askNameDrone" data-uid="${esc(v.uid)}" data-name="${esc(v.name)}">${esc(t("name-rename"))}</button></div>`;
+  return `<div class="card"><h2>${esc(t("name-title"))}</h2>
+      <p class="muted">${esc(t("name-why"))}</p>
       <div class="actions" style="margin-top:0">
-        <input type="text" id="droneNameInline" spellcheck="false" maxlength="40" placeholder="e.g. 5-inch freestyle, 7-inch long range">
-        <button class="btn primary" data-action="saveDroneName" data-uid="${esc(v.uid)}">Save</button>
+        <input type="text" id="droneNameInline" spellcheck="false" maxlength="40" placeholder="${esc(t("name-placeholder"))}">
+        <button class="btn primary" data-action="saveDroneName" data-uid="${esc(v.uid)}">${esc(t("save"))}</button>
       </div></div>`;
 }
 
@@ -1856,40 +1880,39 @@ function notConnected(what) {
 }
 
 function vehicleLogsView() {
-  const head = `<h1>Logs on the vehicle</h1><p class="lead">Download a log from the flight controller's SD card and analyse it. ${
-    WEB ? "Each download is also saved to your browser's downloads. Over USB a big log takes a few minutes." : "Logs are saved in Documents/ArduTune/logs."
-  }</p>`;
+  const head = `<h1>${esc(navLabel("vlogs"))}</h1><p class="lead">${esc(t("vlogs-lead"))} ${esc(t(WEB ? "vlogs-lead-web" : "vlogs-lead-desktop"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-logs"));
   const logs = state.vehicleLogs;
+  const off = state.vehicleBusy ? "disabled" : "";
   return `${head}
     ${state.vehicleBusy ? busy(state.vehicleBusy) : ""}
     ${loggingCard()}
     <div class="card">
       ${
         !logs
-          ? `<div class="muted">No list yet.</div>`
+          ? `<div class="muted">${esc(t("vlogs-no-list"))}</div>`
           : logs.length
-            ? `<table><tr><th class="num">ID</th><th>Date (UTC)</th><th class="num">Size</th><th>${WEB ? "" : "On this computer"}</th><th></th></tr>
+            ? `<table><tr><th class="num">ID</th><th>${esc(t("vlogs-date"))}</th><th class="num">${esc(t("vlogs-size"))}</th><th>${WEB ? "" : esc(t("vlogs-on-computer"))}</th><th></th></tr>
           ${logs
             .slice()
             .reverse()
             .map(
               (l) =>
-                `<tr><td class="num">${l.id}</td><td>${esc(l.date ?? "no GPS time")}</td><td class="num">${num(l.size_mb, 1)} MB</td>
-                <td>${l.downloaded ? `<span title="${esc(l.downloaded)}">${chip("pass", "downloaded")}</span>` : ""}</td>
+                `<tr><td class="num">${l.id}</td><td>${esc(l.date ?? t("no-gps-time"))}</td><td class="num">${esc(t("unit-mb", { v: num(l.size_mb, 1) }))}</td>
+                <td>${l.downloaded ? `<span title="${esc(l.downloaded)}">${chip("pass", t("vlogs-downloaded"))}</span>` : ""}</td>
                 <td class="num">${
                   l.downloaded
-                    ? `<button class="btn primary" data-action="openHistoryLog" data-path="${esc(l.downloaded)}">Open</button>
-                       <button class="btn" data-action="downloadLog" data-id="${l.id}" title="Download it again from the vehicle" ${state.vehicleBusy ? "disabled" : ""}>Download again</button>`
-                    : `<button class="btn" data-action="downloadLog" data-id="${l.id}" ${state.vehicleBusy ? "disabled" : ""}>Download and open</button>`
+                    ? `<button class="btn primary" data-action="openHistoryLog" data-path="${esc(l.downloaded)}">${esc(t("vlogs-open"))}</button>
+                       <button class="btn" data-action="downloadLog" data-id="${l.id}" title="${esc(t("vlogs-download-again-title"))}" ${off}>${esc(t("vlogs-download-again"))}</button>`
+                    : `<button class="btn" data-action="downloadLog" data-id="${l.id}" ${off}>${esc(t("vlogs-download-open"))}</button>`
                 }
-                <button class="btn danger" data-action="askDelete" data-id="${l.id}" ${state.vehicleBusy ? "disabled" : ""}>Delete</button></td></tr>`,
+                <button class="btn danger" data-action="askDelete" data-id="${l.id}" ${off}>${esc(t("delete"))}</button></td></tr>`,
             )
             .join("")}</table>`
-            : `<div class="muted">No logs on the flight controller.</div>`
+            : `<div class="muted">${esc(t("vlogs-none"))}</div>`
       }
-      <div class="actions"><button class="btn" data-action="refreshVehicleLogs" ${state.vehicleBusy ? "disabled" : ""}>Refresh list</button>
-        ${logs?.length ? `<button class="btn danger" data-action="askErase" ${state.vehicleBusy ? "disabled" : ""}>Erase all logs…</button>` : ""}</div>
+      <div class="actions"><button class="btn" data-action="refreshVehicleLogs" ${off}>${esc(t("vlogs-refresh"))}</button>
+        ${logs?.length ? `<button class="btn danger" data-action="askErase" ${off}>${esc(t("vlogs-erase-all"))}</button>` : ""}</div>
     </div>`;
 }
 
@@ -1898,16 +1921,13 @@ function loggingCard() {
   const l = state.logging;
   if (!l) return "";
   const off = state.vehicleBusy ? "disabled" : "";
-  const option = (mode, label) =>
-    `<button class="${l.mode === mode ? "on" : ""}" ${l.mode === mode ? "disabled" : `data-action="write" data-source="logging:${mode}" data-title="${label.toLowerCase()}" ${off}`}>${label}</button>`;
+  const option = (mode, label, title) =>
+    `<button class="${l.mode === mode ? "on" : ""}" ${l.mode === mode ? "disabled" : `data-action="write" data-source="logging:${mode}" data-title="${esc(title)}" ${off}`}>${esc(label)}</button>`;
+  const modeChip = l.mode === "partial" ? chip("warn", t("badge-mixed")) : chip("info", t(l.mode === "tuning" ? "badge-tuning" : "badge-normal"));
   return `<div class="card">
-    <h2>Logging <span class="seg">${option("tuning", "Tuning logs")}${option("normal", "Normal logs")}</span></h2>
-    <p>${l.mode === "partial" ? chip("warn", "mixed") : chip("info", l.mode)} ${esc(l.summary)}</p>
-    <p class="muted">${
-      l.mode === "tuning"
-        ? "Switch back to normal logs when tuning is finished: tuning logs fill the SD card fast."
-        : "Tuning logs add fast attitude, PID and high-rate gyro data, which the noise, filter and PID analyses and the AutoTune check need. Logs get much larger, so use them for tuning flights only."
-    } Switching shows the changes to review before anything is written.</p>
+    <h2>${esc(t("logging-title"))} <span class="seg">${option("tuning", t("logging-tuning"), t("logging-tuning-title"))}${option("normal", t("logging-normal"), t("logging-normal-title"))}</span></h2>
+    <p>${modeChip} ${esc(l.summary)}</p>
+    <p class="muted">${esc(t(l.mode === "tuning" ? "logging-switch-back" : "logging-why-tuning"))} ${esc(t("logging-review"))}</p>
   </div>`;
 }
 
@@ -2229,96 +2249,108 @@ function otherRow(c) {
   </div>`;
 }
 
+/** An axis named by the core ("Roll", "Pitch", "Yaw") in the chosen language. */
+const axisName = (a) => (["Roll", "Pitch", "Yaw"].includes(a) ? t(`axis-${a.toLowerCase()}-cap`) : a);
+
 function autotuneView() {
-  const head = `<h1>AutoTune</h1><p class="lead">Gets the vehicle ready for ArduPilot's AutoTune: what to do before it, settings that suit the vehicle's size, the switches it needs, an optional QuikTune first, and how to fly, test and save the tune.</p>`;
+  const head = `<h1>AutoTune</h1><p class="lead">${esc(t("at-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-autotune"));
   const a = state.autotune;
   const v = a.view;
   const bp = buildProp();
+  const buildLink = (label) => `<button class="link" data-action="go" data-view="build">${esc(label)}</button>`;
   const prop = bp
-    ? `<p class="muted">Settings below suit ${esc(fmt(bp))}-inch props, from the drone build. <button class="link" data-action="go" data-view="build">Edit build</button></p>`
-    : `<div class="banner info">Enter the prop size on <button class="link" data-action="go" data-view="build">Drone build</button> for AutoTune settings that suit the drone's size.</div>`;
-  if (!v) return head + prop + busy("Reading the vehicle…");
+    ? `<p class="muted">${esc(t("at-prop-from-build", { prop: fmt(bp) }))} ${buildLink(t("at-edit-build"))}</p>`
+    : `<div class="banner info">${t("at-enter-prop-html", { link: buildLink(navLabel("build")) })}</div>`;
+  if (!v) return head + prop + busy(t("at-reading"));
   const busyOff = state.vehicleBusy ? "disabled" : "";
   const pr = v.prop_in ?? "";
   const kind = (st) => (st === "fail" ? "fail" : st === "warn" ? "warn" : "info");
-  const stateChip = { done: chip("pass", "done"), todo: chip("warn", "to do"), optional: chip("info", "optional"), unknown: chip("info", "?") };
+  const stateChip = { done: chip("pass", t("at-done")), todo: chip("warn", t("at-todo")), optional: chip("info", t("at-optional")), unknown: chip("info", "?") };
   const steps = `<ol class="steps">${v.steps
-    .map((s) => `<li class="${s.state}"><div class="stepname">${esc(s.title)} ${stateChip[s.state] ?? ""}</div><div class="muted">${esc(s.detail)}</div>${s.view !== "autotune" ? `<button class="link" data-action="go" data-view="${s.view}">Open</button>` : ""}</li>`)
+    .map((s) => `<li class="${s.state}"><div class="stepname">${esc(s.title)} ${stateChip[s.state] ?? ""}</div><div class="muted">${esc(s.detail)}</div>${s.view !== "autotune" ? `<button class="link" data-action="go" data-view="${s.view}">${esc(t("vlogs-open"))}</button>` : ""}</li>`)
     .join("")}</ol>`;
   const optionName = { 17: "AUTOTUNE Mode", 180: "Test autotuned gains", 300: "Scripting1 (QuikTune)" };
-  const switchBtn = (opt, label) => `<button class="btn" data-action="rcAssign" data-option="${opt}" data-oname="${esc(optionName[opt] ?? `option ${opt}`)}" ${busyOff}>${label}</button>`;
+  const switchBtn = (opt, label) => `<button class="btn" data-action="rcAssign" data-option="${opt}" data-oname="${esc(optionName[opt] ?? `option ${opt}`)}" ${busyOff}>${esc(label)}</button>`;
   const checks = v.checks
     .map((c) => {
       const btns = [
-        c.changes.length ? `<button class="btn primary" data-action="write" data-source="autotune:${c.id}:${pr}" data-title="${esc(c.title.toLowerCase())}" ${busyOff}>Fix it…</button>` : "",
-        c.switch ? switchBtn(c.switch, "Put it on a switch…") : "",
+        c.changes.length ? `<button class="btn primary" data-action="write" data-source="autotune:${c.id}:${pr}" data-title="${esc(c.title.toLowerCase())}" ${busyOff}>${esc(t("fix-it"))}</button>` : "",
+        c.switch ? switchBtn(c.switch, t("at-put-on-switch")) : "",
         c.view ? `<button class="btn" data-action="go" data-view="${c.view}">${esc(t("open-page", { page: navLabel(c.view) }))}</button>` : "",
       ].join("");
       return `<div class="banner ${kind(c.status)}"><b>${esc(c.title)}</b> ${esc(c.detail)}${btns ? `<div class="actions">${btns}</div>` : ""}</div>`;
     })
     .join("");
   const sw = v.switches;
-  const start = sw.autotune ? `flip channel ${sw.autotune} high` : sw.autotune_mode.length ? `switch to AutoTune (mode position ${sw.autotune_mode[0]})` : "turn AutoTune on (put it on a switch first)";
-  const stop = sw.autotune ? `channel ${sw.autotune} low` : "switch out of AutoTune";
-  const althold = sw.althold.length ? `AltHold (mode position ${sw.althold.join(" or ")})` : "AltHold";
-  const loiter = sw.position_hold.length ? `Loiter (mode position ${sw.position_hold.join(" or ")})` : "Loiter";
-  const field = `<div class="card"><h2>On the field</h2>
+  const start = sw.autotune ? t("at-start-channel", { ch: sw.autotune }) : sw.autotune_mode.length ? t("at-start-mode", { pos: sw.autotune_mode[0] }) : t("at-start-none");
+  const stop = sw.autotune ? t("at-stop-channel", { ch: sw.autotune }) : t("at-stop-mode");
+  const althold = sw.althold.length ? t("at-mode-position", { mode: "AltHold", pos: sw.althold.join(t("at-or")) }) : "AltHold";
+  const loiter = sw.position_hold.length ? t("at-mode-position", { mode: "Loiter", pos: sw.position_hold.join(t("at-or")) }) : "Loiter";
+  const b = (x) => `<b>${esc(x)}</b>`;
+  const field = `<div class="card"><h2>${esc(t("at-field"))}</h2>
     <ol class="fieldlist">
-      <li>A calm day and a big open space. Transmitter trims at zero, otherwise the sticks never count as centred and nothing happens.</li>
-      <li>Take off and climb to a comfortable height, then hover in <b>${esc(loiter)}</b> with a good GPS fix: started from Loiter (or PosHold), AutoTune holds position itself, so you don't have to correct the drift, which pauses it. Without a good GPS, use <b>${esc(althold)}</b> and keep it in place with small corrections between twitches. Never start AutoTune from Stabilize: it starts from any mode the moment it's switched on.</li>
-      <li>Turn the vehicle side-on to the wind (nose into the wind for roll), then <b>${esc(start)}</b>.</li>
-      <li>It twitches left and right for a few minutes, then forward and back, then yaw. Moving the sticks pauses it and flies on the old gains; let go and it carries on.</li>
-      <li>To stop at any time and get the old gains back: <b>${esc(stop)}</b>.</li>
-      <li>When it's done it flies on the old gains again. Flip ${sw.autotune ? `channel ${sw.autotune}` : "the switch"} low and high again to try the new ones.</li>
-      <li><b>To keep them: land with ${sw.autotune ? `channel ${sw.autotune}` : "AutoTune"} still high and disarm.</b> Low before disarming throws the tune away.</li>
+      <li>${esc(t("at-field-1"))}</li>
+      <li>${t("at-field-2-html", { loiter: b(loiter), althold: b(althold) })}</li>
+      <li>${t("at-field-3-html", { start: b(start) })}</li>
+      <li>${esc(t("at-field-4"))}</li>
+      <li>${t("at-field-5-html", { stop: b(stop) })}</li>
+      <li>${esc(sw.autotune ? t("at-field-6-channel", { ch: sw.autotune }) : t("at-field-6"))}</li>
+      <li><b>${esc(sw.autotune ? t("at-field-7-channel", { ch: sw.autotune }) : t("at-field-7"))}</b> ${esc(t("at-field-7-why"))}</li>
     </ol>
-    <p class="muted">${sw.test_gains ? `Channel ${sw.test_gains} switches between the new and old gains in any mode after the tune; its position at the next disarm decides which are kept.` : "Optional: a switch to compare the new and old gains in any flight mode after the tune."}</p>
-    ${sw.test_gains ? "" : `<div class="actions">${switchBtn(180, "Add a test-gains switch…")}</div>`}
+    <p class="muted">${esc(sw.test_gains ? t("at-test-gains-on", { ch: sw.test_gains }) : t("at-test-gains-off"))}</p>
+    ${sw.test_gains ? "" : `<div class="actions">${switchBtn(180, t("at-add-test-gains"))}</div>`}
   </div>`;
-  const rec = `<div class="card"><h2>AutoTune settings${v.prop_in ? ` for ${v.prop_in}-inch props` : ""}</h2>
+  const rec = `<div class="card"><h2>${esc(v.prop_in ? t("at-settings-for", { prop: v.prop_in }) : t("at-settings"))}</h2>
     <p class="muted">${esc(v.recommended_note)}</p>
-    ${v.recommended.length ? `${changesTable(v.recommended, true)}<div class="actions"><button class="btn primary" data-action="write" data-source="autotune:recommended:${pr}" data-title="AutoTune settings" ${busyOff}>Write…</button></div>` : v.prop_in ? `<p>${chip("pass", "set")} The vehicle already has them.</p>` : ""}
+    ${
+      v.recommended.length
+        ? `${changesTable(v.recommended, true)}<div class="actions"><button class="btn primary" data-action="write" data-source="autotune:recommended:${pr}" data-title="${esc(t("at-settings-title"))}" ${busyOff}>${esc(t("write"))}</button></div>`
+        : v.prop_in
+          ? `<p>${chip("pass", t("at-set"))} ${esc(t("at-already"))}</p>`
+          : ""
+    }
   </div>`;
   const q = v.quiktune;
   const quikFly = `<ol class="fieldlist">
-      <li>Switch low. Take off and hover about 3 m up in Loiter over open ground (AltHold if the GPS can't be trusted; then hold the position yourself).</li>
-      <li>Switch to the middle: QuikTune raises each gain until it oscillates, then backs off. Moving the sticks pauses it.</li>
-      <li>High saves the gains; low cancels and brings the old ones back. Land and disarm.</li>
+      <li>${esc(t("at-quik-1"))}</li>
+      <li>${esc(t("at-quik-2"))}</li>
+      <li>${esc(t("at-quik-3"))}</li>
     </ol>`;
+  const repo = { script: "<code>VTOL-quicktune.lua</code>", dir: "<code>libraries/AP_Scripting/applets</code>", sd: "<code>APM/scripts</code>" };
   const quikBody = {
-    builtin: `<p>${q.enabled ? chip("pass", "on") : chip("info", "off")} This firmware has QuikTune.${q.channel ? ` It's on channel ${q.channel}.` : ""}</p>
+    builtin: `<p>${q.enabled ? chip("pass", t("at-on")) : chip("info", t("at-off"))} ${esc(t("at-quik-builtin"))}${q.channel ? " " + esc(t("at-quik-channel", { ch: q.channel })) : ""}</p>
       ${q.changes.length ? `${changesTable(q.changes, true)}` : ""}
-      <div class="actions">${q.changes.length ? `<button class="btn primary" data-action="write" data-source="autotune:quiktune:${pr}" data-title="QuikTune" ${busyOff}>Turn QuikTune on…</button>` : ""}${q.channel ? "" : switchBtn(q.function, "Put it on a 3-position switch…")}</div>
+      <div class="actions">${q.changes.length ? `<button class="btn primary" data-action="write" data-source="autotune:quiktune:${pr}" data-title="QuikTune" ${busyOff}>${esc(t("at-quik-turn-on"))}</button>` : ""}${q.channel ? "" : switchBtn(q.function, t("at-quik-switch"))}</div>
       ${quikFly}`,
-    script: `<p>Scripting is on. QuikTune is ArduPilot's <code>VTOL-quicktune.lua</code> script (in the ArduPilot repository under <code>libraries/AP_Scripting/applets</code>): copy it to <code>APM/scripts</code> on the flight controller's SD card, reboot, and open this page again to set it up.</p>`,
-    scripting_off: `<p>QuikTune is a Lua script. Turn scripting on, reboot, then copy <code>VTOL-quicktune.lua</code> (ArduPilot repository, <code>libraries/AP_Scripting/applets</code>) to <code>APM/scripts</code> on the SD card and reboot again.</p>
-      ${changesTable(q.changes, true)}<div class="actions"><button class="btn" data-action="write" data-source="autotune:quiktune:${pr}" data-title="Lua scripting" ${busyOff}>Turn scripting on…</button></div>`,
-    unsupported: `<p class="muted">This flight controller can't run Lua scripts (not enough memory), so QuikTune isn't available. Go straight to AutoTune.</p>`,
+    script: `<p>${t("at-quik-script-html", repo)}</p>`,
+    scripting_off: `<p>${t("at-quik-scripting-off-html", repo)}</p>
+      ${changesTable(q.changes, true)}<div class="actions"><button class="btn" data-action="write" data-source="autotune:quiktune:${pr}" data-title="${esc(t("at-lua-title"))}" ${busyOff}>${esc(t("at-scripting-on"))}</button></div>`,
+    unsupported: `<p class="muted">${esc(t("at-quik-unsupported"))}</p>`,
   }[q.availability];
-  const quik = `<div class="card"><h2>QuikTune ${chip("info", "optional")}</h2>
-    <p class="muted">A quick first tune of the rate gains while hovering in place, before the noise filter and AutoTune. Useful when the vehicle isn't stable enough in AltHold yet.</p>${quikBody}</div>`;
+  const quik = `<div class="card"><h2>QuikTune ${chip("info", t("at-optional"))}</h2>
+    <p class="muted">${esc(t("at-quik-lead"))}</p>${quikBody}</div>`;
   const lr = v.log;
-  const after = `<div class="card"><h2>After the flight</h2>
+  const after = `<div class="card"><h2>${esc(t("at-after"))}</h2>
     ${
       lr
         ? lr.ran
-          ? `<p>${lr.saved.length ? `${chip("pass", "saved")} Gains saved for <b>${esc(lr.saved.join(", "))}</b>.` : `${chip("warn", "not saved")} The open log shows AutoTune ran, but no gains were saved (switched low or disarmed in another mode before landing).`}${lr.completed.length ? ` Finished: ${esc(lr.completed.join(", "))}.` : ""}</p>
+          ? `<p>${lr.saved.length ? `${chip("pass", t("at-saved"))} ${t("at-saved-for-html", { axes: `<b>${esc(lr.saved.map(axisName).join(", "))}</b>` })}` : `${chip("warn", t("at-not-saved"))} ${esc(t("at-not-saved-why"))}`}${lr.completed.length ? " " + esc(t("at-finished", { axes: lr.completed.map(axisName).join(", ") })) : ""}</p>
             ${lr.messages.length ? `<ul class="plain">${lr.messages.map((m) => `<li><code>${esc(m)}</code></li>`).join("")}</ul>` : ""}
-            <div class="actions"><button class="btn" data-action="go" data-view="pid">Step response (PIDs)</button></div>`
-          : `<p class="muted">The open log has no AutoTune in it. Open the log of the AutoTune flight.</p>`
-        : `<p class="muted">Download and open the log of the AutoTune flight to see what was saved and compare the step response before and after.</p>`
+            <div class="actions"><button class="btn" data-action="go" data-view="pid">${esc(t("at-step-response"))}</button></div>`
+          : `<p class="muted">${esc(t("at-log-no-autotune"))}</p>`
+        : `<p class="muted">${esc(t("at-open-log"))}</p>`
     }
-    <div class="actions"><button class="btn" data-action="go" data-view="vlogs">Logs on vehicle</button></div>
+    <div class="actions"><button class="btn" data-action="go" data-view="vlogs">${esc(navLabel("vlogs"))}</button></div>
     ${
       v.after.length
-        ? `<h3>Optional changes after a tune</h3><p class="muted">From ArduPilot's AutoTune page: softer gains if the tune feels too stiff, and less pitch overshoot on large props.</p>${changesTable(v.after, true)}
-          <div class="actions"><button class="btn" data-action="write" data-source="autotune:after:${pr}" data-title="after-tune changes" ${busyOff}>Write…</button></div>`
+        ? `<h3>${esc(t("at-optional-after"))}</h3><p class="muted">${esc(t("at-optional-after-why"))}</p>${changesTable(v.after, true)}
+          <div class="actions"><button class="btn" data-action="write" data-source="autotune:after:${pr}" data-title="${esc(t("at-after-title"))}" ${busyOff}>${esc(t("write"))}</button></div>`
         : ""
     }
   </div>`;
   return `${head}${prop}${steps}
-    ${checks || `<div class="banner pass"><b>Ready for AutoTune.</b> The vehicle passes the checks ArduTune can make; the rest is on the field.</div>`}
+    ${checks || `<div class="banner pass"><b>${esc(t("at-ready"))}</b> ${esc(t("at-ready-why"))}</div>`}
     <div class="configgrid wide">
       <div>${rec}${field}</div>
       <div>${quik}${after}</div>
@@ -3150,7 +3182,7 @@ function accelView() {
 function historyFlights() {
   const out = new Map();
   for (const g of state.history ?? []) {
-    for (const f of g.flights) out.set(f.path, { label: `#${f.number} · ${f.when ?? "no GPS time"}`, drone: g.label, autotune: f.summary.autotune, flight_s: f.summary.flight_s });
+    for (const f of g.flights) out.set(f.path, { label: `#${f.number} · ${f.when ?? t("no-gps-time")}`, drone: g.label, autotune: f.summary.autotune, flight_s: f.summary.flight_s });
   }
   return out;
 }
@@ -3183,7 +3215,7 @@ async function runCompare() {
 }
 
 function compareView() {
-  const head = `<h1>Compare flights</h1><p class="lead">Two or more flights side by side against a reference flight: what was changed between them, what that did to noise, vibration and the step response, and the noise and steps overlaid. Usually flights of one drone, before and after a change.</p>`;
+  const head = `<h1>${esc(navLabel("compare"))}</h1><p class="lead">${esc(t("compare-lead"))}</p>`;
   const c = state.compare;
   const flights = historyFlights();
   const pick = (path) => `<label><input type="checkbox" data-cmp="${esc(path)}" ${c.selected.includes(path) ? "checked" : ""}> ${esc(compareLabel(path))}</label>`;
@@ -3196,17 +3228,17 @@ function compareView() {
     )
     .join("");
   const extra = c.extra.filter((p) => !flights.has(p)).map((p) => `<div>${pick(p)}</div>`).join("");
-  const picker = `<div class="card"><h2>Flights</h2>
-    ${state.history ? byDrone || `<p class="muted">No flights in Flight history yet.</p>` : busy("Reading flight logs…")}
-    ${extra ? `<div class="cmpgroup"><div class="title">Other log files</div>${extra}</div>` : ""}
-    <div class="actions"><button class="btn" data-action="compareAddLog">Add a log file…</button></div></div>`;
+  const picker = `<div class="card"><h2>${esc(t("compare-flights"))}</h2>
+    ${state.history ? byDrone || `<p class="muted">${esc(t("compare-no-flights"))}</p>` : busy(t("history-reading"))}
+    ${extra ? `<div class="cmpgroup"><div class="title">${esc(t("compare-other-files"))}</div>${extra}</div>` : ""}
+    <div class="actions"><button class="btn" data-action="compareAddLog">${esc(t("history-add-log"))}</button></div></div>`;
   const chosen = c.selected.length
-    ? `<div class="card"><h2>Reference</h2><p class="muted">The flight the others are compared with, usually the one before a change.</p>
+    ? `<div class="card"><h2>${esc(t("compare-reference"))}</h2><p class="muted">${esc(t("compare-reference-why"))}</p>
         ${c.selected.map((p) => `<label class="cmpref"><input type="radio" name="cmpref" value="${esc(p)}" ${p === c.reference ? "checked" : ""}> ${esc(compareLabel(p))}</label>`).join("")}
-        <div class="actions"><button class="btn primary" data-action="runCompare" ${c.selected.length < 2 || c.running ? "disabled" : ""}>Compare ${c.selected.length} flights</button> <button class="link" data-action="compareClear">clear</button>
-        <span class="hint">Each flight is analysed once; large logs take a few seconds the first time.</span></div></div>`
+        <div class="actions"><button class="btn primary" data-action="runCompare" ${c.selected.length < 2 || c.running ? "disabled" : ""}>${esc(t("compare-run", { n: c.selected.length }))}</button> <button class="link" data-action="compareClear">${esc(t("clear"))}</button>
+        <span class="hint">${esc(t("compare-hint"))}</span></div></div>`
     : "";
-  return head + `<div class="configgrid"><div>${picker}</div><div>${chosen}</div></div>` + (c.running ? busy("Analysing the flights…") : "") + (c.result ? compareResult(c.result) : "");
+  return head + `<div class="configgrid"><div>${picker}</div><div>${chosen}</div></div>` + (c.running ? busy(t("compare-analysing")) : "") + (c.result ? compareResult(c.result) : "");
 }
 
 function compareResult(r) {
@@ -3216,29 +3248,29 @@ function compareResult(r) {
     .map((a) => {
       const k = cards[a.index];
       const changes = a.changes.length
-        ? `<table class="changes"><tr><th>Parameter</th><th class="num">${esc(ref.label)}</th><th></th><th class="num">${esc(k.label)}</th></tr>${a.changes
+        ? `<table class="changes"><tr><th>${esc(t("fw-parameter"))}</th><th class="num">${esc(ref.label)}</th><th></th><th class="num">${esc(k.label)}</th></tr>${a.changes
             .map(([n, b, v]) => `<tr><td class="mono">${esc(n)}</td><td class="num">${b === null ? "–" : fmt(b)}</td><td class="arrow">→</td><td class="num new">${v === null ? "–" : fmt(v)}</td></tr>`)
             .join("")}</table>`
-        : `<p class="muted">No tuning parameters changed.</p>`;
-      return `<div class="card"><h2>${esc(k.label)} <span class="muted">against ${esc(ref.label)}</span></h2>
+        : `<p class="muted">${esc(t("compare-no-changes"))}</p>`;
+      return `<div class="card"><h2>${esc(k.label)} <span class="muted">${esc(t("compare-against", { ref: ref.label }))}</span></h2>
         <ul class="plain">${a.findings.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
-        <h3>What changed</h3>${changes}</div>`;
+        <h3>${esc(t("compare-what-changed"))}</h3>${changes}</div>`;
     })
     .join("");
   const val = (v, digits = 0, unit = "") => (v === null || v === undefined ? "–" : `${num(v, digits)}${unit}`);
   const axisVal = (k, axis, field, digits = 0, unit = "") => val(k.axes.find((a) => a.axis === axis)?.[field], digits, unit);
   const rows = [
-    ["Flight time", (k) => minutes(k.flight_s)],
-    ["Vibration", (k) => val(k.vibration, 0, " m/s²")],
-    ["Gyro noise before → after filters", (k) => `${val(k.noise_pre, 1)} → ${val(k.noise_post, 1)} deg/s`],
-    ["Motor noise in hover", (k) => val(k.hover_hz, 0, " Hz")],
-    ["Hover throttle", (k) => val(k.hover_throttle === null ? null : k.hover_throttle * 100, 0, "%")],
-    ["Motor outputs apart", (k) => val(k.motor_spread_pct, 0, "%")],
-    ...["roll", "pitch", "yaw"].map((ax) => [`${ax[0].toUpperCase()}${ax.slice(1)}: overshoot, delay`, (k) => `${axisVal(k, ax, "overshoot_pct", 0, "%")}, ${axisVal(k, ax, "delay_ms", 0, " ms")}`]),
+    [t("compare-row-time"), (k) => minutes(k.flight_s)],
+    [t("history-vibration"), (k) => val(k.vibration, 0, " " + t("unit-ms2"))],
+    [t("compare-row-noise"), (k) => `${val(k.noise_pre, 1)} → ${val(k.noise_post, 1)} ${t("unit-degs")}`],
+    [t("compare-row-hover-hz"), (k) => (k.hover_hz === null || k.hover_hz === undefined ? "–" : t("unit-hz", { v: num(k.hover_hz, 0) }))],
+    [t("compare-row-hover-throttle"), (k) => val(k.hover_throttle === null ? null : k.hover_throttle * 100, 0, "%")],
+    [t("compare-row-spread"), (k) => val(k.motor_spread_pct, 0, "%")],
+    ...["roll", "pitch", "yaw"].map((ax) => [t("compare-row-axis", { axis: t(`axis-${ax}-cap`) }), (k) => `${axisVal(k, ax, "overshoot_pct", 0, "%")}, ${axisVal(k, ax, "delay_ms", 0, " " + t("unit-ms"))}`]),
   ];
-  const table = `<div class="card"><h2>Side by side</h2><div class="scroll-x"><table>
-    <tr><th></th>${cards.map((k, i) => `<th class="num">${esc(k.label)}${i === r.reference ? `<div class="muted">reference</div>` : ""}${k.autotune ? `<div class="muted">AutoTune</div>` : ""}</th>`).join("")}</tr>
-    ${rows.map(([label, get]) => `<tr><td>${esc(label)}</td>${cards.map((k) => `<td class="num">${get(k)}</td>`).join("")}</tr>`).join("")}
+  const table = `<div class="card"><h2>${esc(t("compare-side-by-side"))}</h2><div class="scroll-x"><table>
+    <tr><th></th>${cards.map((k, i) => `<th class="num">${esc(k.label)}${i === r.reference ? `<div class="muted">${esc(t("compare-reference-chip"))}</div>` : ""}${k.autotune ? `<div class="muted">AutoTune</div>` : ""}</th>`).join("")}</tr>
+    ${rows.map(([label, get]) => `<tr><td>${esc(label)}</td>${cards.map((k) => `<td class="num">${esc(get(k))}</td>`).join("")}</tr>`).join("")}
   </table></div></div>`;
   const plots = [r.noise_svg, r.steps_svg].filter(Boolean).map((svg) => `<div class="card"><div class="plot">${svg}</div></div>`).join("");
   return against + table + plots;
@@ -3591,12 +3623,12 @@ function modal() {
         <div class="actions"><button class="btn primary" data-action="go" data-view="connection">${esc(t("connect-ellipsis"))}</button><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
       break;
     case "delete":
-      body = `<p>This permanently removes ${m.id === null ? "every log" : "the log"} from the flight controller's SD card. It can't be undone; download anything you want to keep first.</p>
-        ${m.id === null ? "" : `<p class="muted">Single logs are deleted as files over MAVLink FTP. The vehicle numbers logs from the oldest one, so the others may get new numbers.</p>`}
-        ${m.newest ? `<div class="banner warn">This is the newest log. The flight controller keeps it open after disarming, and deleting an open file can corrupt the SD card, so ArduTune reboots the flight controller first, reconnects and then deletes it.</div>` : ""}
-        ${state.vehicle?.armed ? `<div class="banner fail">The vehicle is armed. Disarm it first.</div>` : ""}
-        <div class="actions"><button class="btn destroy" data-action="confirmDelete" ${state.vehicle?.armed ? "disabled" : ""}>${m.id === null ? "Erase all" : m.newest ? "Reboot and delete" : "Delete"}</button>
-        <button class="btn" data-action="closeModal">Cancel</button></div>`;
+      body = `<p>${esc(t(m.id === null ? "vlogs-erase-body" : "vlogs-delete-body"))}</p>
+        ${m.id === null ? "" : `<p class="muted">${esc(t("vlogs-delete-ftp"))}</p>`}
+        ${m.newest ? `<div class="banner warn">${esc(t("vlogs-delete-newest"))}</div>` : ""}
+        ${state.vehicle?.armed ? `<div class="banner fail">${esc(t("vlogs-armed"))}</div>` : ""}
+        <div class="actions"><button class="btn destroy" data-action="confirmDelete" ${state.vehicle?.armed ? "disabled" : ""}>${esc(t(m.id === null ? "vlogs-erase-all-btn" : m.newest ? "vlogs-reboot-delete" : "delete"))}</button>
+        <button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
       break;
     case "fw-loading":
       body = busy(t("fw-checking"));

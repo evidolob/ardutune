@@ -161,7 +161,7 @@ pub async fn flight_history<R: Runtime>(app: AppHandle<R>) -> CmdResult<Vec<Vehi
                     let d = Drone { board: Some(b.board.clone()), ..Drone::new(None, Some(b.serial.clone())) };
                     (Some(b.serial.clone()), true, d.label(), false, Some(b.board.clone()))
                 }
-                (None, None) => (None, false, "Unknown flight controller".to_owned(), false, None),
+                (None, None) => (None, false, ardutune_core::t!("history-unknown-fc"), false, None),
             };
             let flight = Flight {
                 path: path.display().to_string(),

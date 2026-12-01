@@ -30,7 +30,7 @@ const LOW_HOVER: f64 = 0.15;
 #[derive(Debug, Clone, Serialize)]
 pub struct Step {
     pub id: &'static str,
-    pub title: &'static str,
+    pub title: String,
     /// "done", "todo", "optional" or "unknown".
     pub state: &'static str,
     pub detail: String,
@@ -152,9 +152,9 @@ pub fn view(param: impl Fn(&str) -> Option<f64>, prop_in: Option<f64>, log: Opti
     // The tuning path.
     let initial = prop.and_then(|v| tune::initial_tune(p, v, None, None).ok());
     let initial_state = match &initial {
-        Some(t) if t.changes.is_empty() => ("done", format!("The vehicle has the starting values for {}-inch props.", fmt(prop.unwrap_or(0.0)))),
-        Some(t) => ("todo", format!("{} value(s) differ from the starting values for {}-inch props.", t.changes.len(), fmt(prop.unwrap_or(0.0)))),
-        None => ("unknown", "Enter the prop size to compare with the starting values.".to_owned()),
+        Some(t) if t.changes.is_empty() => ("done", crate::t!("autotune-vehicle-has-starting-values", v1 = (fmt(prop.unwrap_or(0.0))).to_string())),
+        Some(t) => ("todo", crate::t!("autotune-value-s-differ-from", v1 = (t.changes.len()).to_string(), v2 = (fmt(prop.unwrap_or(0.0))).to_string())),
+        None => ("unknown", crate::t!("autotune-enter-prop-size-compare")),
     };
     let notch = p("INS_HNTCH_ENABLE") == Some(1.0) && p("INS_HNTCH_MODE").is_some_and(|m| m != 0.0);
     let quik = quiktune(p);
@@ -162,41 +162,33 @@ pub fn view(param: impl Fn(&str) -> Option<f64>, prop_in: Option<f64>, log: Opti
     let ready = hover_mode && (switches.autotune.is_some() || !switches.autotune_mode.is_empty());
     let log_result = log.map(log_result);
     let steps = vec![
-        Step { id: "initial", title: "Starting values", state: initial_state.0, detail: initial_state.1, view: "tune" },
+        Step { id: "initial", title: crate::t!("autotune-starting-values"), state: initial_state.0, detail: initial_state.1, view: "tune" },
         Step {
             id: "notch",
-            title: "Noise filter",
+            title: crate::t!("autotune-noise-filter"),
             state: if notch { "done" } else { "todo" },
-            detail: if notch {
-                "The harmonic notch filter is on.".to_owned()
-            } else {
-                "Fly a hover, open its log and set the harmonic notch from it (Filters).".to_owned()
-            },
+            detail: if notch { crate::t!("autotune-harmonic-notch-filter") } else { crate::t!("autotune-fly-hover-open-log") },
             view: "filters",
         },
         Step {
             id: "quiktune",
-            title: "QuikTune",
+            title: "QuikTune".to_owned(),
             state: if quik.enabled { "done" } else { "optional" },
-            detail: "Optional: a quick first tune of the rate gains while hovering, before AutoTune.".to_owned(),
+            detail: crate::t!("autotune-optional-quick-first-tune"),
             view: "autotune",
         },
         Step {
             id: "autotune",
-            title: "AutoTune",
+            title: "AutoTune".to_owned(),
             state: if log_result.as_ref().is_some_and(|l| !l.saved.is_empty()) { "done" } else { "todo" },
-            detail: if ready {
-                "A hover mode (Loiter or AltHold) and AutoTune are on switches: ready to fly the tune.".to_owned()
-            } else {
-                "Put Loiter or AltHold, and AutoTune, on switches (checks below).".to_owned()
-            },
+            detail: if ready { crate::t!("autotune-hover-mode-loiter-althold") } else { crate::t!("autotune-put-loiter-althold-autotune") },
             view: "autotune",
         },
         Step {
             id: "log",
-            title: "Check the result",
+            title: crate::t!("autotune-check-result"),
             state: if log_result.as_ref().is_some_and(|l| l.ran) { "done" } else { "todo" },
-            detail: "Open the AutoTune flight's log: what was saved, and the step response before and after (PIDs).".to_owned(),
+            detail: crate::t!("autotune-open-autotune-flight-s"),
             view: "pid",
         },
     ];
@@ -204,87 +196,47 @@ pub fn view(param: impl Fn(&str) -> Option<f64>, prop_in: Option<f64>, log: Opti
     // Checks before flying.
     let mut checks = Vec::new();
     if !hover_mode {
-        let mut c = check(
-            "althold",
-            Status::Fail,
-            "Neither Loiter nor AltHold is on the flight mode switch",
-            "AutoTune is started from a hover that holds its height. From Loiter (or PosHold) it also holds position, so it doesn't drift with the wind while it twitches; AltHold works without GPS. Set a mode switch position to one of them (RC channels page).",
-        );
+        let mut c = check("althold", Status::Fail, crate::t!("autotune-neither-loiter-nor-althold"), crate::t!("autotune-autotune-started-from-hover"));
         c.view = Some("rc");
         checks.push(c);
     } else if switches.position_hold.is_empty() {
-        let mut c = check(
-            "loiter",
-            Status::Info,
-            "Loiter isn't on the flight mode switch",
-            "Started from AltHold, AutoTune doesn't hold position: it drifts with the wind and every correction pauses it, which makes the tune longer. Started from Loiter (or PosHold) with a good GPS fix, it holds position itself.",
-        );
+        let mut c = check("loiter", Status::Info, crate::t!("autotune-loiter-isn-t-flight"), crate::t!("autotune-started-from-althold-autotune"));
         c.view = Some("rc");
         checks.push(c);
     }
     if switches.autotune.is_none() && switches.autotune_mode.is_empty() {
-        let mut c = check(
-            "switch",
-            Status::Fail,
-            "AutoTune isn't on a switch",
-            "Put AutoTune on a two- or three-position switch: high starts the tune, low stops it and brings back the old gains.",
-        );
+        let mut c = check("switch", Status::Fail, crate::t!("autotune-autotune-isn-t-switch"), crate::t!("autotune-put-autotune-two-three"));
         c.switch = Some(AUTOTUNE_SWITCH);
         checks.push(c);
     }
     if !notch {
-        let mut c = check(
-            "notch",
-            Status::Warn,
-            "The harmonic notch filter is off",
-            "AutoTune pushes the gains as high as the noise allows. Without the notch, motor noise limits them, or the tune oscillates. Set it from a hover log first.",
-        );
+        let mut c = check("notch", Status::Warn, crate::t!("autotune-harmonic-notch-filter-off"), crate::t!("autotune-autotune-pushes-gains-high"));
         c.view = Some("filters");
         checks.push(c);
     }
     if p("MOT_BAT_VOLT_MAX").is_some_and(|v| v <= 0.0) {
-        let mut c = check(
-            "voltage",
-            Status::Warn,
-            "Battery voltage compensation is off",
-            "Without it the gains AutoTune finds on a full pack are too strong on an empty one. Initial tune sets MOT_BAT_VOLT_MAX and MOT_BAT_VOLT_MIN from the pack.",
-        );
+        let mut c = check("voltage", Status::Warn, crate::t!("autotune-battery-voltage-compensation-off"), crate::t!("autotune-without-gains-autotune-finds"));
         c.view = Some("tune");
         checks.push(c);
     }
     if let Some(t) = &initial {
         if t.changes.iter().any(|c| c.name == "MOT_THST_EXPO") {
-            let mut c = check(
-                "expo",
-                Status::Warn,
-                "The thrust curve doesn't match the prop size",
-                "A wrong MOT_THST_EXPO makes the motors respond unevenly across the throttle range, which AutoTune can't tune around. Initial tune sets it.",
-            );
+            let mut c = check("expo", Status::Warn, crate::t!("autotune-thrust-curve-doesn-t"), crate::t!("autotune-wrong-mot-thst-expo"));
             c.view = Some("tune");
             checks.push(c);
         }
     }
     if p("MOT_SPIN_MIN").is_some_and(|v| v < 0.05) {
-        checks.push(check(
-            "spin",
-            Status::Warn,
-            "Spin minimum is very low",
-            "AutoTune's twitches drop some motors to minimum; below about 0.05 they can stall or desync. Raise MOT_SPIN_MIN (Frame and hardware).",
-        ));
+        checks.push(check("spin", Status::Warn, crate::t!("autotune-spin-minimum-very-low"), crate::t!("autotune-autotune-s-twitches-drop")));
     }
     if large {
         let filters: Vec<ParamChange> = ["ATC_RAT_RLL_FLTT", "ATC_RAT_RLL_FLTD", "ATC_RAT_PIT_FLTT", "ATC_RAT_PIT_FLTD"]
             .iter()
             .filter(|n| p(n).is_some_and(|v| v > 10.0))
-            .filter_map(|n| change(p, n, 10.0, "10 Hz for props of 13 inches and more (ArduPilot's AutoTune advice)"))
+            .filter_map(|n| change(p, n, 10.0, crate::t!("autotune-hz-props-inches-more")))
             .collect();
         if !filters.is_empty() {
-            let mut c = check(
-                "large_filters",
-                Status::Warn,
-                "Rate filters are above 10 Hz for large props",
-                "ArduPilot's AutoTune page asks for 10 Hz roll and pitch target and D filters on props of 13 inches and more.",
-            );
+            let mut c = check("large_filters", Status::Warn, crate::t!("autotune-rate-filters-above-hz"), crate::t!("autotune-ardupilot-s-autotune-page"));
             c.changes = filters;
             checks.push(c);
         }
@@ -293,23 +245,13 @@ pub fn view(param: impl Fn(&str) -> Option<f64>, prop_in: Option<f64>, log: Opti
         checks.push(check(
             "hover_low",
             Status::Warn,
-            "It hovers near the bottom of the throttle range",
-            format!(
-                "The learned hover throttle is {} (MOT_THST_HOVER). AutoTune's twitches then drive some motors to the minimum, \
-                 where they respond slowly or stop, and the controller has little room left. Heavier batteries, smaller props or \
-                 lower-KV motors bring the hover up; at least make sure MOT_SPIN_MIN keeps every motor turning firmly.",
-                fmt(hover)
-            ),
+            crate::t!("autotune-hovers-near-bottom-throttle"),
+            crate::t!("autotune-learned-hover-throttle-mot", v1 = (fmt(hover)).to_string()),
         ));
     }
     let logs = logging::view(p);
     if logs.mode != logging::Mode::Tuning {
-        let mut c = check(
-            "logging",
-            Status::Warn,
-            "Switch to tuning logs for the AutoTune flight",
-            "With them, the log shows the step response before and after, and the noise, so the tune can be checked. Switch back to normal logs when tuning is finished.",
-        );
+        let mut c = check("logging", Status::Warn, crate::t!("autotune-switch-tuning-logs-autotune"), crate::t!("autotune-them-log-shows-step"));
         c.changes = logs.tuning;
         checks.push(c);
     }
@@ -324,30 +266,35 @@ pub fn view(param: impl Fn(&str) -> Option<f64>, prop_in: Option<f64>, log: Opti
     let note = match prop {
         Some(v) => {
             let aggr = aggressiveness(v);
-            recommended.extend(change(p, "AUTOTUNE_AGGR", aggr, if large { "0.075 for a large, more flexible frame" } else { "ArduPilot's default 0.1" }));
-            recommended.extend(change(p, "AUTOTUNE_AXES", 7.0, "Roll, pitch and yaw"));
+            recommended.extend(change(
+                p,
+                "AUTOTUNE_AGGR",
+                aggr,
+                if large { crate::t!("autotune-large-more-flexible-frame") } else { crate::t!("autotune-ardupilot-s-default") },
+            ));
+            recommended.extend(change(p, "AUTOTUNE_AXES", 7.0, crate::t!("autotune-roll-pitch-yaw")));
             if large {
-                "Large props: a gentler AutoTune (0.075), and the tune may need more than one pack. If a pack doesn't last the whole tune, tune one axis per flight: set Axes to Roll, fly and save, then Pitch, then Yaw.".to_owned()
+                crate::t!("autotune-large-props-gentler-autotune")
             } else {
-                "ArduPilot's defaults suit this size: full aggressiveness and all three axes in one flight (about 5-10 minutes of twitching).".to_owned()
+                crate::t!("autotune-ardupilot-s-defaults-suit")
             }
         }
-        None => "Enter the prop size for settings that suit the vehicle.".to_owned(),
+        None => crate::t!("autotune-enter-prop-size-settings"),
     };
 
     // After a tune: the docs' "too stiff" reductions and the throttle mix for large props.
     let mut after = Vec::new();
     for n in ["ATC_ANG_RLL_P", "ATC_ANG_PIT_P", "ATC_ANG_YAW_P"] {
         if p(n).is_some_and(|v| v > 10.0) {
-            after.extend(change(p, n, 6.0, "Softer response if the tune feels too stiff (keep the high value on small aerobatic quads)"));
+            after.extend(change(p, n, 6.0, crate::t!("autotune-softer-response-if-tune")));
         }
     }
     if p("ATC_RAT_YAW_P").is_some_and(|v| v > 1.0) {
-        after.extend(change(p, "ATC_RAT_YAW_P", 0.5, "Softer yaw if it feels too stiff"));
-        after.extend(change(p, "ATC_RAT_YAW_I", 0.05, "Yaw I at a tenth of yaw P"));
+        after.extend(change(p, "ATC_RAT_YAW_P", 0.5, crate::t!("autotune-softer-yaw-if-feels")));
+        after.extend(change(p, "ATC_RAT_YAW_I", 0.05, crate::t!("autotune-yaw-i-tenth-yaw")));
     }
     if large && p("ATC_THR_MIX_MAX").is_some_and(|v| v < 0.9) {
-        after.extend(change(p, "ATC_THR_MIX_MAX", 0.9, "Less pitch overshoot in AltHold on large props, after a good tune"));
+        after.extend(change(p, "ATC_THR_MIX_MAX", 0.9, crate::t!("autotune-less-pitch-overshoot-althold")));
     }
 
     let readiness = if checks.iter().any(|c| c.status == Status::Fail) {
@@ -369,8 +316,8 @@ fn quiktune(p: Param) -> QuikTune {
     let channel = channel_with(p, function);
     if p("QUIK_ENABLE").is_some() {
         let enabled = p("QUIK_ENABLE") == Some(1.0);
-        let mut changes: Vec<ParamChange> = change(p, "QUIK_ENABLE", 1.0, "Turn QuikTune on").into_iter().collect();
-        changes.extend(change(p, "QUIK_AXES", 7.0, "Tune roll, pitch and yaw"));
+        let mut changes: Vec<ParamChange> = change(p, "QUIK_ENABLE", 1.0, crate::t!("autotune-turn-quiktune")).into_iter().collect();
+        changes.extend(change(p, "QUIK_AXES", 7.0, crate::t!("autotune-tune-roll-pitch-yaw")));
         return QuikTune { availability: "builtin", enabled, channel, function, changes };
     }
     match p("SCR_ENABLE") {
@@ -380,7 +327,7 @@ fn quiktune(p: Param) -> QuikTune {
             enabled: false,
             channel,
             function,
-            changes: change(p, "SCR_ENABLE", 1.0, "Turn Lua scripting on (after a reboot), to run the QuikTune script").into_iter().collect(),
+            changes: change(p, "SCR_ENABLE", 1.0, crate::t!("autotune-turn-lua-scripting-after")).into_iter().collect(),
         },
         None => QuikTune { availability: "unsupported", enabled: false, channel, function, changes: vec![] },
     }
