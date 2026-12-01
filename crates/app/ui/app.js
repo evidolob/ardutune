@@ -203,7 +203,7 @@ const esc = (s) =>
 const fmt = (v) => (v === null || v === undefined ? "–" : String(Number(Number(v).toPrecision(6))));
 /** A measured number for reading: a decimal comma in Ukrainian. (Parameter values, `fmt`, keep the point.) */
 const num = (v, digits = 0) => (v === null || v === undefined ? "–" : LANG === "uk" ? Number(v).toFixed(digits).replace(".", ",") : Number(v).toFixed(digits));
-const ms = (v) => (v === null || v === undefined ? "–" : `${num(v)} ms`);
+const ms = (v) => (v === null || v === undefined ? "–" : t("unit-ms-value", { v: num(v) }));
 const chip = (kind, text = null) => `<span class="chip ${esc(kind)}">${esc(text ?? t(`status-${kind}`))}</span>`;
 const list = (items) => (items?.length ? `<ul class="plain">${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : "");
 const stat = (label, value, sub = "") =>
@@ -1431,70 +1431,69 @@ function welcome() {
 }
 
 function overview() {
-  if (state.loadingLog) return busy(`Reading ${state.loadingLog}…`);
+  if (state.loadingLog) return busy(t("ov-reading", { file: state.loadingLog }));
   const l = state.log;
   const r = l.readiness;
-  const areas = [
-    ["general", "General"],
-    ["vibration", "Vibration"],
-    ["filters", "Filters"],
-    ["pid", "PID"],
-  ];
-  const readyChip = (ok) => (ok ? chip("pass", "ready") : chip("fail", "not yet"));
+  const areas = ["general", "vibration", "filters", "pid"];
+  const readyChip = (ok) => (ok ? chip("pass", t("badge-ready")) : chip("fail", t("ov-not-yet")));
   return `
     <h1>${esc(l.file_name)}</h1>
-    <p class="lead">Log readiness: does this flight have what filter and PID tuning need?</p>
+    <p class="lead">${esc(t("ov-lead"))}</p>
     <div class="stats">
-      ${l.vehicle ? stat("Vehicle", esc(l.vehicle.label), l.vehicle.named ? esc(l.vehicle.board) : "") : ""}
-      ${stat("Firmware", esc(r.firmware ?? "unknown").replace(/ \(.*\)$/, ""), esc(r.firmware?.match(/\((.*)\)/)?.[1] ?? ""))}
-      ${stat("Flight", `${num(l.flight_s)} s`, `${l.flight_periods} period(s) · log ${num(r.log_duration_s)} s`)}
-      ${stat("File", `${num(l.size_mb, 1)} MB`, `${l.messages.toLocaleString()} messages`)}
-      ${stat("Filter tuning", readyChip(r.filter_ready))}
-      ${stat("PID tuning", readyChip(r.pid_ready))}
+      ${l.vehicle ? stat(t("vehicle"), esc(l.vehicle.label), l.vehicle.named ? esc(l.vehicle.board) : "") : ""}
+      ${stat(t("fw-firmware"), esc(r.firmware ?? t("unknown")).replace(/ \(.*\)$/, ""), esc(r.firmware?.match(/\((.*)\)/)?.[1] ?? ""))}
+      ${stat(t("history-flight"), esc(t("unit-s", { v: num(l.flight_s) })), esc(t("ov-periods", { n: l.flight_periods, log: num(r.log_duration_s) })))}
+      ${stat(t("ov-file"), esc(t("unit-mb", { v: num(l.size_mb, 1) })), esc(t("ov-messages", { n: l.messages.toLocaleString(LANG) })))}
+      ${stat(t("ov-filter-tuning"), readyChip(r.filter_ready))}
+      ${stat(t("ov-pid-tuning"), readyChip(r.pid_ready))}
     </div>
-    ${l.truncated || l.corrupt_dropped ? `<div class="banner warn">The log is ${l.truncated ? "truncated" : "partly corrupt"}${l.corrupt_dropped ? ` (${l.corrupt_dropped} damaged records dropped)` : ""}. Results may be incomplete.</div>` : ""}
+    ${
+      l.truncated || l.corrupt_dropped
+        ? `<div class="banner warn">${esc(l.truncated ? t("ov-truncated") : t("ov-corrupt"))}${l.corrupt_dropped ? " " + esc(t("ov-dropped", { n: l.corrupt_dropped })) : ""} ${esc(t("ov-incomplete"))}</div>`
+        : ""
+    }
     ${recommendations(r)}
     <div class="card">
       ${areas
-        .map(([area, title]) => {
+        .map((area) => {
           const checks = r.checks.filter((c) => c.area === area);
           if (!checks.length) return "";
-          return `<h2 style="margin-top:6px">${title}</h2><ul class="checks">${checks
+          return `<h2 style="margin-top:6px">${esc(t(`ov-area-${area}`))}</h2><ul class="checks">${checks
             .map((c) => `<li><div>${chip(c.status)}</div><div><div class="title">${esc(c.title)}</div>${c.detail ? `<div class="detail">${esc(c.detail)}</div>` : ""}</div></li>`)
             .join("")}</ul>`;
         })
         .join("")}
     </div>
-    ${r.flight_plan.length ? `<div class="card"><h2>Next test flight</h2><ol>${r.flight_plan.map((s) => `<li>${esc(s)}</li>`).join("")}</ol></div>` : ""}`;
+    ${r.flight_plan.length ? `<div class="card"><h2>${esc(t("ov-next-flight"))}</h2><ol>${r.flight_plan.map((s) => `<li>${esc(s)}</li>`).join("")}</ol></div>` : ""}`;
 }
 
 function recommendations(r) {
   if (!r.recommended_params.length) return "";
   return `<div class="card">
-    <h2>Set these before the next flight</h2>
-    <table><tr><th>Parameter</th><th class="num">In log</th><th class="num">Set to</th><th>Why</th></tr>
+    <h2>${esc(t("ov-set-before"))}</h2>
+    <table><tr><th>${esc(t("fw-parameter"))}</th><th class="num">${esc(t("ov-in-log"))}</th><th class="num">${esc(t("ov-set-to"))}</th><th>${esc(t("ov-why"))}</th></tr>
     ${r.recommended_params
       .map((p) => `<tr><td class="mono">${esc(p.name)}</td><td class="num">${p.current === null ? "–" : fmt(p.current)}</td><td class="num new">${fmt(p.value)}</td><td>${esc(p.reason)}</td></tr>`)
       .join("")}</table>
-    <div class="actions"><button class="btn primary" data-action="write" data-source="readiness" data-title="logging for tuning">Write to vehicle…</button>
-    <span class="hint">Checked again against the vehicle's current values first.</span></div>
+    <div class="actions"><button class="btn primary" data-action="write" data-source="readiness" data-title="${esc(t("ov-logging-title"))}">${esc(t("write-to-vehicle"))}</button>
+    <span class="hint">${esc(t("ov-checked-again"))}</span></div>
   </div>`;
 }
 
 /** Shared loading / error wrapper for the analysis views. */
 function analysisView(kind, render) {
   const a = state.analyses[kind];
-  if (!a || a.loading) return busy("Analysing…");
-  if (a.error)
-    return `<div class="banner warn">${esc(a.error)}</div><button class="btn" data-action="retry" data-kind="${kind}">Try again</button>`;
+  if (!a || a.loading) return busy(t("analysing"));
+  if (a.error) return `<div class="banner warn">${esc(a.error)}</div><button class="btn" data-action="retry" data-kind="${kind}">${esc(t("try-again"))}</button>`;
   return render(a.data.report, a.data.svg);
 }
 
 function findingBlock(f, n) {
+  const level = ["high", "medium", "low"].includes(f.confidence) ? t(`confidence-${f.confidence}`) : f.confidence;
   return `<div class="finding ${esc(f.confidence)}">
-    <div>${n ? `${n}. ` : ""}${chip(f.confidence === "high" ? "fail" : f.confidence === "medium" ? "warn" : "info", f.confidence)} <span class="title">${esc(f.title)}</span></div>
+    <div>${n ? `${n}. ` : ""}${chip(f.confidence === "high" ? "fail" : f.confidence === "medium" ? "warn" : "info", level)} <span class="title">${esc(f.title)}</span></div>
     ${list(f.evidence)}
-    ${f.advice ? `<div class="advice"><b>What to do:</b> ${esc(f.advice)}</div>` : ""}
+    ${f.advice ? `<div class="advice"><b>${esc(t("what-to-do"))}</b> ${esc(f.advice)}</div>` : ""}
   </div>`;
 }
 
@@ -1502,74 +1501,78 @@ function diagnoseView(d) {
   const incidents = d.incidents
     .map(
       (inc, i) => `<div class="card">
-      <h2>Incident ${i + 1}${inc.mode ? ` · ${esc(inc.mode)}` : ""}</h2>
+      <h2>${esc(t("diag-incident", { n: i + 1 }))}${inc.mode ? ` · ${esc(inc.mode)}` : ""}</h2>
       <p>${esc(inc.summary)}</p>
-      ${inc.findings.length ? `<h2 style="margin-top:18px">Likely causes, most likely first</h2>${inc.findings.map((f, j) => findingBlock(f, j + 1)).join("")}` : ""}
-      <h2 style="margin-top:18px">Timeline</h2>
-      <table>${inc.timeline.map((e) => `<tr><td class="num" style="width:90px">${num(e.time_s, 2)} s</td><td>${esc(e.text)}</td></tr>`).join("")}</table>
-      ${inc.ruled_out.length ? `<h2 style="margin-top:18px">Ruled out</h2>${list(inc.ruled_out)}` : ""}
+      ${inc.findings.length ? `<h2 style="margin-top:18px">${esc(t("diag-causes"))}</h2>${inc.findings.map((f, j) => findingBlock(f, j + 1)).join("")}` : ""}
+      <h2 style="margin-top:18px">${esc(t("diag-timeline"))}</h2>
+      <table>${inc.timeline.map((e) => `<tr><td class="num" style="width:90px">${esc(t("unit-s", { v: num(e.time_s, 2) }))}</td><td>${esc(e.text)}</td></tr>`).join("")}</table>
+      ${inc.ruled_out.length ? `<h2 style="margin-top:18px">${esc(t("diag-ruled-out"))}</h2>${list(inc.ruled_out)}` : ""}
     </div>`,
     )
     .join("");
   return `
-    <h1>Crash diagnosis</h1>
-    <p class="lead">Losses of control and in-flight log ends, with their likely causes.</p>
-    ${d.incidents.length ? incidents : `<div class="banner pass">No loss of control or crash found in this log.</div>`}
-    ${d.warnings.length ? `<div class="card"><h2>Other problems in this flight</h2>${d.warnings.map((w) => findingBlock(w)).join("")}</div>` : ""}`;
+    <h1>${esc(navLabel("diagnose"))}</h1>
+    <p class="lead">${esc(t("diag-lead"))}</p>
+    ${d.incidents.length ? incidents : `<div class="banner pass">${esc(t("diag-none"))}</div>`}
+    ${d.warnings.length ? `<div class="card"><h2>${esc(t("diag-other"))}</h2>${d.warnings.map((w) => findingBlock(w)).join("")}</div>` : ""}`;
 }
 
 function peakClass(c, blades = null) {
   switch (c.kind) {
     case "motor_harmonic":
-      return `Motor harmonic ${c.harmonic}${c.harmonic === blades ? " · blade pass" : ""}${c.tracks_rpm === true ? " (tracks RPM)" : ""}`;
+      return `${t("peak-motor", { n: c.harmonic })}${c.harmonic === blades ? " · " + t("peak-blade-pass") : ""}${c.tracks_rpm === true ? " " + t("peak-tracks-rpm") : ""}`;
     case "fixed_frequency":
-      return "Fixed frequency (frame resonance?)";
+      return t("peak-fixed");
     case "control_band":
-      return "Control-band motion";
+      return t("peak-control");
     default:
-      return "Unclassified";
+      return t("peak-unclassified");
   }
 }
 
 function noiseView(r, svg) {
-  const yesNo = (v) => (v === true ? chip("pass", "yes") : v === false ? chip("warn", "no") : "–");
+  const yesNo = (v) => (v === true ? chip("pass", t("yes")) : v === false ? chip("warn", t("no")) : "–");
   const reduction = r.noise_rms_post ? 20 * Math.log10(r.noise_rms_pre / Math.max(r.noise_rms_post, 1e-9)) : null;
+  const hz = (v) => t("unit-hz", { v: num(v) });
+  const db = (v) => t("unit-db", { v: num(v) });
+  const degs = (v) => `${num(v, 1)} ${t("unit-degs")}`;
+  const axis = (a) => (["roll", "pitch", "yaw"].includes(a) ? t(`axis-${a}`) : a);
   return `
-    <h1>Gyro noise</h1>
-    <p class="lead">${r.source === "raw_imu" ? "Raw IMU" : "Batch sampler"} data at ${num(r.sample_rate_hz)} Hz, ${esc(r.selection)}.</p>
+    <h1>${esc(t("noise-title"))}</h1>
+    <p class="lead">${esc(t(r.source === "raw_imu" ? "noise-lead-raw" : "noise-lead-batch", { rate: num(r.sample_rate_hz), selection: r.selection }))}</p>
     <div class="stats">
-      ${stat("Noise before filters", `${num(r.noise_rms_pre, 1)} °/s`, "above 30 Hz, RMS")}
-      ${r.noise_rms_post !== null ? stat("After filters", `${num(r.noise_rms_post, 1)} °/s`, `${num(reduction)} dB less`) : ""}
-      ${r.hover_motor_hz ? stat("Motor speed at hover", `${num(r.hover_motor_hz)} Hz`, r.hover_motor_hz_by_motor.map(([m, f]) => `M${m} ${num(f)}`).join(" · ")) : ""}
+      ${stat(t("noise-before"), esc(degs(r.noise_rms_pre)), esc(t("noise-above-30")))}
+      ${r.noise_rms_post !== null ? stat(t("noise-after"), esc(degs(r.noise_rms_post)), esc(t("noise-db-less", { v: num(reduction) }))) : ""}
+      ${r.hover_motor_hz ? stat(t("noise-motor-hover"), esc(hz(r.hover_motor_hz)), r.hover_motor_hz_by_motor.map(([m, f]) => `M${m} ${num(f)}`).join(" · ")) : ""}
     </div>
-    ${r.findings.length ? `<div class="card"><h2>Findings</h2>${list(r.findings)}</div>` : ""}
+    ${r.findings.length ? `<div class="card"><h2>${esc(t("noise-findings"))}</h2>${list(r.findings)}</div>` : ""}
     ${svg ? `<div class="plot">${svg}</div>` : ""}
-    <div class="card"><h2>Noise peaks</h2>
+    <div class="card"><h2>${esc(t("noise-peaks"))}</h2>
       ${
         r.peaks.length
-          ? `<table><tr><th class="num">Freq</th><th class="num">Above floor</th><th>Axis</th><th>What</th><th class="num">Filters remove</th><th>Notched</th></tr>
+          ? `<table><tr><th class="num">${esc(t("noise-freq"))}</th><th class="num">${esc(t("noise-above-floor"))}</th><th>${esc(t("noise-axis"))}</th><th>${esc(t("noise-what"))}</th><th class="num">${esc(t("noise-filters-remove"))}</th><th>${esc(t("noise-notched"))}</th></tr>
         ${r.peaks
           .map(
-            (p) => `<tr><td class="num">${num(p.freq_hz)} Hz</td><td class="num">${num(p.prominence_db)} dB</td><td>${esc(p.axis)}</td><td>${esc(peakClass(p.class, r.blades))}</td>
-            <td class="num">${p.filter_reduction_db === null ? "–" : `${num(p.filter_reduction_db)} dB`}</td><td>${yesNo(p.notch_covered)}</td></tr>`,
+            (p) => `<tr><td class="num">${esc(hz(p.freq_hz))}</td><td class="num">${esc(db(p.prominence_db))}</td><td>${esc(axis(p.axis))}</td><td>${esc(peakClass(p.class, r.blades))}</td>
+            <td class="num">${p.filter_reduction_db === null ? "–" : esc(db(p.filter_reduction_db))}</td><td>${yesNo(p.notch_covered)}</td></tr>`,
           )
           .join("")}</table>`
-          : `<div class="muted">No peaks stand out.</div>`
+          : `<div class="muted">${esc(t("noise-no-peaks"))}</div>`
       }
     </div>
-    <div class="card"><h2>Harmonic notch</h2>
+    <div class="card"><h2>${esc(t("noise-notch"))}</h2>
       ${
         r.notches.length
           ? r.notches
               .map(
                 (n) =>
-                  `<div><code>${esc(n.name)}</code> ${esc(n.mode)} · centre ≈ ${n.hover_center_hz ? `${num(n.hover_center_hz)} Hz` : "?"} at hover · bandwidth ${n.bandwidth_hz ? `${num(n.bandwidth_hz)} Hz` : "?"} · harmonics ${n.harmonics.join(", ")}</div>`,
+                  `<div><code>${esc(n.name)}</code> ${esc(n.mode)} · ${esc(t("noise-notch-detail", { centre: n.hover_center_hz ? hz(n.hover_center_hz) : "?", bandwidth: n.bandwidth_hz ? hz(n.bandwidth_hz) : "?", harmonics: n.harmonics.join(", ") }))}</div>`,
               )
               .join("")
-          : `<div class="muted">None enabled.</div>`
+          : `<div class="muted">${esc(t("noise-notch-none"))}</div>`
       }
     </div>
-    ${r.notes.length ? `<div class="card"><h2>Notes</h2>${list(r.notes)}</div>` : ""}`;
+    ${r.notes.length ? `<div class="card"><h2>${esc(t("notes"))}</h2>${list(r.notes)}</div>` : ""}`;
 }
 
 function changesTable(changes, reasons = false) {
@@ -1583,71 +1586,66 @@ function changesTable(changes, reasons = false) {
 }
 
 function filtersView(r, svg) {
-  const row = (label, e, tag = "") =>
-    e
-      ? `<tr><td><b>${label}</b> ${tag}</td><td class="num">${num(e.noise_rms, 2)} °/s</td><td class="num">${num(e.lag_deg)}°</td><td class="num">${num(e.delay_ms, 1)} ms</td><td>${esc(e.description)}</td></tr>`
-      : "";
+  const cells = (e) => `<td class="num">${num(e.noise_rms, 2)} ${esc(t("unit-degs"))}</td><td class="num">${num(e.lag_deg)}°</td><td class="num">${esc(ms(e.delay_ms))}</td><td>${esc(e.description)}</td>`;
+  const row = (label, e, tag = "") => (e ? `<tr><td><b>${esc(label)}</b> ${tag}</td>${cells(e)}</tr>` : "");
   const n = r.frontier.length;
   const picks = [...new Set([0, 1, 2, 3, 4, 5].map((i) => Math.round((i * (n - 1)) / 5)))].filter((i) => n > 2 && i < n);
+  const write = (source, title, primary) =>
+    `<div class="actions"><button class="btn ${primary ? "primary" : ""}" data-action="write" data-source="${source}" data-title="${esc(title)}">${esc(t("write-to-vehicle"))}</button></div>`;
   return `
-    <h1>Gyro filters</h1>
-    <p class="lead">Your recorded noise run through ArduPilot's own filters: noise left above 45 Hz against the delay the filters add at ${num(r.lag_ref_hz)} Hz.</p>
+    <h1>${esc(t("filters-title"))}</h1>
+    <p class="lead">${esc(t("filters-lead", { hz: num(r.lag_ref_hz) }))}</p>
     ${
       r.validation
-        ? `<div class="banner ${r.validation.rms_error_db < 4 ? "pass" : "warn"}">Simulating your current filters reproduces the logged filtered gyro within ${num(r.validation.rms_error_db, 1)} dB (${num(r.validation.band_hz[0])}–${num(r.validation.band_hz[1])} Hz).</div>`
-        : `<div class="banner info">This log has no post-filter gyro data to check the simulation against.</div>`
+        ? `<div class="banner ${r.validation.rms_error_db < 4 ? "pass" : "warn"}">${esc(t("filters-validation", { db: num(r.validation.rms_error_db, 1), lo: num(r.validation.band_hz[0]), hi: num(r.validation.band_hz[1]) }))}</div>`
+        : `<div class="banner info">${esc(t("filters-no-validation"))}</div>`
     }
     <div class="card">
-      <table><tr><th></th><th class="num">Noise &gt;45 Hz</th><th class="num">Phase lag</th><th class="num">Delay</th><th>Settings</th></tr>
-        ${row("Current", r.current)}
-        ${row("Recommended", r.recommended, chip("pass", "same noise, less delay"))}
-        ${row("Quieter", r.quieter, chip("info", "less noise, same delay"))}
+      <table><tr><th></th><th class="num">${esc(t("filters-noise-45"))}</th><th class="num">${esc(t("filters-phase-lag"))}</th><th class="num">${esc(t("filters-delay"))}</th><th>${esc(t("filters-settings"))}</th></tr>
+        ${row(t("plot-current-ui"), r.current)}
+        ${row(t("plot-recommended-ui"), r.recommended, chip("pass", t("filters-same-noise")))}
+        ${row(t("plot-quieter-ui"), r.quieter, chip("info", t("filters-less-noise")))}
       </table>
     </div>
     ${
       r.recommended
-        ? `<div class="card"><h2>Recommended changes</h2>${changesTable(r.changes)}
-        <div class="actions"><button class="btn primary" data-action="write" data-source="filters" data-title="recommended filter settings">Write to vehicle…</button></div></div>`
-        : `<div class="banner pass">Your current filters are already a good balance: nothing gives the same noise with clearly less delay.</div>`
+        ? `<div class="card"><h2>${esc(t("filters-recommended-changes"))}</h2>${changesTable(r.changes)}${write("filters", t("filters-recommended-title"), true)}</div>`
+        : `<div class="banner pass">${esc(t("filters-already-good"))}</div>`
     }
-    ${
-      r.quieter_changes.length
-        ? `<div class="card"><h2>Quieter option</h2>${changesTable(r.quieter_changes)}
-        <div class="actions"><button class="btn" data-action="write" data-source="filters_quieter" data-title="quieter filter settings">Write to vehicle…</button></div></div>`
-        : ""
-    }
+    ${r.quieter_changes.length ? `<div class="card"><h2>${esc(t("filters-quieter-option"))}</h2>${changesTable(r.quieter_changes)}${write("filters_quieter", t("filters-quieter-title"), false)}</div>` : ""}
     ${svg ? `<div class="plot">${svg}</div>` : ""}
     ${
       picks.length
-        ? `<div class="card"><h2>Other trade-offs</h2><p class="muted" style="margin-top:0">From least delay to least noise.</p>
-        <table><tr><th class="num">Noise</th><th class="num">Lag</th><th class="num">Delay</th><th>Settings</th></tr>
-        ${picks.map((i) => r.frontier[i]).map((e) => `<tr><td class="num">${num(e.noise_rms, 2)} °/s</td><td class="num">${num(e.lag_deg)}°</td><td class="num">${num(e.delay_ms, 1)} ms</td><td>${esc(e.description)}</td></tr>`).join("")}
+        ? `<div class="card"><h2>${esc(t("filters-other"))}</h2><p class="muted" style="margin-top:0">${esc(t("filters-other-sub"))}</p>
+        <table><tr><th class="num">${esc(t("filters-noise"))}</th><th class="num">${esc(t("filters-lag"))}</th><th class="num">${esc(t("filters-delay"))}</th><th>${esc(t("filters-settings"))}</th></tr>
+        ${picks.map((i) => `<tr>${cells(r.frontier[i])}</tr>`).join("")}
         </table></div>`
         : ""
     }
-    ${r.notes.length ? `<div class="card"><h2>Notes</h2>${list(r.notes)}</div>` : ""}
-    <div class="banner info">Filters change how the attitude loop responds. After changing them, hover carefully first, watch for oscillation and check motor temperatures after a short flight.</div>`;
+    ${r.notes.length ? `<div class="card"><h2>${esc(t("notes"))}</h2>${list(r.notes)}</div>` : ""}
+    <div class="banner info">${esc(t("filters-caution"))}</div>`;
 }
 
 function axisCard(a) {
   const g = a.gains;
   const s = a.step;
-  const fltd = g.fltd === null ? "–" : g.fltd === 0 ? "off" : `${fmt(g.fltd)} Hz`;
+  const fltd = g.fltd === null ? "–" : g.fltd === 0 ? t("at-off") : t("unit-hz", { v: fmt(g.fltd) });
   const over = s ? (s.overshoot_pct > 25 ? "fail" : s.overshoot_pct > 15 ? "warn" : "pass") : null;
+  const name = ["roll", "pitch", "yaw"].includes(a.axis) ? t(`axis-${a.axis}-cap`) : a.axis;
   return `<div class="card">
-    <h2>${esc(a.axis[0].toUpperCase() + a.axis.slice(1))} ${s ? chip(over, `${num(s.overshoot_pct)}% overshoot`) : ""} ${a.includes_autotune ? chip("warn", "includes AutoTune") : ""}</h2>
-    <div class="muted" style="margin-bottom:10px">P ${fmt(g.p)} · I ${fmt(g.i)} · D ${fmt(g.d)} · FF ${fmt(g.ff)} · D filter ${fltd} · SMAX ${fmt(g.smax)} · angle P ${fmt(g.angle_p)}</div>
+    <h2>${esc(name)} ${s ? chip(over, t("pid-overshoot-chip", { v: num(s.overshoot_pct) })) : ""} ${a.includes_autotune ? chip("warn", t("pid-includes-autotune")) : ""}</h2>
+    <div class="muted" style="margin-bottom:10px">P ${fmt(g.p)} · I ${fmt(g.i)} · D ${fmt(g.d)} · FF ${fmt(g.ff)} · ${esc(t("pid-d-filter"))} ${esc(fltd)} · SMAX ${fmt(g.smax)} · ${esc(t("pid-angle-p"))} ${fmt(g.angle_p)}</div>
     ${
       s
         ? `<dl class="kv">
-        <dt>Rise time</dt><dd>${ms(s.rise_ms)}</dd>
-        <dt>Delay</dt><dd>${ms(s.delay_ms)}</dd>
-        <dt>Settles in</dt><dd>${ms(s.settling_ms)}</dd>
-        <dt>Reaches</dt><dd>${num(s.steady_state * 100)}% of target</dd>
-        <dt>D-term noise share</dt><dd>${num(a.terms.d_noise_share * 100)}%</dd>
-        <dt>Windows averaged</dt><dd>${s.windows}</dd>
+        <dt>${esc(t("pid-rise"))}</dt><dd>${esc(ms(s.rise_ms))}</dd>
+        <dt>${esc(t("pid-delay"))}</dt><dd>${esc(ms(s.delay_ms))}</dd>
+        <dt>${esc(t("pid-settles"))}</dt><dd>${esc(ms(s.settling_ms))}</dd>
+        <dt>${esc(t("pid-reaches"))}</dt><dd>${esc(t("pid-of-target", { v: num(s.steady_state * 100) }))}</dd>
+        <dt>${esc(t("pid-d-noise"))}</dt><dd>${num(a.terms.d_noise_share * 100)}%</dd>
+        <dt>${esc(t("pid-windows"))}</dt><dd>${s.windows}</dd>
       </dl>`
-        : `<div class="muted">Not enough stick inputs on this axis for a step response.</div>`
+        : `<div class="muted">${esc(t("pid-not-enough"))}</div>`
     }
     ${a.findings.length ? `<div style="margin-top:10px">${list(a.findings)}</div>` : ""}
   </div>`;
@@ -1655,30 +1653,26 @@ function axisCard(a) {
 
 function pidView(r, svg) {
   return `
-    <h1>Rate PIDs</h1>
-    <p class="lead">Step response worked out from normal flight (rate target vs measured rate at ${num(r.sample_rate_hz)} Hz).</p>
+    <h1>${esc(t("pid-title"))}</h1>
+    <p class="lead">${esc(t("pid-lead", { rate: num(r.sample_rate_hz) }))}</p>
     ${svg ? `<div class="plot">${svg}</div>` : ""}
     <div class="grid">${r.axes.map(axisCard).join("")}</div>
     ${
       r.suggestions.length
-        ? `<div class="card"><h2>Suggested changes</h2>${changesTable(r.suggestions, true)}
-        <div class="actions"><button class="btn primary" data-action="write" data-source="pid" data-title="suggested PID changes">Write to vehicle…</button>
-        <span class="hint">Small steps: test-hover after each change.</span></div></div>`
+        ? `<div class="card"><h2>${esc(t("suggested-changes"))}</h2>${changesTable(r.suggestions, true)}
+        <div class="actions"><button class="btn primary" data-action="write" data-source="pid" data-title="${esc(t("pid-suggested-title"))}">${esc(t("write-to-vehicle"))}</button>
+        <span class="hint">${esc(t("pid-small-steps"))}</span></div></div>`
         : ""
     }
     ${
       r.autotune.length
-        ? `<div class="card"><h2>AutoTune results that weren't saved</h2>${changesTable(r.autotune, true)}
-        <div class="actions"><button class="btn" data-action="write" data-source="pid_autotune" data-title="AutoTune gains">Write to vehicle…</button></div></div>`
+        ? `<div class="card"><h2>${esc(t("pid-autotune-unsaved"))}</h2>${changesTable(r.autotune, true)}
+        <div class="actions"><button class="btn" data-action="write" data-source="pid_autotune" data-title="${esc(t("pid-autotune-title"))}">${esc(t("write-to-vehicle"))}</button></div></div>`
         : ""
     }
-    ${r.notes.length ? `<div class="card"><h2>Notes</h2>${list(r.notes)}</div>` : ""}
-    <div class="banner info">Fix the filters before tuning PIDs, and change gains in small steps.</div>`;
+    ${r.notes.length ? `<div class="card"><h2>${esc(t("notes"))}</h2>${list(r.notes)}</div>` : ""}
+    <div class="banner info">${esc(t("pid-caution"))}</div>`;
 }
-
-const shortId = (uid) => uid.slice(-6);
-
-const minutes = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
 /** A tiny line of values, oldest first; gaps where a flight had no value. */
 function sparkline(values) {

@@ -13,7 +13,7 @@ use crate::log::{in_any, Log};
 use crate::stats;
 
 const RAD_TO_DEG: f64 = 180.0 / PI;
-pub(crate) const NO_GYRO_DATA: &str = "this log has no high-rate gyro data; run `ardutune check` for the logging parameters to set";
+pub(crate) const NO_GYRO_DATA: &str = "noise-log-has-no-high";
 const ISB_GYRO: f64 = 1.0;
 /// INS_LOG_BAT_OPT bits.
 const BAT_OPT_POST_ONLY_BIT: u32 = 1;
@@ -386,18 +386,21 @@ impl NoiseReport {
             return self;
         };
         let coverage = match p.notch_covered {
-            Some(true) => " The notch covers it.".to_owned(),
+            Some(true) => crate::t!("noise-notch-covers"),
             Some(false) => match self.notches.first() {
-                Some(n) => format!(" The notch doesn't cover it: add harmonic {k} to {}_HMNCS.", n.name),
-                None => " No notch covers it: turn the harmonic notch on (INS_HNTCH_ENABLE).".to_owned(),
+                Some(n) => crate::t!("noise-notch-doesn-t-cover", k = k.to_string(), v1 = (n.name).to_string()),
+                None => crate::t!("noise-no-notch-covers-turn"),
             },
             None => String::new(),
         };
         self.findings.insert(
             0,
-            format!(
-                "The peak at {:.0} Hz is the blade-pass frequency: {blades}-blade props pass {blades} times per turn, so it's motor harmonic {k}.{coverage}",
-                p.freq_hz
+            crate::t!(
+                "noise-peak-hz-blade-pass",
+                v1 = crate::i18n::num(p.freq_hz, 0),
+                blades = blades.to_string(),
+                k = k.to_string(),
+                coverage = coverage.to_string()
             ),
         );
         self
@@ -491,7 +494,7 @@ pub(crate) fn select<'a>(log: &Log, batches: &'a [GyroBatch], motors: &MotorSpee
     let flying = |b: &GyroBatch| in_any(&flight, b.start_s) && in_any(&flight, b.end_s()) && (!motors.known() || motors.hz(b.start_s, b.end_s()).is_some());
     let in_flight: Vec<&GyroBatch> = batches.iter().filter(|b| flying(b)).collect();
     if in_flight.is_empty() {
-        return Err("no gyro batches were logged while flying".to_owned());
+        return Err(crate::t!("noise-no-gyro-batches-were"));
     }
     let pre_all: Vec<&GyroBatch> = in_flight.iter().copied().filter(|b| !b.post_filter).collect();
     let post_all: Vec<&GyroBatch> = in_flight.iter().copied().filter(|b| b.post_filter).collect();
@@ -500,31 +503,31 @@ pub(crate) fn select<'a>(log: &Log, batches: &'a [GyroBatch], motors: &MotorSpee
     let mut pre: Vec<&GyroBatch> = pre_all.iter().copied().filter(|b| calm(b)).collect();
     let mut post: Vec<&GyroBatch> = post_all.iter().copied().filter(|b| calm(b)).collect();
     let label = if pre.len() >= MIN_HOVER_BATCHES || (pre_all.is_empty() && post.len() >= MIN_HOVER_BATCHES) {
-        format!("steady flight ({} of {} batches)", pre.len().max(post.len()), pre_all.len().max(post_all.len()))
+        crate::t!("noise-steady-flight-batches", v1 = (pre.len().max(post.len())).to_string(), v2 = (pre_all.len().max(post_all.len())).to_string())
     } else {
-        notes.push("Too little steady flight; spectra include manoeuvres.".to_owned());
+        notes.push(crate::t!("noise-too-little-steady-flight"));
         pre = pre_all.clone();
         post = post_all.clone();
-        format!("whole flight ({} batches)", pre.len().max(post.len()))
+        crate::t!("noise-whole-flight-batches", v1 = (pre.len().max(post.len())).to_string())
     };
     if !motors.known() {
-        notes.push("No motor RPM data, so peaks can't be matched to motor speed.".to_owned());
+        notes.push(crate::t!("noise-no-motor-rpm-data"));
     }
     Ok(Selection { pre, post, pre_all, post_all, label, notes })
 }
 
 pub fn analyse(log: &Log) -> Result<NoiseReport, String> {
-    let (source, batches) = gyro_batches(log).ok_or(NO_GYRO_DATA.to_owned())?;
+    let (source, batches) = gyro_batches(log).ok_or_else(|| crate::t!(NO_GYRO_DATA))?;
     let motors = MotorSpeed::new(log);
     let sel = select(log, &batches, &motors)?;
     let Selection { pre_all, post_all, label: selection, mut notes, .. } = sel;
     let (mut pre_sel, post_sel) = (sel.pre, sel.post);
     if pre_sel.is_empty() {
-        notes.push("Only post-filter data was logged; peaks are found in filtered noise.".to_owned());
+        notes.push(crate::t!("noise-only-post-filter-data"));
         pre_sel = post_sel.clone();
     }
 
-    let pre = welch(&pre_sel).ok_or("gyro batches are too short to analyse".to_owned())?;
+    let pre = welch(&pre_sel).ok_or(crate::t!("noise-gyro-batches-too-short"))?;
     let post = (!post_sel.is_empty() && !std::ptr::eq(pre_sel[0], post_sel[0])).then(|| welch(&post_sel)).flatten();
     let windows: Vec<(f64, f64)> = pre_sel.iter().map(|b| (b.start_s, b.end_s())).collect();
     let per_motor = motors.per_motor(&windows);
@@ -735,53 +738,53 @@ const WELL_FILTERED_DB: f64 = 20.0;
 
 fn findings(peaks: &[Peak], per_motor: &[(u32, f64)], notches: &[Notch]) -> Vec<String> {
     let mut out = Vec::new();
-    let fmt_db = |v: Option<f64>| v.map_or("an unknown amount".to_owned(), |d| format!("{d:.0} dB"));
+    let fmt_db = |v: Option<f64>| v.map_or(crate::t!("noise-unknown-amount"), |d| format!("{d:.0} dB"));
     for p in peaks.iter().filter(|p| p.prominence_db >= SIGNIFICANT_DB) {
         match p.class {
-            PeakClass::ControlBand => out.push(format!(
-                "Strong {} motion at {:.0} Hz ({:.0} dB above the floor). It is too close to the control loop for \
-                 filters to remove without adding delay (they take off {}), so it is likely real movement: an \
-                 oscillation, prop wash or a flexible frame. Check it in PID tuning.",
-                p.axis,
-                p.freq_hz,
-                p.prominence_db,
-                fmt_db(p.filter_reduction_db)
+            PeakClass::ControlBand => out.push(crate::t!(
+                "noise-strong-motion-hz-db",
+                v1 = crate::i18n::axis(p.axis),
+                v2 = crate::i18n::num(p.freq_hz, 0),
+                v3 = crate::i18n::num(p.prominence_db, 0),
+                v4 = (fmt_db(p.filter_reduction_db)).to_string()
             )),
             // Strong shaking at once per revolution: something on the motor turns unevenly.
             PeakClass::MotorHarmonic { harmonic: 1, .. }
                 if p.prominence_db >= SIGNIFICANT_DB + 5.0 && p.filter_reduction_db.is_none_or(|r| r < WELL_FILTERED_DB) =>
             {
-                out.push(format!(
-                    "Strong {} vibration at the motors' own speed ({:.0} Hz, {:.0} dB above the floor): a once-per-revolution shake, \
-                     usually an unbalanced prop (two-blade props especially), a bent shaft or a loose prop adapter or motor bell. \
-                     Balance the props and check the motors; filters only hide it.",
-                    p.axis, p.freq_hz, p.prominence_db
+                out.push(crate::t!(
+                    "noise-strong-vibration-motors-own",
+                    v1 = crate::i18n::axis(p.axis),
+                    v2 = crate::i18n::num(p.freq_hz, 0),
+                    v3 = crate::i18n::num(p.prominence_db, 0)
                 ));
             }
             PeakClass::MotorHarmonic { harmonic, .. } if p.notch_covered == Some(false) => {
                 if p.filter_reduction_db.is_some_and(|r| r >= WELL_FILTERED_DB) {
                     continue;
                 }
-                let target = notches
-                    .first()
-                    .map_or("enable the harmonic notch (INS_HNTCH_ENABLE)".to_owned(), |n| format!("add harmonic {harmonic} to {}_HMNCS", n.name));
-                out.push(format!(
-                    "Motor harmonic {harmonic} at {:.0} Hz is not targeted by a notch and the filters only remove {}: {target}.",
-                    p.freq_hz,
-                    fmt_db(p.filter_reduction_db)
+                let target = notches.first().map_or(crate::t!("noise-enable-harmonic-notch-ins"), |n| {
+                    crate::t!("noise-add-harmonic-hmncs", harmonic = harmonic.to_string(), v1 = (n.name).to_string())
+                });
+                out.push(crate::t!(
+                    "noise-motor-harmonic-hz-targeted",
+                    harmonic = harmonic.to_string(),
+                    v1 = crate::i18n::num(p.freq_hz, 0),
+                    v2 = (fmt_db(p.filter_reduction_db)).to_string(),
+                    target = target.to_string()
                 ));
             }
-            PeakClass::MotorHarmonic { harmonic, .. } if p.filter_reduction_db.is_some_and(|r| r < 15.0) => out.push(format!(
-                "The notch covers motor harmonic {harmonic} at {:.0} Hz but only removes {}: its centre or bandwidth may not match.",
-                p.freq_hz,
-                fmt_db(p.filter_reduction_db)
+            PeakClass::MotorHarmonic { harmonic, .. } if p.filter_reduction_db.is_some_and(|r| r < 15.0) => out.push(crate::t!(
+                "noise-notch-covers-motor-harmonic",
+                harmonic = harmonic.to_string(),
+                v1 = crate::i18n::num(p.freq_hz, 0),
+                v2 = (fmt_db(p.filter_reduction_db)).to_string()
             )),
-            PeakClass::FixedFrequency => out.push(format!(
-                "Fixed-frequency noise at {:.0} Hz on {} that doesn't follow motor speed: a frame or mount resonance. \
-                 Filters remove {}; a static notch (INS_HNTC2 in mode 0) can target it.",
-                p.freq_hz,
-                p.axis,
-                fmt_db(p.filter_reduction_db)
+            PeakClass::FixedFrequency => out.push(crate::t!(
+                "noise-fixed-frequency-noise-hz",
+                v1 = crate::i18n::num(p.freq_hz, 0),
+                v2 = crate::i18n::axis(p.axis),
+                v3 = (fmt_db(p.filter_reduction_db)).to_string()
             )),
             _ => {}
         }
@@ -789,12 +792,11 @@ fn findings(peaks: &[Peak], per_motor: &[(u32, f64)], notches: &[Notch]) -> Vec<
     for n in notches.iter().filter(|n| n.esc_reference_wrong) {
         out.insert(
             0,
-            format!(
-                "{name}_REF is {r:.3}: in ESC telemetry mode REF multiplies the motors' frequency, so the notch aims at {r:.2} × the \
-                 motors, or sits at its floor ({name}_FREQ × FM_RAT), instead of on them. Set {name}_REF to 1 (a value below 1 is what \
-                 throttle mode uses, the hover throttle).",
-                name = n.name,
-                r = n.reference.unwrap_or(0.0)
+            crate::t!(
+                "noise-ref-esc-telemetry-mode",
+                name = n.name.to_string(),
+                r = crate::i18n::num(n.reference.unwrap_or(0.0), 3),
+                r2 = crate::i18n::num(n.reference.unwrap_or(0.0), 2)
             ),
         );
     }
@@ -804,12 +806,12 @@ fn findings(peaks: &[Peak], per_motor: &[(u32, f64)], notches: &[Notch]) -> Vec<
             if let Some(min) = n.min_hz.filter(|m| *m > slowest * 0.95) {
                 out.insert(
                     0,
-                    format!(
-                        "{name} can't reach the motors: it never goes below {name}_FREQ × {name}_FM_RAT = {min:.0} Hz, but the slowest \
-                         motor runs at {slowest:.0} Hz in steady flight, so the notch sits above the motor noise. Set {name}_FREQ to about \
-                         {low:.0} Hz (a little below the slowest motor); the Filters page proposes it.",
-                        name = n.name,
-                        low = (0.8 * slowest).round()
+                    crate::t!(
+                        "noise-can-t-reach-motors",
+                        name = n.name.to_string(),
+                        min = crate::i18n::num(min, 0),
+                        slowest = crate::i18n::num(slowest, 0),
+                        low = crate::i18n::num((0.8 * slowest).round(), 0)
                     ),
                 );
             }
@@ -817,14 +819,9 @@ fn findings(peaks: &[Peak], per_motor: &[(u32, f64)], notches: &[Notch]) -> Vec<
     }
     if let (Some(lo), Some(hi)) = (per_motor.iter().map(|(_, f)| *f).reduce(f64::min), per_motor.iter().map(|(_, f)| *f).reduce(f64::max)) {
         if per_motor.len() > 1 && hi / lo - 1.0 > MOTOR_SPREAD_WARN {
-            let list: Vec<String> = per_motor.iter().map(|(m, f)| format!("motor {m} {:.0} RPM", f * 60.0)).collect();
-            out.push(format!(
-                "Motors run at quite different speeds in steady flight ({}; {:.0}% spread). The fast ones are \
-                 working harder: the centre of gravity may be off, a motor or prop may be weaker, or a motor may be \
-                 twisted (yaw imbalance).",
-                list.join(", "),
-                (hi / lo - 1.0) * 100.0
-            ));
+            let list: Vec<String> =
+                per_motor.iter().map(|(m, f)| crate::t!("noise-motor-rpm", m = m.to_string(), v1 = crate::i18n::num(f * 60.0, 0))).collect();
+            out.push(crate::t!("noise-motors-run-quite-different", v1 = (list.join(", ")).to_string(), v2 = crate::i18n::num((hi / lo - 1.0) * 100.0, 0)));
         }
     }
     out
@@ -854,18 +851,18 @@ fn notch_config(log: &Log, hover_motor_hz: Option<f64>) -> Vec<Notch> {
             _ => hover_motor_hz.map(|m| m * reference).map(|m| min_hz.map_or(m, |f| m.max(f))).or(freq),
         };
         let mode_name = match mode {
-            0 => "fixed frequency",
-            1 => "throttle",
-            2 => "RPM sensor",
-            3 => "ESC telemetry",
-            4 => "in-flight FFT",
-            5 => "second RPM sensor",
-            _ => "other",
+            0 => crate::t!("noise-fixed-frequency"),
+            1 => crate::t!("filters-mode-throttle"),
+            2 => crate::t!("noise-rpm-sensor"),
+            3 => crate::t!("noise-esc-telemetry"),
+            4 => crate::t!("noise-flight-fft"),
+            5 => crate::t!("noise-second-rpm-sensor"),
+            _ => crate::t!("filters-mode-other"),
         };
         let hmncs = p("HMNCS").unwrap_or(1.0) as u32;
         out.push(Notch {
             name: if name == "INS_HNTCH" { "INS_HNTCH" } else { "INS_HNTC2" },
-            mode: format!("{mode_name} (mode {mode})"),
+            mode: crate::t!("noise-mode-name", name = mode_name, mode = mode.to_string()),
             hover_center_hz,
             min_hz,
             reference: p("REF"),

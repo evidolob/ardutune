@@ -750,3 +750,249 @@ plot-quieter = Quieter
 plot-axis-roll = roll
 plot-axis-pitch = pitch
 plot-axis-yaw = yaw
+
+## readiness.rs
+readiness-log = not in log
+readiness-copter-firmware-detected = Copter firmware detected.
+readiness-firmware-older-than-some = Firmware older than 4.3: some filter and logging options are missing. Updating is recommended.
+readiness-firmware-vehicle-type-unknown = Firmware { $v1 }.{ $v2 }.{ $v3 } (vehicle type unknown)
+readiness-could-confirm-arducopter-log = Could not confirm this is an ArduCopter log; results assume a multicopter.
+readiness-copter-log = Not a Copter log: { $v1 }
+readiness-ardutune-targets-multicopters-checks = ArduTune targets multicopters; checks may not apply to this vehicle.
+readiness-firmware-version-found = Firmware version not found
+readiness-log-has-no-firmware = The log has no firmware banner (MSG) or VER message; parameter advice may not match your version.
+readiness-flight-found = Flight not found
+readiness-no-arming-events-motor = No arming events or motor output found; analysing the whole log as if it were flight.
+readiness-armed-s-period-s = Armed for { $flight_s } s in { $v1 } period(s)
+readiness-motors-running-s-period = Motors running for { $flight_s } s in { $v1 } period(s)
+readiness-enough-flight-time-analyse = Enough flight time to analyse.
+readiness-short-flight-aim-least = Short flight: aim for at least 60 s in the air.
+readiness-arming-isn-t-recorded = Arming isn't recorded in this log, so flight was found from motor output. { $detail }
+readiness-messages-were-dropped-while = { $dropped } messages were dropped while logging (SD card too slow or log rate too high)
+readiness-corrupt-bytes-skipped = { $v1 } corrupt bytes skipped
+readiness-messages-unreadable-formats = { $v1 } messages with unreadable formats
+readiness-corrupt-messages-dropped = { $v1 } corrupt messages dropped
+readiness-file-ends-mid-message = the file ends mid-message
+readiness-log-intact = Log is intact
+readiness-messages-read = { $v1 } messages read.
+readiness-log-has-gaps-damage = Log has gaps or damage
+readiness-no-vibration-data-vibe = No vibration data (VIBE)
+readiness-enable-imu-bit-log = Enable the IMU bit in LOG_BITMASK. Vibration must be checked before tuning.
+readiness-vibration-data-empty = Vibration data empty
+readiness-vibe-has-no-samples = VIBE has no samples during flight.
+readiness-vibration-within-limits = Vibration is within limits.
+readiness-vibration-elevated-check-prop = Vibration is elevated: check prop balance and flight controller mounting before tuning.
+readiness-vibration-too-high-tune = Vibration is too high to tune reliably: fix props, motors or mounting first.
+readiness-vibration-m-s-th = Vibration { $level } m/s² ({ $axis }, 95th percentile)
+readiness-clipping-checked = Clipping not checked
+readiness-no-vibe-data = No VIBE data.
+readiness-clipping-checked-2 = Clipping not checked
+readiness-no-clip-counter-vibe = No clip counter in VIBE.
+readiness-no-accelerometer-clipping = No accelerometer clipping
+readiness-accelerometer-clipped-times = Accelerometer clipped { $n } times
+readiness-accelerometer-hit-limit-vibration = The accelerometer hit its limit: vibration spikes or hard landings. Fix before tuning.
+readiness-raw-gyro-logging = Raw gyro logging at { $v1 }
+readiness-pre-post-filter-gyro = Pre- and post-filter gyro data present: ready for noise analysis and filter verification.
+readiness-pre-filter-gyro-only = Pre-filter gyro only. Set INS_RAW_LOG_OPT bit 3 to also log post-filter data for verifying filters.
+readiness-pre-post-filter-batches = Pre- and post-filter batches present.
+readiness-only-post-filter-batches = Only post-filter batches: fine for verifying filters, but noise analysis needs pre-filter data (INS_LOG_BAT_OPT=4).
+readiness-pre-filter-batches-only = Pre-filter batches only. INS_LOG_BAT_OPT=4 adds post-filter data for verifying filters.
+readiness-batch-sampler-logged-no = Batch sampler logged no gyro data
+readiness-set-ins-log-bat = Set INS_LOG_BAT_MASK=1.
+readiness-batch-sampled-gyro-batches = Batch-sampled gyro: { $gyro_batches } batches at { $v1 }
+readiness-no-high-rate-gyro = No high-rate gyro data
+readiness-noise-analysis-needs-raw = Noise analysis needs raw IMU logging (INS_RAW_LOG_OPT) or the batch sampler (INS_LOG_BAT_MASK). See the recommended parameters.
+readiness-sample-rate-too-low = Sample rate is too low: noise above { $v1 } Hz is invisible or aliased.
+readiness-only-noise-below-hz = Only noise below { $v1 } Hz can be seen. { $note }
+readiness-altitude-held-no-manoeuvres = altitude held, no manoeuvres
+readiness-steady-throttle = steady throttle
+readiness-hover-checked-no-ctun = Hover not checked (no CTUN data)
+readiness-enable-ctun-bit-log = Enable the CTUN bit in LOG_BITMASK so steady hover can be found.
+readiness-s-steady-hover = { $hover_s } s of steady hover ({ $method })
+readiness-enough-steady-hover-clean = Enough steady hover for a clean noise spectrum.
+readiness-some-hover-found-s = Some hover found; 30-60 s of hands-off hover gives a cleaner spectrum.
+readiness-no-steady-hover-found = No steady hover found. Hover hands-off for 30-60 s in AltHold.
+readiness-esc-rpm-telemetry-available = ESC RPM telemetry available
+readiness-best-source-harmonic-notch = Best source for the harmonic notch (INS_HNTCH_MODE=3, ESC telemetry): tracks each motor.
+readiness-rpm-sensor-available = RPM sensor available
+readiness-harmonic-notch-can-track = Harmonic notch can track motor speed (INS_HNTCH_MODE=2, RPM sensor).
+readiness-no-motor-rpm-data = No motor RPM data
+readiness-notch-will-follow-throttle = The notch will follow throttle (INS_HNTCH_MODE=1). Bidirectional DShot ESCs give RPM tracking, which filters noise more precisely.
+readiness-mode-hz-bandwidth-hz = { $prefix }: mode { $v1 }, { $v2 } Hz, bandwidth { $v3 } Hz, ref { $v4 }
+readiness-gyro-low-pass-ins = {" "}Gyro low-pass INS_GYRO_FILTER = { $v1 } Hz.
+readiness-no-harmonic-notch-enabled = No harmonic notch enabled
+readiness-current-filters-low-pass = Current filters: low-pass only.{ $lpf }
+readiness-harmonic-notch-enabled = Harmonic notch enabled
+readiness-rate-pid-messages-missing = Rate PID messages missing (PIDR/PIDP/PIDY)
+readiness-enable-pid-attitude-fast = Enable the PID and ATTITUDE_FAST bits in LOG_BITMASK.
+readiness-rate-pids-logged-hz = Rate PIDs logged at { $rate } Hz
+readiness-fast-enough-step-response = Fast enough for step-response analysis.
+readiness-rate-pids-logged-only = Rate PIDs logged at only { $rate } Hz
+readiness-step-response-analysis-needs = Step-response analysis needs loop-rate PID logging: enable ATTITUDE_FAST in LOG_BITMASK.
+readiness-no-rate-target-logged = No { $name } rate target logged
+readiness-sharp-inputs = { $snaps } sharp { $name } inputs
+readiness-enough-stick-inputs-estimate = Enough stick inputs to estimate the step response.
+readiness-do-least-quick-stick = Do at least { $v1 } quick { $name } stick snaps (centre, full deflection, back).
+readiness-load-recommended-parameters-reboot = Load the recommended parameters and reboot the flight controller.
+readiness-check-props-motors-undamaged = Check props and motors are undamaged and tight; use a fully charged battery.
+readiness-take-off-althold-climb = Take off in AltHold and climb to 3-5 m, clear of obstacles.
+readiness-hover-hands-off-s = Hover hands-off for 30-60 s (for the noise spectrum).
+readiness-stick-snaps-one-axis = Stick snaps, one axis at a time: quickly push roll to full and back to centre, wait 1 s, then the other way. Repeat 5+ times, then do the same for pitch and yaw.
+readiness-land-disarm-download-latest = Land, disarm, and download the latest .bin log from the flight controller.
+readiness-when-tuning-finished-set = When tuning is finished, set INS_RAW_LOG_OPT=0 / INS_LOG_BAT_MASK=0 again: high-rate gyro logging makes very large logs.
+
+## noise.rs
+noise-log-has-no-high = this log has no high-rate gyro data; run `ardutune check` for the logging parameters to set
+noise-notch-covers = {" "}The notch covers it.
+noise-notch-doesn-t-cover = {" "}The notch doesn't cover it: add harmonic { $k } to { $v1 }_HMNCS.
+noise-no-notch-covers-turn = {" "}No notch covers it: turn the harmonic notch on (INS_HNTCH_ENABLE).
+noise-peak-hz-blade-pass = The peak at { $v1 } Hz is the blade-pass frequency: { $blades }-blade props pass { $blades } times per turn, so it's motor harmonic { $k }.{ $coverage }
+noise-no-gyro-batches-were = no gyro batches were logged while flying
+noise-steady-flight-batches = steady flight ({ $v1 } of { $v2 } batches)
+noise-too-little-steady-flight = Too little steady flight; spectra include manoeuvres.
+noise-whole-flight-batches = whole flight ({ $v1 } batches)
+noise-no-motor-rpm-data = No motor RPM data, so peaks can't be matched to motor speed.
+noise-only-post-filter-data = Only post-filter data was logged; peaks are found in filtered noise.
+noise-gyro-batches-too-short = gyro batches are too short to analyse
+noise-unknown-amount = an unknown amount
+noise-strong-motion-hz-db = Strong { $v1 } motion at { $v2 } Hz ({ $v3 } dB above the floor). It is too close to the control loop for filters to remove without adding delay (they take off { $v4 }), so it is likely real movement: an oscillation, prop wash or a flexible frame. Check it in PID tuning.
+noise-strong-vibration-motors-own = Strong { $v1 } vibration at the motors' own speed ({ $v2 } Hz, { $v3 } dB above the floor): a once-per-revolution shake, usually an unbalanced prop (two-blade props especially), a bent shaft or a loose prop adapter or motor bell. Balance the props and check the motors; filters only hide it.
+noise-enable-harmonic-notch-ins = enable the harmonic notch (INS_HNTCH_ENABLE)
+noise-add-harmonic-hmncs = add harmonic { $harmonic } to { $v1 }_HMNCS
+noise-motor-harmonic-hz-targeted = Motor harmonic { $harmonic } at { $v1 } Hz is not targeted by a notch and the filters only remove { $v2 }: { $target }.
+noise-notch-covers-motor-harmonic = The notch covers motor harmonic { $harmonic } at { $v1 } Hz but only removes { $v2 }: its centre or bandwidth may not match.
+noise-fixed-frequency-noise-hz = Fixed-frequency noise at { $v1 } Hz on { $v2 } that doesn't follow motor speed: a frame or mount resonance. Filters remove { $v3 }; a static notch (INS_HNTC2 in mode 0) can target it.
+noise-ref-esc-telemetry-mode = { $name }_REF is { $r }: in ESC telemetry mode REF multiplies the motors' frequency, so the notch aims at { $r2 } × the motors, or sits at its floor ({ $name }_FREQ × FM_RAT), instead of on them. Set { $name }_REF to 1 (a value below 1 is what throttle mode uses, the hover throttle).
+noise-can-t-reach-motors = { $name } can't reach the motors: it never goes below { $name }_FREQ × { $name }_FM_RAT = { $min } Hz, but the slowest motor runs at { $slowest } Hz in steady flight, so the notch sits above the motor noise. Set { $name }_FREQ to about { $low } Hz (a little below the slowest motor); the Filters page proposes it.
+noise-motor-rpm = motor { $m } { $v1 } RPM
+noise-motors-run-quite-different = Motors run at quite different speeds in steady flight ({ $v1 }; { $v2 }% spread). The fast ones are working harder: the centre of gravity may be off, a motor or prop may be weaker, or a motor may be twisted (yaw imbalance).
+noise-fixed-frequency = fixed frequency
+noise-rpm-sensor = RPM sensor
+noise-esc-telemetry = ESC telemetry
+noise-flight-fft = in-flight FFT
+noise-second-rpm-sensor = second RPM sensor
+
+## filters.rs
+filters-rpm-sensor = RPM sensor
+filters-esc-telemetry-per-motor = ESC telemetry, per motor
+filters-esc-telemetry = ESC telemetry
+filters-flight-fft = in-flight FFT
+filters-notch-harmonics-bandwidth-hz = notch { $mode }, harmonics { $v1 }, bandwidth { $v2 } Hz at { $v3 } Hz
+filters-low-pass-hz = low-pass { $v1 } Hz
+filters-no-notch = no notch
+filters-log-only-has-post = this log only has post-filter gyro data; simulating filters needs the noise before them (INS_LOG_BAT_OPT=4 or INS_RAW_LOG_OPT=9)
+filters-gyro-batches-too-short = gyro batches are too short to analyse
+filters-double-triple-notches-simulated = Double and triple notches are simulated as single notches, so their effect is underestimated.
+filters-simulation-your-current-settings = The simulation of your current settings doesn't match the logged filtered data well, so treat the recommendation with care.
+filters-no-harmonic-notch-enabled = No harmonic notch is enabled; the search includes an ESC-telemetry notch.
+filters-no-harmonic-notch-no = No harmonic notch and no motor RPM data: only the low-pass filter is searched. Bidirectional DShot (ESC RPM telemetry) would allow a notch that tracks the motors.
+filters-ref-esc-telemetry-mode = { $p }_REF is { $r }: in ESC telemetry mode REF multiplies the motors' frequency, so the notch aims at { $r } × the motors (or sits at its floor, { $p }_FREQ × FM_RAT). It should be 1; the candidates use 1.
+filters-ref-so-notch-doesn = { $v1 }_REF is 0, so the notch doesn't track: it stays at { $v2 } Hz. Tracking modes need REF = 1 (RPM, ESC telemetry) or the hover throttle (throttle mode); the suggested settings include it.
+filters-freq-fm-rat-hz = { $v1 }_FREQ × FM_RAT ({ $v2 } Hz) is above the slowest motor at hover ({ $v3 } Hz): the notch can't go down to the motors and misses them. The candidates use { $v4 } Hz instead.
+
+## pid.rs
+pid-log-has-no-rate = this log has no RATE messages; enable ATTITUDE_FAST in LOG_BITMASK
+pid-rate-has-no-timestamps = RATE has no timestamps
+pid-too-few-rate-messages = too few RATE messages
+pid-rate-logged-only-hz = RATE is logged at only { $fs } Hz; step-response analysis needs loop-rate logging (ATTITUDE_FAST in LOG_BITMASK)
+pid-turn-slew-limiter-automatically = Turn the { $v1 } slew limiter on: it automatically cuts P and D if the loop starts to oscillate, a safety net ArduPilot recommends.
+pid-some-axes-had-too = Some axes had too little normal flight with stick inputs, so their step response includes AutoTune periods, where AutoTune keeps changing the gains. Gain suggestions are skipped for those axes; fly a test with stick snaps in AltHold for a clean measurement.
+pid-autotune-only-finished-other = AutoTune only finished { $v1 }; the other axes keep their current gains if you apply its results.
+pid-enough-sharp-inputs-measure = Not enough sharp { $axis } inputs to measure the step response; fly stick snaps on this axis.
+pid-includes-autotune-periods = {" "}(includes AutoTune periods)
+pid-response-overshoots-loop-under = The { $axis } response overshoots by { $v1 }%{ $caveat }: the loop is under-damped.
+pid-rate-settles-target-tracking = The { $axis } rate settles at { $v1 }% of the target{ $caveat }: tracking is weak (I or FF low).
+pid-response-slow-rise-time = The { $axis } response is slow (rise time { $v1 } ms) with no overshoot{ $caveat }: there is room for more P.
+pid-visible-measured-rate-so = visible in the measured rate, so the vehicle is really moving
+pid-error-only = in the error only
+pid-rate-error-has-hz = The { $axis } rate error has a { $v1 } Hz oscillation ({ $v2 } °/s RMS, { $real }).
+pid-most-d-term-above = Most of the { $axis } D term is above 40 Hz ({ $v1 }%): D is mostly amplifying noise. Improve gyro filtering or lower ATC_RAT_{ $v2 }_D / ATC_RAT_{ $v3 }_FLTD.
+pid-output-was-limit-time = The { $axis } output was at its limit { $v1 }% of the time: the vehicle may lack control authority.
+pid-slew-limiter-atc-rat = The { $axis } slew limiter (ATC_RAT_{ $v1 }_SMAX) is off.
+pid-overshoots-less-p-damps = { $axis } overshoots { $v1 }%: less P damps it
+pid-rings-hz-less-d = { $axis } rings at { $v1 } Hz: less D
+pid-slow-no-overshoot-more = { $axis } is slow with no overshoot: more P sharpens it
+pid-settles-short-target-more = { $axis } settles short of the target: more I
+pid-found-autotune = { $v1 } { $what } found by AutoTune
+pid-angle-p-3 = angle P
+pid-max-acceleration = max acceleration
+pid-max-acceleration-2 = max acceleration
+
+## diagnose.rs
+diagnose-motors = Motors { $v1 } and { $last }
+diagnose-no-motor = No motor
+diagnose-attitude-starts-diverge-from = Attitude starts to diverge from the target
+diagnose-peak-rotation-s = Peak rotation { $v1 } °/s
+diagnose-log-ends-s-after = Log ends { $v1 } s after control was lost, consistent with impact or power loss
+diagnose-log-ends-while-flying = Log ends while flying, with motors running
+diagnose-lost-control-s = Lost control at { $onset } s
+diagnose-log-ends-flight-s = Log ends in flight at { $onset } s
+diagnose-no-clear-cause-found = {"."} No clear cause found in the log
+diagnose-most-likely-cause = {"."} Most likely cause: { $v1 }
+diagnose-attitude-out-control-roll = Attitude out of control: roll { $r }°, pitch { $p }°
+diagnose-esc-telemetry-stops = { $who }: ESC telemetry stops
+diagnose-s-before-control-was = { $v1 } s before control was lost
+diagnose-s-after-control-was = { $v1 } s after control was lost
+diagnose-sent-no-esc-telemetry = { $who } sent no ESC telemetry after { $first } s ({ $lead }).
+diagnose-kept-reporting-until-s = { $v1 } kept reporting until { $esc_end } s, so the telemetry link itself was working.
+diagnose-they-stopped-within-same = They stopped within the same 50 ms, which points to a shared cause.
+diagnose-several-escs-dropping-out = Several ESCs dropping out together usually share a cause: one half or the power feed of a 4-in-1 ESC, a connector or ground, the DShot output group they are on, or motor wires chafed through by the bells and shorting against each other or a carbon frame (look for bare copper; such a short is often intermittent and gone on the bench). Inspect that wiring and solder joints, and bench-test the motors at full throttle with props off. Lowering AutoTune aggressiveness (AUTOTUNE_AGGR) and ATC_ACCEL_*_MAX (ATC_ACC_*_MAX from 4.7) reduces current spikes while testing.
+diagnose-esc-stops-reporting-has = An ESC that stops reporting has usually reset, desynced or lost its signal. Check the ESC, its motor and connectors, and the motor wires for insulation worn through by the bell; desyncs show up under hard acceleration, so test with full-throttle punches.
+diagnose-stopped-responding-esc-telemetry = { $who } stopped responding (ESC telemetry lost { $lead })
+diagnose-ardupilot-detected-loss-thrust = ArduPilot detected a loss of thrust
+diagnose-s-number-motor-hit = { $t } s: "{ $m }" (the number is the motor that hit full output).
+diagnose-check-motor-prop-esc = Check that motor, its prop and ESC; also check the vehicle isn't overloaded.
+diagnose-motor-slowed-rpm-while = Motor { $m } slowed to { $min } RPM while the others ran near { $typical }
+diagnose-window-s-around-onset = Window { $v1 }-{ $v2 } s around the onset.
+diagnose-motor-lost-thrust-check = Motor { $m } lost thrust: check for a desync, loose prop, failing motor or ESC.
+diagnose-rate-control-was-oscillating = { $v1 } rate control was oscillating before the loss
+diagnose-rate-error-rms-s = { $v1 } rate error RMS { $pre_rms } °/s in the 2 s before, against { $base_rms } °/s earlier in the flight.
+diagnose-gains-too-high-too = Gains too high or too little filtering. If AutoTune was running, the step it was testing pushed the gains past stability: restart AutoTune with lower AUTOTUNE_AGGR, or tune manually.
+diagnose-flight-controller-supply-dropped = Flight controller supply dropped to { $min } V
+diagnose-powr-vcc-below-v = POWR.Vcc below 4.5 V can reset sensors and outputs.
+diagnose-check-bec-power-module = Check the BEC / power module and its wiring.
+diagnose-battery-sagged-v-before = Battery sagged to { $min_before } V{ $v1 } before the loss
+diagnose-low-voltage-under-load = Low voltage under load can reset ESCs or leave too little thrust.
+diagnose-use-healthier-higher-c = Use a healthier or higher-C battery; check connectors and battery wiring.
+diagnose-battery-held-v-up = Battery: it held { $start }-{ $min_before } V{ $v1 } up to the event
+diagnose-battery-sags-v = Battery sags to { $min_after } V{ $v1 }
+diagnose-sag-v-came-after = ; the sag to { $min_after } V came after, from the motors at full output
+diagnose-vibration-reached-m-s = Vibration reached { $worst } m/s² before the loss
+diagnose-above-m-s-attitude = Above 60 m/s² the attitude estimate can fail.
+diagnose-look-damaged-prop-loose = Look for a damaged prop, loose motor or broken soft-mount.
+diagnose-vibration-most-m-s = Vibration: at most { $worst } m/s² in the 5 s before.
+diagnose-ekf-s-estimate-was = The EKF's { $what } estimate was struggling (XKF4.{ $field } averaged { $mean })
+diagnose-ekf-innovation-ratios-above = EKF innovation ratios above 1 mean sensors disagree with the estimate.
+diagnose-check-gps-compass-vibration = Check GPS, compass and vibration.
+diagnose-navigation-estimate-ekf-innovations = Navigation estimate: EKF innovations averaged below 1 in the 5 s before (highest: { $what }, { $mean }).
+diagnose-compass-disagrees-other-sensors = The compass disagrees with the other sensors much of the time, usually magnetic interference from power wires, the ESC or motors. Move the compass away from them (or use an external one), run compass/motor interference calibration or MagFit, and check COMPASS_ORIENT.
+diagnose-check-sensor-behind-estimate = Check the sensor behind this estimate (GPS for velocity/position, baro for height) and vibration.
+diagnose-ekf-s-innovations-were = The EKF's { $what } innovations were high through the flight (XKF4.{ $field } 95th percentile { $p95 }, peaks { $max })
+diagnose-values-above-mean-sensor = Values above 1 mean the sensor and the estimate disagree.
+diagnose-full-output-around-onset = { $v1 } at full output around the onset.
+diagnose-minimum-output = { $v1 } at minimum output.
+diagnose-attitude-kept-diverging-anyway = The attitude kept diverging anyway, so thrust or control authority was missing.
+diagnose-controller-ran-out-authority = Controller ran out of authority: motor outputs hit their limits
+diagnose-without-esc-telemetry-confirm = Without ESC telemetry to confirm, suspect a motor, prop or ESC on the side that couldn't hold.
+diagnose-motor-esc-telemetry-error = Motor { $m }: ESC telemetry error rate { $mean }% (peaks { $max }%)
+diagnose-other-motors-average = Other motors average { $typical }%.
+
+## views.rs
+views-unknown-analysis = unknown analysis { $other }
+
+## Analysis extras
+filters-mode-fixed = fixed
+filters-mode-throttle = throttle
+filters-mode-other = other
+pid-rate-term = rate { $field }
+readiness-unknown-rate = unknown rate
+readiness-rate-hz = { $r } Hz
+diagnose-motor-one = Motor { $n }
+diagnose-message = Message: { $m }
+diagnose-in-mode = {" "}in { $m }
+readiness-firmware = Firmware: { $v }
+noise-mode-name = { $name } (mode { $mode })
+diagnose-ekf-velocity = velocity
+diagnose-ekf-position = position
+diagnose-ekf-height = height
+diagnose-ekf-compass = compass

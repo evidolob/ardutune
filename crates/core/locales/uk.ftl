@@ -767,3 +767,253 @@ plot-quieter = Тихіші
 plot-axis-roll = крен
 plot-axis-pitch = тангаж
 plot-axis-yaw = рискання
+diagnose-ekf-velocity = швидкості
+diagnose-ekf-position = позиції
+diagnose-ekf-height = висоти
+diagnose-ekf-compass = компаса
+
+## readiness.rs
+
+readiness-log = немає в лозі
+readiness-copter-firmware-detected = Виявлено прошивку Copter.
+readiness-firmware-older-than-some = Прошивка старша за 4.3: деяких опцій фільтрів і логування немає. Рекомендуємо оновити.
+readiness-firmware-vehicle-type-unknown = Прошивка { $v1 }.{ $v2 }.{ $v3 } (тип апарата невідомий)
+readiness-could-confirm-arducopter-log = Не вдалося підтвердити, що це лог ArduCopter; результати розраховані на мультикоптер.
+readiness-copter-log = Не лог Copter: { $v1 }
+readiness-ardutune-targets-multicopters-checks = ArduTune розрахований на мультикоптери; перевірки можуть не стосуватися цього апарата.
+readiness-firmware-version-found = Версію прошивки не знайдено
+readiness-log-has-no-firmware = У лозі немає стартового повідомлення прошивки (MSG) чи повідомлення VER; поради щодо параметрів можуть не відповідати вашій версії.
+readiness-flight-found = Політ не знайдено
+readiness-no-arming-events-motor = Немає подій армінгу чи виходів моторів; весь лог аналізується як політ.
+readiness-armed-s-period-s = Заармлено { $flight_s } с, відрізків: { $v1 }
+readiness-motors-running-s-period = Мотори працювали { $flight_s } с, відрізків: { $v1 }
+readiness-enough-flight-time-analyse = Часу польоту достатньо для аналізу.
+readiness-short-flight-aim-least = Короткий політ: прагніть щонайменше 60 с у повітрі.
+readiness-arming-isn-t-recorded = Армінг у цьому лозі не записано, тож політ визначено за виходами моторів. { $detail }
+readiness-messages-were-dropped-while = Під час запису втрачено повідомлень: { $dropped } (SD-карта заповільна або частота логування зависока)
+readiness-corrupt-bytes-skipped = пропущено пошкоджених байтів: { $v1 }
+readiness-messages-unreadable-formats = повідомлень з нечитабельним форматом: { $v1 }
+readiness-corrupt-messages-dropped = відкинуто пошкоджених повідомлень: { $v1 }
+readiness-file-ends-mid-message = файл обривається посеред повідомлення
+readiness-log-intact = Лог цілий
+readiness-messages-read = Прочитано повідомлень: { $v1 }.
+readiness-log-has-gaps-damage = Лог має пропуски або пошкодження
+readiness-no-vibration-data-vibe = Немає даних вібрації (VIBE)
+readiness-enable-imu-bit-log = Увімкніть біт IMU в LOG_BITMASK. Вібрацію треба перевірити перед тюнінгом.
+readiness-vibration-data-empty = Дані вібрації порожні
+readiness-vibe-has-no-samples = VIBE не має вибірок під час польоту.
+readiness-vibration-within-limits = Вібрація в межах норми.
+readiness-vibration-elevated-check-prop = Вібрація підвищена: перед тюнінгом перевірте балансування пропелерів і кріплення польотного контролера.
+readiness-vibration-too-high-tune = Вібрація зависока для надійного тюнінгу: спершу виправте пропелери, мотори або кріплення.
+readiness-vibration-m-s-th = Вібрація { $level } м/с² ({ $axis }, 95-й процентиль)
+readiness-clipping-checked = Кліпінг не перевірено
+readiness-no-vibe-data = Немає даних VIBE.
+readiness-clipping-checked-2 = Кліпінг не перевірено
+readiness-no-clip-counter-vibe = У VIBE немає лічильника кліпінгу.
+readiness-no-accelerometer-clipping = Кліпінгу акселерометра немає
+readiness-accelerometer-clipped-times = Кліпінг акселерометра: { $n } разів
+readiness-accelerometer-hit-limit-vibration = Акселерометр досягав межі: сплески вібрації або жорсткі посадки. Виправте перед тюнінгом.
+readiness-raw-gyro-logging = Запис сирого гіроскопа на { $v1 }
+readiness-pre-post-filter-gyro = Є дані гіроскопа до і після фільтрів: можна аналізувати шум і перевіряти фільтри.
+readiness-pre-filter-gyro-only = Лише гіроскоп до фільтрів. Задайте біт 3 в INS_RAW_LOG_OPT, щоб записувати й дані після фільтрів для перевірки фільтрів.
+readiness-pre-post-filter-batches = Є пакети до і після фільтрів.
+readiness-only-post-filter-batches = Лише пакети після фільтрів: годиться для перевірки фільтрів, але аналізу шуму потрібні дані до фільтрів (INS_LOG_BAT_OPT=4).
+readiness-pre-filter-batches-only = Лише пакети до фільтрів. INS_LOG_BAT_OPT=4 додає дані після фільтрів для їх перевірки.
+readiness-batch-sampler-logged-no = Пакетний семплер не записав даних гіроскопа
+readiness-set-ins-log-bat = Задайте INS_LOG_BAT_MASK=1.
+readiness-batch-sampled-gyro-batches = Пакетний гіроскоп: { $gyro_batches } пакетів на { $v1 }
+readiness-no-high-rate-gyro = Немає гіроскопа з високою частотою
+readiness-noise-analysis-needs-raw = Аналізу шуму потрібен запис сирого IMU (INS_RAW_LOG_OPT) або пакетний семплер (INS_LOG_BAT_MASK). Див. рекомендовані параметри.
+readiness-sample-rate-too-low = Частота вибірки занизька: шум вище { $v1 } Гц невидимий або накладається.
+readiness-only-noise-below-hz = Видно лише шум нижче { $v1 } Гц. { $note }
+readiness-altitude-held-no-manoeuvres = висота утримувалась, без маневрів
+readiness-steady-throttle = рівний газ
+readiness-hover-checked-no-ctun = Висіння не перевірено (немає даних CTUN)
+readiness-enable-ctun-bit-log = Увімкніть біт CTUN в LOG_BITMASK, щоб знаходити рівне висіння.
+readiness-s-steady-hover = { $hover_s } с рівного висіння ({ $method })
+readiness-enough-steady-hover-clean = Рівного висіння достатньо для чистого спектра шуму.
+readiness-some-hover-found-s = Висіння знайдено, але 30-60 с висіння без рук дадуть чистіший спектр.
+readiness-no-steady-hover-found = Рівного висіння не знайдено. Повисіть без рук 30-60 с в AltHold.
+readiness-esc-rpm-telemetry-available = Є телеметрія обертів ESC
+readiness-best-source-harmonic-notch = Найкраще джерело для гармонічного режекторного фільтра (INS_HNTCH_MODE=3, телеметрія ESC): стежить за кожним мотором.
+readiness-rpm-sensor-available = Є датчик обертів
+readiness-harmonic-notch-can-track = Гармонічний режекторний фільтр може стежити за обертами моторів (INS_HNTCH_MODE=2, датчик обертів).
+readiness-no-motor-rpm-data = Немає даних обертів моторів
+readiness-notch-will-follow-throttle = Режекторний фільтр стежитиме за газом (INS_HNTCH_MODE=1). ESC з двонаправленим DShot дають стеження за обертами, що прибирає шум точніше.
+readiness-mode-hz-bandwidth-hz = { $prefix }: режим { $v1 }, { $v2 } Гц, ширина { $v3 } Гц, ref { $v4 }
+readiness-gyro-low-pass-ins = {" "}ФНЧ гіроскопа INS_GYRO_FILTER = { $v1 } Гц.
+readiness-no-harmonic-notch-enabled = Гармонічний режекторний фільтр не ввімкнено
+readiness-current-filters-low-pass = Поточні фільтри: лише ФНЧ.{ $lpf }
+readiness-harmonic-notch-enabled = Гармонічний режекторний фільтр увімкнено
+readiness-rate-pid-messages-missing = Немає повідомлень PID швидкості (PIDR/PIDP/PIDY)
+readiness-enable-pid-attitude-fast = Увімкніть біти PID і ATTITUDE_FAST в LOG_BITMASK.
+readiness-rate-pids-logged-hz = PID швидкості записано на { $rate } Гц
+readiness-fast-enough-step-response = Достатньо швидко для аналізу реакції на крок.
+readiness-rate-pids-logged-only = PID швидкості записано лише на { $rate } Гц
+readiness-step-response-analysis-needs = Аналізу реакції на крок потрібен запис PID з частотою циклу: увімкніть ATTITUDE_FAST в LOG_BITMASK.
+readiness-no-rate-target-logged = Ціль швидкості ({ $name }) не записано
+readiness-sharp-inputs = Різких рухів ({ $name }): { $snaps }
+readiness-enough-stick-inputs-estimate = Рухів стіками достатньо для оцінки реакції на крок.
+readiness-do-least-quick-stick = Зробіть щонайменше { $v1 } швидких ривків стіком ({ $name }): центр, повне відхилення, назад.
+readiness-load-recommended-parameters-reboot = Завантажте рекомендовані параметри і перезавантажте польотний контролер.
+readiness-check-props-motors-undamaged = Перевірте, що пропелери й мотори цілі й затягнуті; використовуйте повністю заряджену батарею.
+readiness-take-off-althold-climb = Злетіть в AltHold і підніміться на 3-5 м, подалі від перешкод.
+readiness-hover-hands-off-s = Повисіть без рук 30-60 с (для спектра шуму).
+readiness-stick-snaps-one-axis = Ривки стіком, по одній осі: швидко відхиліть крен до кінця і назад у центр, зачекайте 1 с, потім в інший бік. Повторіть 5+ разів, потім те саме для тангажу і рискання.
+readiness-land-disarm-download-latest = Сядьте, дизарміться і завантажте останній лог .bin з польотного контролера.
+readiness-when-tuning-finished-set = Коли закінчите тюнінг, знову задайте INS_RAW_LOG_OPT=0 / INS_LOG_BAT_MASK=0: запис гіроскопа з високою частотою робить дуже великі логи.
+readiness-unknown-rate = невідома частота
+readiness-rate-hz = { $r } Гц
+readiness-firmware = Прошивка: { $v }
+
+## noise.rs
+
+noise-log-has-no-high = у цьому лозі немає гіроскопа з високою частотою; параметри логування, які треба задати, підкаже `ardutune check`
+noise-notch-covers = {" "}Режекторний фільтр його покриває.
+noise-notch-doesn-t-cover = {" "}Режекторний фільтр його не покриває: додайте гармоніку { $k } до { $v1 }_HMNCS.
+noise-no-notch-covers-turn = {" "}Жоден режекторний фільтр його не покриває: увімкніть гармонічний режекторний фільтр (INS_HNTCH_ENABLE).
+noise-peak-hz-blade-pass = Пік на { $v1 } Гц — частота лопатей: { $blades }-лопатеві пропелери проходять { $blades } рази за оберт, тож це гармоніка моторів { $k }.{ $coverage }
+noise-no-gyro-batches-were = під час польоту не записано пакетів гіроскопа
+noise-steady-flight-batches = рівний політ ({ $v1 } з { $v2 } пакетів)
+noise-too-little-steady-flight = Замало рівного польоту; спектри включають маневри.
+noise-whole-flight-batches = увесь політ ({ $v1 } пакетів)
+noise-no-motor-rpm-data = Немає даних обертів моторів, тож піки не зіставити зі швидкістю моторів.
+noise-only-post-filter-data = Записано лише дані після фільтрів; піки шукаються у відфільтрованому шумі.
+noise-gyro-batches-too-short = пакети гіроскопа закороткі для аналізу
+noise-unknown-amount = невідому частину
+noise-strong-motion-hz-db = Сильний рух ({ $v1 }) на { $v2 } Гц ({ $v3 } дБ над фоном). Він заблизько до контуру керування, щоб фільтри прибрали його без додаткової затримки (вони знімають { $v4 }), тож це, ймовірно, справжній рух: коливання, турбулентність від пропелерів або гнучка рама. Перевірте його в налаштуванні PID.
+noise-strong-vibration-motors-own = Сильна вібрація ({ $v1 }) на власних обертах моторів ({ $v2 } Гц, { $v3 } дБ над фоном): трусіння раз за оберт, зазвичай незбалансований пропелер (особливо дволопатеві), погнутий вал або розхитаний адаптер пропелера чи дзвін мотора. Збалансуйте пропелери і перевірте мотори; фільтри лише приховують це.
+noise-enable-harmonic-notch-ins = увімкніть гармонічний режекторний фільтр (INS_HNTCH_ENABLE)
+noise-add-harmonic-hmncs = додайте гармоніку { $harmonic } до { $v1 }_HMNCS
+noise-motor-harmonic-hz-targeted = Гармоніка моторів { $harmonic } на { $v1 } Гц не охоплена режекторним фільтром, а фільтри прибирають лише { $v2 }: { $target }.
+noise-notch-covers-motor-harmonic = Режекторний фільтр покриває гармоніку моторів { $harmonic } на { $v1 } Гц, але прибирає лише { $v2 }: його центр чи ширина можуть не збігатися.
+noise-fixed-frequency-noise-hz = Шум фіксованої частоти на { $v1 } Гц ({ $v2 }), що не залежить від обертів моторів: резонанс рами чи кріплення. Фільтри прибирають { $v3 }; статичний режекторний фільтр (INS_HNTC2 у режимі 0) може його охопити.
+noise-ref-esc-telemetry-mode = { $name }_REF дорівнює { $r }: у режимі телеметрії ESC REF множить частоту моторів, тож фільтр цілиться в { $r2 } × мотори або стоїть на своїй нижній межі ({ $name }_FREQ × FM_RAT), а не на них. Задайте { $name }_REF = 1 (значення менше 1 використовує режим газу — газ висіння).
+noise-can-t-reach-motors = { $name } не дістає до моторів: він ніколи не опускається нижче { $name }_FREQ × { $name }_FM_RAT = { $min } Гц, а найповільніший мотор у рівному польоті обертається на { $slowest } Гц, тож фільтр стоїть вище шуму моторів. Задайте { $name }_FREQ близько { $low } Гц (трохи нижче найповільнішого мотора); сторінка Фільтри це пропонує.
+noise-motor-rpm = мотор { $m } { $v1 } об/хв
+noise-motors-run-quite-different = Мотори в рівному польоті обертаються з досить різною швидкістю ({ $v1 }; розкид { $v2 }%). Швидші працюють важче: центр ваги може бути зміщений, мотор чи пропелер — слабшим, або мотор перекошений (дисбаланс по рисканню).
+noise-fixed-frequency = фіксована частота
+noise-rpm-sensor = датчик обертів
+noise-esc-telemetry = телеметрія ESC
+noise-flight-fft = FFT у польоті
+noise-second-rpm-sensor = другий датчик обертів
+noise-mode-name = { $name } (режим { $mode })
+
+## filters.rs
+
+filters-rpm-sensor = датчик обертів
+filters-esc-telemetry-per-motor = телеметрія ESC, на кожен мотор
+filters-esc-telemetry = телеметрія ESC
+filters-flight-fft = FFT у польоті
+filters-notch-harmonics-bandwidth-hz = режекторний фільтр: { $mode }, гармоніки { $v1 }, ширина { $v2 } Гц на { $v3 } Гц
+filters-low-pass-hz = ФНЧ { $v1 } Гц
+filters-no-notch = без режекторного фільтра
+filters-log-only-has-post = у цьому лозі лише дані гіроскопа після фільтрів; для симуляції фільтрів потрібен шум до них (INS_LOG_BAT_OPT=4 або INS_RAW_LOG_OPT=9)
+filters-gyro-batches-too-short = пакети гіроскопа закороткі для аналізу
+filters-double-triple-notches-simulated = Подвійні й потрійні режекторні фільтри симулюються як одинарні, тож їхній ефект занижено.
+filters-simulation-your-current-settings = Симуляція ваших поточних налаштувань погано збігається із записаними відфільтрованими даними, тож ставтеся до рекомендації обережно.
+filters-no-harmonic-notch-enabled = Гармонічний режекторний фільтр не ввімкнено; пошук включає фільтр за телеметрією ESC.
+filters-no-harmonic-notch-no = Немає ні гармонічного режекторного фільтра, ні даних обертів моторів: шукається лише ФНЧ. Двонаправлений DShot (телеметрія обертів ESC) дозволив би режекторний фільтр, що стежить за моторами.
+filters-ref-esc-telemetry-mode = { $p }_REF дорівнює { $r }: у режимі телеметрії ESC REF множить частоту моторів, тож фільтр цілиться в { $r } × мотори (або стоїть на нижній межі, { $p }_FREQ × FM_RAT). Має бути 1; кандидати використовують 1.
+filters-ref-so-notch-doesn = { $v1 }_REF дорівнює 0, тож фільтр не стежить: він стоїть на { $v2 } Гц. Режимам стеження потрібен REF = 1 (оберти, телеметрія ESC) або газ висіння (режим газу); запропоновані налаштування це включають.
+filters-freq-fm-rat-hz = { $v1 }_FREQ × FM_RAT ({ $v2 } Гц) вище найповільнішого мотора у висінні ({ $v3 } Гц): фільтр не опускається до моторів і промахується. Кандидати використовують { $v4 } Гц.
+filters-mode-fixed = фіксований
+filters-mode-throttle = газ
+filters-mode-other = інший
+
+## pid.rs
+
+pid-log-has-no-rate = у цьому лозі немає повідомлень RATE; увімкніть ATTITUDE_FAST в LOG_BITMASK
+pid-rate-has-no-timestamps = RATE не має позначок часу
+pid-too-few-rate-messages = замало повідомлень RATE
+pid-rate-logged-only-hz = RATE записано лише на { $fs } Гц; аналізу реакції на крок потрібен запис з частотою циклу (ATTITUDE_FAST в LOG_BITMASK)
+pid-turn-slew-limiter-automatically = Увімкніть обмежувач швидкості зміни ({ $v1 }): він автоматично знижує P і D, якщо контур починає коливатися, — запобіжник, який радить ArduPilot.
+pid-some-axes-had-too = Деякі осі мали замало звичайного польоту з рухами стіків, тож їхня реакція на крок включає відрізки AutoTune, де AutoTune постійно змінює коефіцієнти. Для цих осей поради щодо коефіцієнтів пропущено; для чистого виміру зробіть тестовий політ з ривками стіків в AltHold.
+pid-autotune-only-finished-other = AutoTune завершив лише { $v1 }; інші осі збережуть поточні коефіцієнти, якщо застосувати його результати.
+pid-enough-sharp-inputs-measure = Замало різких рухів ({ $axis }), щоб виміряти реакцію на крок; зробіть ривки стіком по цій осі.
+pid-includes-autotune-periods = {" "}(включає відрізки AutoTune)
+pid-response-overshoots-loop-under = Реакція ({ $axis }) перерегулює на { $v1 }%{ $caveat }: контур недодемпфований.
+pid-rate-settles-target-tracking = Швидкість ({ $axis }) встановлюється на { $v1 }% цілі{ $caveat }: стеження слабке (I або FF замалі).
+pid-response-slow-rise-time = Реакція ({ $axis }) повільна (час наростання { $v1 } мс) без перерегулювання{ $caveat }: є запас для більшого P.
+pid-visible-measured-rate-so = видно у виміряній швидкості, тож дрон справді рухається
+pid-error-only = лише в помилці
+pid-rate-error-has-hz = Помилка швидкості ({ $axis }) має коливання { $v1 } Гц ({ $v2 } °/с RMS, { $real }).
+pid-most-d-term-above = Більша частина D ({ $axis }) вище 40 Гц ({ $v1 }%): D переважно підсилює шум. Покращте фільтрацію гіроскопа або зменште ATC_RAT_{ $v2 }_D / ATC_RAT_{ $v3 }_FLTD.
+pid-output-was-limit-time = Вихід ({ $axis }) був на межі { $v1 }% часу: дронові може бракувати керованості.
+pid-slew-limiter-atc-rat = Обмежувач швидкості зміни ({ $axis }, ATC_RAT_{ $v1 }_SMAX) вимкнено.
+pid-overshoots-less-p-damps = { $axis }: перерегулювання { $v1 }%, менший P його гасить
+pid-rings-hz-less-d = { $axis }: дзвенить на { $v1 } Гц, менший D
+pid-slow-no-overshoot-more = { $axis }: повільно без перерегулювання, більший P зробить різкішим
+pid-settles-short-target-more = { $axis }: не дотягує до цілі, більший I
+pid-found-autotune = { $v1 }: { $what } від AutoTune
+pid-angle-p-3 = P кута
+pid-max-acceleration = макс. прискорення
+pid-max-acceleration-2 = макс. прискорення
+pid-rate-term = швидкість { $field }
+
+## diagnose.rs
+
+diagnose-motors = Мотори { $v1 } і { $last }
+diagnose-no-motor = Жоден мотор
+diagnose-attitude-starts-diverge-from = Положення починає відходити від цілі
+diagnose-peak-rotation-s = Пікове обертання { $v1 } °/с
+diagnose-log-ends-s-after = Лог обривається через { $v1 } с після втрати керування, що відповідає удару або втраті живлення
+diagnose-log-ends-while-flying = Лог обривається в польоті з працюючими моторами
+diagnose-lost-control-s = Втрата керування на { $onset } с
+diagnose-log-ends-flight-s = Лог обривається в польоті на { $onset } с
+diagnose-no-clear-cause-found = {"."} Чіткої причини в лозі не знайдено
+diagnose-most-likely-cause = {"."} Найімовірніша причина: { $v1 }
+diagnose-attitude-out-control-roll = Положення поза контролем: крен { $r }°, тангаж { $p }°
+diagnose-esc-telemetry-stops = { $who }: телеметрія ESC зникає
+diagnose-s-before-control-was = за { $v1 } с до втрати керування
+diagnose-s-after-control-was = через { $v1 } с після втрати керування
+diagnose-sent-no-esc-telemetry = { $who } не надсилав телеметрію ESC після { $first } с ({ $lead }).
+diagnose-kept-reporting-until-s = { $v1 } передавав дані до { $esc_end } с, тож сам канал телеметрії працював.
+diagnose-they-stopped-within-same = Вони зникли в межах тих самих 50 мс, що вказує на спільну причину.
+diagnose-several-escs-dropping-out = Коли кілька ESC зникають разом, причина зазвичай спільна: одна половина чи живлення 4-в-1 ESC, роз'єм чи земля, група виходів DShot, на якій вони, або дроти моторів, протерті дзвонами, що замикають між собою чи на карбонову раму (шукайте оголену мідь; таке замикання часто нестабільне і зникає на столі). Огляньте цю проводку й пайку і перевірте мотори на столі на повному газі без пропелерів. Зменшення агресивності AutoTune (AUTOTUNE_AGGR) і ATC_ACCEL_*_MAX (ATC_ACC_*_MAX з 4.7) знижує сплески струму під час тестів.
+diagnose-esc-stops-reporting-has = ESC, що перестає відповідати, зазвичай перезавантажився, втратив синхронізацію або сигнал. Перевірте ESC, його мотор і роз'єми, а також дроти мотора на протерту дзвоном ізоляцію; втрата синхронізації проявляється при різкому прискоренні, тож тестуйте ривками повного газу.
+diagnose-stopped-responding-esc-telemetry = { $who } перестав відповідати (телеметрію ESC втрачено { $lead })
+diagnose-ardupilot-detected-loss-thrust = ArduPilot виявив втрату тяги
+diagnose-s-number-motor-hit = { $t } с: «{ $m }» (число — мотор, що вийшов на повний вихід).
+diagnose-check-motor-prop-esc = Перевірте цей мотор, його пропелер і ESC; також перевірте, що дрон не перевантажений.
+diagnose-motor-slowed-rpm-while = Мотор { $m } сповільнився до { $min } об/хв, тоді як інші оберталися близько { $typical }
+diagnose-window-s-around-onset = Вікно { $v1 }-{ $v2 } с навколо початку.
+diagnose-motor-lost-thrust-check = Мотор { $m } втратив тягу: перевірте втрату синхронізації, розхитаний пропелер, несправний мотор чи ESC.
+diagnose-rate-control-was-oscillating = { $v1 }: керування швидкістю коливалося перед втратою
+diagnose-rate-error-rms-s = { $v1 }: помилка швидкості RMS { $pre_rms } °/с за 2 с до цього проти { $base_rms } °/с раніше в польоті.
+diagnose-gains-too-high-too = Зависокі коефіцієнти або замало фільтрації. Якщо працював AutoTune, крок, який він перевіряв, вивів коефіцієнти за межу стабільності: перезапустіть AutoTune з меншим AUTOTUNE_AGGR або налаштуйте вручну.
+diagnose-flight-controller-supply-dropped = Живлення польотного контролера впало до { $min } В
+diagnose-powr-vcc-below-v = POWR.Vcc нижче 4,5 В може перезавантажити датчики й виходи.
+diagnose-check-bec-power-module = Перевірте BEC / модуль живлення і його проводку.
+diagnose-battery-sagged-v-before = Батарея просіла до { $min_before } В{ $v1 } перед втратою
+diagnose-low-voltage-under-load = Низька напруга під навантаженням може перезавантажити ESC або залишити замало тяги.
+diagnose-use-healthier-higher-c = Використайте справнішу батарею або з вищим C; перевірте роз'єми й проводку батареї.
+diagnose-battery-held-v-up = Батарея: трималась на { $start }-{ $min_before } В{ $v1 } до події
+diagnose-battery-sags-v = Батарея просідає до { $min_after } В{ $v1 }
+diagnose-sag-v-came-after = ; просідання до { $min_after } В сталося потім, від моторів на повному виході
+diagnose-vibration-reached-m-s = Вібрація сягнула { $worst } м/с² перед втратою
+diagnose-above-m-s-attitude = Понад 60 м/с² оцінка положення може відмовити.
+diagnose-look-damaged-prop-loose = Шукайте пошкоджений пропелер, розхитаний мотор або зламаний демпфер.
+diagnose-vibration-most-m-s = Вібрація: щонайбільше { $worst } м/с² за 5 с до цього.
+diagnose-ekf-s-estimate-was = Оцінка { $what } в EKF була нестабільною (XKF4.{ $field } у середньому { $mean })
+diagnose-ekf-innovation-ratios-above = Співвідношення інновацій EKF понад 1 означають, що датчики не узгоджуються з оцінкою.
+diagnose-check-gps-compass-vibration = Перевірте GPS, компас і вібрацію.
+diagnose-navigation-estimate-ekf-innovations = Навігаційна оцінка: інновації EKF у середньому нижче 1 за 5 с до цього (найвища: { $what }, { $mean }).
+diagnose-compass-disagrees-other-sensors = Компас значну частину часу не узгоджується з іншими датчиками, зазвичай через магнітні завади від силових дротів, ESC або моторів. Відсуньте компас від них (або використайте зовнішній), виконайте калібрування завад компаса від моторів або MagFit і перевірте COMPASS_ORIENT.
+diagnose-check-sensor-behind-estimate = Перевірте датчик, що стоїть за цією оцінкою (GPS для швидкості/позиції, барометр для висоти), і вібрацію.
+diagnose-ekf-s-innovations-were = Інновації { $what } в EKF були високими весь політ (XKF4.{ $field }, 95-й процентиль { $p95 }, піки { $max })
+diagnose-values-above-mean-sensor = Значення понад 1 означають, що датчик і оцінка не узгоджуються.
+diagnose-full-output-around-onset = { $v1 } на повному виході близько початку.
+diagnose-minimum-output = { $v1 } на мінімальному виході.
+diagnose-attitude-kept-diverging-anyway = Положення все одно продовжувало відходити, тож бракувало тяги або керованості.
+diagnose-controller-ran-out-authority = Контролеру забракло керованості: виходи моторів досягли меж
+diagnose-without-esc-telemetry-confirm = Без телеметрії ESC для підтвердження підозрюйте мотор, пропелер або ESC з боку, що не втримав.
+diagnose-motor-esc-telemetry-error = Мотор { $m }: частка помилок телеметрії ESC { $mean }% (піки { $max }%)
+diagnose-other-motors-average = Інші мотори в середньому { $typical }%.
+diagnose-motor-one = Мотор { $n }
+diagnose-message = Повідомлення: { $m }
+diagnose-in-mode = {" "}у { $m }
+
+## views.rs
+
+views-unknown-analysis = невідомий аналіз { $other }

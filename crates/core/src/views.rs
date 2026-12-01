@@ -88,7 +88,7 @@ pub fn compute_with(kind: &str, log: &Log, blades: Option<u8>) -> Result<Compute
             out.pid = Some(r);
             v
         }),
-        other => return Err(format!("unknown analysis {other}")),
+        other => return Err(crate::t!("views-unknown-analysis", other = other.to_string())),
     };
     Ok(out)
 }

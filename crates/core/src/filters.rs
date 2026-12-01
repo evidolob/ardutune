@@ -129,16 +129,22 @@ impl NotchSettings {
 
     fn describe(&self) -> String {
         let mode = match self.mode {
-            MODE_FIXED => "fixed",
-            MODE_THROTTLE => "throttle",
-            MODE_RPM | MODE_RPM2 => "RPM sensor",
-            MODE_ESC if self.options & OPT_PER_MOTOR != 0 => "ESC telemetry, per motor",
-            MODE_ESC => "ESC telemetry",
-            MODE_FFT => "in-flight FFT",
-            _ => "other",
+            MODE_FIXED => crate::t!("filters-mode-fixed"),
+            MODE_THROTTLE => crate::t!("filters-mode-throttle"),
+            MODE_RPM | MODE_RPM2 => crate::t!("filters-rpm-sensor"),
+            MODE_ESC if self.options & OPT_PER_MOTOR != 0 => crate::t!("filters-esc-telemetry-per-motor"),
+            MODE_ESC => crate::t!("filters-esc-telemetry"),
+            MODE_FFT => crate::t!("filters-flight-fft"),
+            _ => crate::t!("filters-mode-other"),
         };
         let h: Vec<String> = self.harmonic_list().iter().map(u32::to_string).collect();
-        format!("notch {mode}, harmonics {}, bandwidth {} Hz at {} Hz", h.join("+"), format_value(self.bandwidth_hz), format_value(self.freq_hz))
+        crate::t!(
+            "filters-notch-harmonics-bandwidth-hz",
+            mode = mode.to_string(),
+            v1 = (h.join("+")).to_string(),
+            v2 = (format_value(self.bandwidth_hz)).to_string(),
+            v3 = (format_value(self.freq_hz)).to_string()
+        )
     }
 }
 
@@ -192,10 +198,10 @@ impl FilterSettings {
     }
 
     pub fn describe(&self) -> String {
-        let mut parts = vec![format!("low-pass {} Hz", format_value(self.gyro_lpf_hz))];
+        let mut parts = vec![crate::t!("filters-low-pass-hz", v1 = (format_value(self.gyro_lpf_hz)).to_string())];
         parts.extend(self.notches.iter().map(NotchSettings::describe));
         if self.notches.is_empty() {
-            parts.push("no notch".to_owned());
+            parts.push(crate::t!("filters-no-notch"));
         }
         parts.join("; ")
     }
@@ -364,18 +370,16 @@ pub struct FilterReport {
 }
 
 pub fn simulate(log: &Log, lag_ref_hz: f64) -> Result<FilterReport, String> {
-    let (_, batches) = noise::gyro_batches(log).ok_or(NO_GYRO_DATA.to_owned())?;
+    let (_, batches) = noise::gyro_batches(log).ok_or_else(|| crate::t!(NO_GYRO_DATA))?;
     let motors = noise::MotorSpeed::new(log);
     let sel = noise::select(log, &batches, &motors)?;
     if sel.pre.is_empty() {
-        return Err("this log only has post-filter gyro data; simulating filters needs the noise before them \
-                    (INS_LOG_BAT_OPT=4 or INS_RAW_LOG_OPT=9)"
-            .to_owned());
+        return Err(crate::t!("filters-log-only-has-post").to_owned());
     }
     let mut notes = sel.notes.clone();
     let step = sel.pre.len().div_ceil(MAX_SIM_BATCHES).max(1);
     let chosen: Vec<&noise::GyroBatch> = sel.pre.iter().copied().step_by(step).collect();
-    let fft = noise::fft_for(&chosen).ok_or("gyro batches are too short to analyse".to_owned())?;
+    let fft = noise::fft_for(&chosen).ok_or(crate::t!("filters-gyro-batches-too-short"))?;
     let rpm_sensor = series_where(log, "RPM", "RPM", "I", 0.0);
     let throttle = noise::Series::get(log, "CTUN", "ThO");
 
@@ -405,7 +409,7 @@ pub fn simulate(log: &Log, lag_ref_hz: f64) -> Result<FilterReport, String> {
 
     let current_settings = FilterSettings::from_log(log);
     if current_settings.notches.iter().any(|n| n.options & (OPT_DOUBLE | OPT_TRIPLE) != 0) {
-        notes.push("Double and triple notches are simulated as single notches, so their effect is underestimated.".to_owned());
+        notes.push(crate::t!("filters-double-triple-notches-simulated"));
     }
     let current = prep.evaluate(&current_settings, &prep.notched(&current_settings.notches), lag_ref_hz);
 
@@ -431,11 +435,7 @@ pub fn simulate(log: &Log, lag_ref_hz: f64) -> Result<FilterReport, String> {
         Validation { rms_error_db: rms, band_hz: (MIN_NOISE_HZ, hi) }
     });
     if validation.as_ref().is_some_and(|v| v.rms_error_db > 6.0) {
-        notes.push(
-            "The simulation of your current settings doesn't match the logged filtered data well, so treat \
-             the recommendation with care."
-                .to_owned(),
-        );
+        notes.push(crate::t!("filters-simulation-your-current-settings").to_owned());
     }
 
     let evaluations = search(&prep, &current_settings, motors.known(), lag_ref_hz, &mut notes);
@@ -506,7 +506,7 @@ fn search(prep: &Prepared, current: &FilterSettings, motors_known: bool, lag_ref
         None if motors_known => {
             let slowest = prep.hover.motors_hz.iter().copied().reduce(f64::min).unwrap_or(50.0);
             let freq = (0.8 * slowest).round();
-            notes.push("No harmonic notch is enabled; the search includes an ESC-telemetry notch.".to_owned());
+            notes.push(crate::t!("filters-no-harmonic-notch-enabled"));
             Some(NotchSettings {
                 prefix: "INS_HNTCH",
                 mode: MODE_ESC,
@@ -520,30 +520,16 @@ fn search(prep: &Prepared, current: &FilterSettings, motors_known: bool, lag_ref
             })
         }
         None => {
-            notes.push(
-                "No harmonic notch and no motor RPM data: only the low-pass filter is searched. Bidirectional \
-                 DShot (ESC RPM telemetry) would allow a notch that tracks the motors."
-                    .to_owned(),
-            );
+            notes.push(crate::t!("filters-no-harmonic-notch-no").to_owned());
             None
         }
     };
     for n in &current.notches {
         if esc_reference_wrong(n) {
-            notes.push(format!(
-                "{p}_REF is {r}: in ESC telemetry mode REF multiplies the motors' frequency, so the notch aims at {r} × the motors \
-                 (or sits at its floor, {p}_FREQ × FM_RAT). It should be 1; the candidates use 1.",
-                p = n.prefix,
-                r = format_value(n.reference)
-            ));
+            notes.push(crate::t!("filters-ref-esc-telemetry-mode", p = n.prefix.to_string(), r = format_value(n.reference)));
         }
         if n.mode != MODE_FIXED && n.reference <= 0.0 {
-            notes.push(format!(
-                "{}_REF is 0, so the notch doesn't track: it stays at {} Hz. Tracking modes need REF = 1 (RPM, ESC \
-                 telemetry) or the hover throttle (throttle mode); the suggested settings include it.",
-                n.prefix,
-                format_value(n.freq_hz)
-            ));
+            notes.push(crate::t!("filters-ref-so-notch-doesn", v1 = (n.prefix).to_string(), v2 = (format_value(n.freq_hz)).to_string()));
         }
     }
     let rest: Vec<NotchSettings> = current.notches.iter().skip(1).cloned().collect();
@@ -553,13 +539,12 @@ fn search(prep: &Prepared, current: &FilterSettings, motors_known: bool, lag_ref
     // little below the slowest motor instead.
     let base = base.map(|mut b| {
         if let Some(low) = blocked_floor(&b, &prep.hover).map(|(_, slowest)| (0.8 * slowest).round()) {
-            notes.push(format!(
-                "{}_FREQ × FM_RAT ({} Hz) is above the slowest motor at hover ({:.0} Hz): the notch can't go down to the motors \
-                 and misses them. The candidates use {} Hz instead.",
-                b.prefix,
-                format_value(b.freq_hz * b.min_ratio),
-                prep.hover.motors_hz.iter().copied().reduce(f64::min).unwrap_or(0.0),
-                format_value(low)
+            notes.push(crate::t!(
+                "filters-freq-fm-rat-hz",
+                v1 = (b.prefix).to_string(),
+                v2 = (format_value(b.freq_hz * b.min_ratio)).to_string(),
+                v3 = crate::i18n::num(prep.hover.motors_hz.iter().copied().reduce(f64::min).unwrap_or(0.0), 0),
+                v4 = (format_value(low)).to_string()
             ));
             b.bandwidth_hz = (b.bandwidth_hz * low / b.freq_hz).round();
             b.freq_hz = low;

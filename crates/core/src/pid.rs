@@ -421,13 +421,13 @@ fn gain_change(log: &Log, from: f64) -> Option<(f64, std::collections::HashMap<S
 }
 
 pub fn analyse(log: &Log) -> Result<PidReport, String> {
-    let rate = log.table("RATE").ok_or("this log has no RATE messages; enable ATTITUDE_FAST in LOG_BITMASK".to_owned())?;
-    let t = rate.time_s().ok_or("RATE has no timestamps")?;
+    let rate = log.table("RATE").ok_or(crate::t!("pid-log-has-no-rate"))?;
+    let t = rate.time_s().ok_or(crate::t!("pid-rate-has-no-timestamps"))?;
     let dt: Vec<f64> = t.windows(2).map(|w| w[1] - w[0]).filter(|d| *d > 0.0).collect();
-    let fs = 1.0 / stats::median(&dt).ok_or("too few RATE messages")?;
+    let fs = 1.0 / stats::median(&dt).ok_or(crate::t!("pid-too-few-rate-messages"))?;
     let fs = (fs / 10.0).round() * 10.0;
     if fs < 100.0 {
-        return Err(format!("RATE is logged at only {fs:.0} Hz; step-response analysis needs loop-rate logging (ATTITUDE_FAST in LOG_BITMASK)"));
+        return Err(crate::t!("pid-rate-logged-only-hz", fs = crate::i18n::num(fs, 0)));
     }
     let (flight, _) = log.flight();
     // Gains changed after take-off: the flight flew the earlier ones, and
@@ -486,22 +486,13 @@ pub fn analyse(log: &Log) -> Result<PidReport, String> {
                 name: format!("ATC_RAT_{}_SMAX", ax.param),
                 current: Some(0.0),
                 value: RECOMMENDED_SMAX,
-                reason: format!(
-                    "Turn the {} slew limiter on: it automatically cuts P and D if the loop starts to oscillate, \
-                     a safety net ArduPilot recommends.",
-                    ax.name
-                ),
+                reason: crate::t!("pid-turn-slew-limiter-automatically", v1 = crate::i18n::axis(ax.name)),
             });
         }
         axes.push(AxisReport { axis: ax.name, gains: g, step, includes_autotune, oscillation, terms, findings });
     }
     if axes.iter().any(|a| a.includes_autotune) {
-        notes.push(
-            "Some axes had too little normal flight with stick inputs, so their step response includes AutoTune \
-             periods, where AutoTune keeps changing the gains. Gain suggestions are skipped for those axes; fly a \
-             test with stick snaps in AltHold for a clean measurement."
-                .to_owned(),
-        );
+        notes.push(crate::t!("pid-some-axes-had-too").to_owned());
     }
     if let Some((t, _)) = &changed {
         let landed = flight.last().is_some_and(|f| *t >= f.end - 1.0);
@@ -520,7 +511,7 @@ pub fn analyse(log: &Log) -> Result<PidReport, String> {
     }
     let (autotune, tuned) = autotune_results(log);
     if !autotune.is_empty() && !tuned.is_empty() && tuned.len() < 3 {
-        notes.push(format!("AutoTune only finished {}; the other axes keep their current gains if you apply its results.", tuned.join(" and ")));
+        notes.push(crate::t!("pid-autotune-only-finished-other", v1 = (tuned.join(" and ")).to_string()));
     }
     Ok(PidReport { sample_rate_hz: fs, axes, suggestions, autotune, notes })
 }
@@ -559,37 +550,58 @@ fn axis_findings(
     terms: &TermStats,
     out: &mut Vec<String>,
 ) {
-    let axis = ax.name;
+    let axis = crate::i18n::axis(ax.name);
     match step {
-        None => out.push(format!("Not enough sharp {axis} inputs to measure the step response; fly stick snaps on this axis.")),
+        None => out.push(crate::t!("pid-enough-sharp-inputs-measure", axis = axis.to_string())),
         Some(s) => {
-            let caveat = if includes_autotune { " (includes AutoTune periods)" } else { "" };
+            let caveat = if includes_autotune { crate::t!("pid-includes-autotune-periods") } else { String::new() };
             if s.overshoot_pct > OVERSHOOT_HIGH_PCT {
-                out.push(format!("The {axis} response overshoots by {:.0}%{caveat}: the loop is under-damped.", s.overshoot_pct));
+                out.push(crate::t!(
+                    "pid-response-overshoots-loop-under",
+                    axis = axis.to_string(),
+                    v1 = crate::i18n::num(s.overshoot_pct, 0),
+                    caveat = caveat.to_string()
+                ));
             }
             if s.steady_state < 0.85 {
-                out.push(format!("The {axis} rate settles at {:.0}% of the target{caveat}: tracking is weak (I or FF low).", s.steady_state * 100.0));
+                out.push(crate::t!(
+                    "pid-rate-settles-target-tracking",
+                    axis = axis.to_string(),
+                    v1 = crate::i18n::num(s.steady_state * 100.0, 0),
+                    caveat = caveat.to_string()
+                ));
             }
             if s.overshoot_pct < OVERSHOOT_LOW_PCT && s.rise_ms.is_some_and(|r| r > SLOW_RISE_MS) {
-                out.push(format!("The {axis} response is slow (rise time {:.0} ms) with no overshoot{caveat}: there is room for more P.", s.rise_ms.unwrap()));
+                out.push(crate::t!(
+                    "pid-response-slow-rise-time",
+                    axis = axis.to_string(),
+                    v1 = crate::i18n::num(s.rise_ms.unwrap(), 0),
+                    caveat = caveat.to_string()
+                ));
             }
         }
     }
     if let Some(o) = osc {
-        let real = if o.in_actual { "visible in the measured rate, so the vehicle is really moving" } else { "in the error only" };
-        out.push(format!("The {axis} rate error has a {:.0} Hz oscillation ({:.1} °/s RMS, {real}).", o.freq_hz, o.amplitude_deg_s));
+        let real = if o.in_actual { crate::t!("pid-visible-measured-rate-so") } else { crate::t!("pid-error-only") };
+        out.push(crate::t!(
+            "pid-rate-error-has-hz",
+            axis = axis.to_string(),
+            v1 = crate::i18n::num(o.freq_hz, 0),
+            v2 = crate::i18n::num(o.amplitude_deg_s, 1),
+            real = real.to_string()
+        ));
     }
     if terms.d_noise_share.is_some_and(|d| d > 0.5) {
-        out.push(format!(
-            "Most of the {axis} D term is above 40 Hz ({:.0}%): D is mostly amplifying noise. Improve gyro \
-             filtering or lower ATC_RAT_{}_D / ATC_RAT_{}_FLTD.",
-            terms.d_noise_share.unwrap() * 100.0,
-            ax.param,
-            ax.param
+        out.push(crate::t!(
+            "pid-most-d-term-above",
+            axis = axis.to_string(),
+            v1 = crate::i18n::num(terms.d_noise_share.unwrap() * 100.0, 0),
+            v2 = (ax.param).to_string(),
+            v3 = (ax.param).to_string()
         ));
     }
     if terms.saturated_pct.is_some_and(|p| p > 2.0) {
-        out.push(format!("The {axis} output was at its limit {:.1}% of the time: the vehicle may lack control authority.", terms.saturated_pct.unwrap()));
+        out.push(crate::t!("pid-output-was-limit-time", axis = axis.to_string(), v1 = crate::i18n::num(terms.saturated_pct.unwrap(), 1)));
     }
     if terms.i_mean.is_some_and(|i| i.abs() > 0.1) {
         out.push(format!(
@@ -599,7 +611,7 @@ fn axis_findings(
         ));
     }
     if g.smax == Some(0.0) && axis != "yaw" {
-        out.push(format!("The {axis} slew limiter (ATC_RAT_{}_SMAX) is off.", ax.param));
+        out.push(crate::t!("pid-slew-limiter-atc-rat", axis = axis.to_string(), v1 = (ax.param).to_string()));
     }
 }
 
@@ -611,17 +623,17 @@ fn suggest(ax: &AxisDef, g: &Gains, s: &StepResponse, osc: Option<&Oscillation>,
             out.push(Suggestion { name: format!("ATC_RAT_{}_{field}", ax.param), current: Some(c), value, reason });
         }
     };
-    let axis = ax.name;
+    let axis = crate::i18n::axis(ax.name);
     if s.overshoot_pct > OVERSHOOT_HIGH_PCT {
-        push("P", g.p, 1.0 - STEP_FRACTION, format!("{axis} overshoots {:.0}%: less P damps it", s.overshoot_pct));
+        push("P", g.p, 1.0 - STEP_FRACTION, crate::t!("pid-overshoots-less-p-damps", axis = axis.to_string(), v1 = crate::i18n::num(s.overshoot_pct, 0)));
         if osc.is_some_and(|o| o.in_actual && o.freq_hz > 15.0) {
-            push("D", g.d, 1.0 - STEP_FRACTION, format!("{axis} rings at {:.0} Hz: less D", osc.unwrap().freq_hz));
+            push("D", g.d, 1.0 - STEP_FRACTION, crate::t!("pid-rings-hz-less-d", axis = axis.to_string(), v1 = crate::i18n::num(osc.unwrap().freq_hz, 0)));
         }
     } else if s.overshoot_pct < OVERSHOOT_LOW_PCT && s.rise_ms.is_some_and(|r| r > SLOW_RISE_MS) {
-        push("P", g.p, 1.0 + STEP_FRACTION, format!("{axis} is slow with no overshoot: more P sharpens it"));
+        push("P", g.p, 1.0 + STEP_FRACTION, crate::t!("pid-slow-no-overshoot-more", axis = axis.to_string()));
     }
     if s.steady_state < 0.85 {
-        push("I", g.i, 1.0 + STEP_FRACTION, format!("{axis} settles short of the target: more I"));
+        push("I", g.i, 1.0 + STEP_FRACTION, crate::t!("pid-settles-short-target-more", axis = axis.to_string()));
     }
 }
 
@@ -657,7 +669,12 @@ fn autotune_results(log: &Log) -> (Vec<Suggestion>, Vec<&'static str>) {
             // A little slack for the 32-bit float the vehicle stores.
             let saved = current.is_some_and(|c| (c - value).abs() <= unit * (1.0 + 1e-6) + 1e-9);
             if !saved {
-                found.push(Suggestion { current, name, value, reason: format!("{} {what} found by AutoTune", ax.name) });
+                found.push(Suggestion {
+                    current,
+                    name,
+                    value,
+                    reason: crate::t!("pid-found-autotune", v1 = crate::i18n::axis(ax.name), what = what.to_string()),
+                });
             }
         };
         if body.contains("Rate:") {
@@ -665,18 +682,22 @@ fn autotune_results(log: &Log) -> (Vec<Suggestion>, Vec<&'static str>) {
                 finished.push(ax.name);
             }
             for (key, field) in [("P:", "P"), ("I:", "I"), ("D:", "D")] {
-                add(format!("ATC_RAT_{}_{field}", ax.param), number_after(body, key), &format!("rate {field}"));
+                add(format!("ATC_RAT_{}_{field}", ax.param), number_after(body, key), &crate::t!("pid-rate-term", field = field));
             }
         } else if body.contains("Angle P:") {
-            add(format!("ATC_ANG_{}_P", ax.param), number_after(body, "Angle P:"), "angle P");
+            add(format!("ATC_ANG_{}_P", ax.param), number_after(body, "Angle P:"), &crate::t!("pid-angle-p-3"));
             // 4.7 renamed ATC_ACCEL_x_MAX (centidegrees/s²) to ATC_ACC_x_MAX (degrees/s²).
             let accel = number_after(body, "Max Accel:");
             let new_name = format!("ATC_ACC_{}_MAX", ax.accel);
             if log.param(&new_name).is_some() {
                 // Values this large are centidegrees, as older AutoTune prints them.
-                add(new_name, accel.map(|(v, unit)| if v >= MAX_ACCEL_DEG { (v / 100.0, unit / 100.0) } else { (v, unit) }), "max acceleration");
+                add(
+                    new_name,
+                    accel.map(|(v, unit)| if v >= MAX_ACCEL_DEG { (v / 100.0, unit / 100.0) } else { (v, unit) }),
+                    &crate::t!("pid-max-acceleration"),
+                );
             } else {
-                add(format!("ATC_ACCEL_{}_MAX", ax.accel), accel, "max acceleration");
+                add(format!("ATC_ACCEL_{}_MAX", ax.accel), accel, &crate::t!("pid-max-acceleration-2"));
             }
         }
     }

@@ -43,6 +43,15 @@ pub fn set_lang(lang: Lang) {
     LANG.with(|l| l.set(lang));
 }
 
+/// An axis the analyses name in English ("roll", "pitch", "yaw") in the
+/// chosen language; anything else as it is.
+pub fn axis(name: &str) -> String {
+    match name {
+        "roll" | "pitch" | "yaw" => message(&format!("plot-axis-{name}"), None),
+        _ => name.to_owned(),
+    }
+}
+
 pub fn lang() -> Lang {
     LANG.with(Cell::get)
 }

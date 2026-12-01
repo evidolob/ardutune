@@ -176,9 +176,9 @@ pub(crate) fn motor_for_esc(log: &Log, instance: u32) -> u32 {
 fn join_motors(motors: &[u32]) -> String {
     let names: Vec<String> = motors.iter().map(u32::to_string).collect();
     match names.as_slice() {
-        [one] => format!("Motor {one}"),
-        [rest @ .., last] => format!("Motors {} and {last}", rest.join(", ")),
-        [] => "No motor".to_owned(),
+        [one] => crate::t!("diagnose-motor-one", n = one.to_string()),
+        [rest @ .., last] => crate::t!("diagnose-motors", v1 = (rest.join(", ")).to_string(), last = last.to_string()),
+        [] => crate::t!("diagnose-no-motor"),
     }
 }
 
@@ -287,23 +287,23 @@ fn build_incident(log: &Log, kind: IncidentKind, onset: f64, extreme: Option<f64
 
     match kind {
         IncidentKind::LossOfControl => {
-            timeline.push(Event { time_s: onset, text: "Attitude starts to diverge from the target".to_owned() });
+            timeline.push(Event { time_s: onset, text: crate::t!("diagnose-attitude-starts-diverge-from") });
             if let Some(t) = extreme {
                 timeline.push(Event { time_s: t, text: extreme_text(log, t) });
             }
             if let Some(rate) = peak_rate(log, onset, log_end) {
-                timeline.push(Event { time_s: rate.0, text: format!("Peak rotation {:.0} °/s", rate.1) });
+                timeline.push(Event { time_s: rate.0, text: crate::t!("diagnose-peak-rotation-s", v1 = crate::i18n::num(rate.1, 0)) });
             }
         }
         IncidentKind::LogEndsInFlight => {}
     }
     for (t, m) in messages(log, onset - 2.0, log_end) {
-        timeline.push(Event { time_s: t, text: format!("Message: {m}") });
+        timeline.push(Event { time_s: t, text: crate::t!("diagnose-message", m = m.to_string()) });
     }
     if log_end - onset < END_AFTER_ONSET_S {
         let text = match kind {
-            IncidentKind::LossOfControl => format!("Log ends {:.1} s after control was lost, consistent with impact or power loss", log_end - onset),
-            IncidentKind::LogEndsInFlight => "Log ends while flying, with motors running".to_owned(),
+            IncidentKind::LossOfControl => crate::t!("diagnose-log-ends-s-after", v1 = crate::i18n::num(log_end - onset, 1)),
+            IncidentKind::LogEndsInFlight => crate::t!("diagnose-log-ends-while-flying"),
         };
         timeline.push(Event { time_s: log_end, text });
     }
@@ -311,11 +311,13 @@ fn build_incident(log: &Log, kind: IncidentKind, onset: f64, extreme: Option<f64
     findings.sort_by_key(|f| f.confidence);
 
     let what = match kind {
-        IncidentKind::LossOfControl => format!("Lost control at {onset:.2} s"),
-        IncidentKind::LogEndsInFlight => format!("Log ends in flight at {onset:.2} s"),
+        IncidentKind::LossOfControl => crate::t!("diagnose-lost-control-s", onset = crate::i18n::num(onset, 2)),
+        IncidentKind::LogEndsInFlight => crate::t!("diagnose-log-ends-flight-s", onset = crate::i18n::num(onset, 2)),
     };
-    let during = mode_text.map_or(String::new(), |m| format!(" in {m}"));
-    let cause = findings.first().map_or(". No clear cause found in the log".to_owned(), |f| format!(". Most likely cause: {}", lowercase_first(&f.title)));
+    let during = mode_text.map_or(String::new(), |m| crate::t!("diagnose-in-mode", m = m.to_string()));
+    let cause = findings
+        .first()
+        .map_or(crate::t!("diagnose-no-clear-cause-found"), |f| crate::t!("diagnose-most-likely-cause", v1 = (lowercase_first(&f.title)).to_string()));
     Incident { kind, onset_s: onset, mode: mode.map(mode_name), summary: format!("{what}{during}{cause}."), timeline, findings, ruled_out }
 }
 
@@ -337,7 +339,7 @@ fn extreme_text(log: &Log, t: f64) -> String {
     let table = if log.table("ANG").is_some() { "ANG" } else { "ATT" };
     let r = Series::get(log, table, "Roll").and_then(|s| s.at(t)).unwrap_or(f64::NAN);
     let p = Series::get(log, table, "Pitch").and_then(|s| s.at(t)).unwrap_or(f64::NAN);
-    format!("Attitude out of control: roll {r:.0}°, pitch {p:.0}°")
+    crate::t!("diagnose-attitude-out-control-roll", r = crate::i18n::num(r, 0), p = crate::i18n::num(p, 0))
 }
 
 fn peak_rate(log: &Log, from: f64, to: f64) -> Option<(f64, f64)> {
@@ -376,32 +378,25 @@ fn esc_dropouts(log: &Log, onset: f64, findings: &mut Vec<Finding>, timeline: &m
     let together = lost.iter().all(|(_, t)| (t - first).abs() < 0.05);
     let before = first <= onset;
     let who = join_motors(&motors);
-    timeline.push(Event { time_s: first, text: format!("{who}: ESC telemetry stops") });
+    timeline.push(Event { time_s: first, text: crate::t!("diagnose-esc-telemetry-stops", who = who.to_string()) });
 
-    let lead = if before { format!("{:.2} s before control was lost", onset - first) } else { format!("{:.2} s after control was lost", first - onset) };
+    let lead = if before {
+        crate::t!("diagnose-s-before-control-was", v1 = crate::i18n::num(onset - first, 2))
+    } else {
+        crate::t!("diagnose-s-after-control-was", v1 = crate::i18n::num(first - onset, 2))
+    };
     let mut evidence = vec![
-        format!("{who} sent no ESC telemetry after {first:.2} s ({lead})."),
-        format!("{} kept reporting until {esc_end:.2} s, so the telemetry link itself was working.", join_motors(&still)),
+        crate::t!("diagnose-sent-no-esc-telemetry", who = who.to_string(), first = crate::i18n::num(first, 2), lead = lead.to_string()),
+        crate::t!("diagnose-kept-reporting-until-s", v1 = (join_motors(&still)).to_string(), esc_end = crate::i18n::num(esc_end, 2)),
     ];
     if motors.len() > 1 && together {
-        evidence.push("They stopped within the same 50 ms, which points to a shared cause.".to_owned());
+        evidence.push(crate::t!("diagnose-they-stopped-within-same"));
     }
-    let advice = if motors.len() > 1 && together {
-        "Several ESCs dropping out together usually share a cause: one half or the power feed of a 4-in-1 ESC, \
-         a connector or ground, the DShot output group they are on, or motor wires chafed through by the \
-         bells and shorting against each other or a carbon frame (look for bare copper; such a short is \
-         often intermittent and gone on the bench). Inspect that wiring and solder joints, and bench-test the \
-         motors at full throttle with props off. Lowering AutoTune aggressiveness (AUTOTUNE_AGGR) and \
-         ATC_ACCEL_*_MAX (ATC_ACC_*_MAX from 4.7) reduces current spikes while testing."
-    } else {
-        "An ESC that stops reporting has usually reset, desynced or lost its signal. Check the ESC, its motor \
-         and connectors, and the motor wires for insulation worn through by the bell; desyncs show up under \
-         hard acceleration, so test with full-throttle punches."
-    };
+    let advice = if motors.len() > 1 && together { crate::t!("diagnose-several-escs-dropping-out") } else { crate::t!("diagnose-esc-stops-reporting-has") };
     findings.push(Finding {
         id: "esc_dropout",
         confidence: if before { Confidence::High } else { Confidence::Medium },
-        title: format!("{who} stopped responding (ESC telemetry lost {lead})"),
+        title: crate::t!("diagnose-stopped-responding-esc-telemetry", who = who.to_string(), lead = lead.to_string()),
         evidence,
         advice: Some(advice.to_owned()),
     });
@@ -414,9 +409,9 @@ fn thrust_loss_messages(log: &Log, onset: f64, findings: &mut Vec<Finding>) {
         findings.push(Finding {
             id: "thrust_loss",
             confidence: Confidence::High,
-            title: "ArduPilot detected a loss of thrust".to_owned(),
-            evidence: vec![format!("{t:.2} s: \"{m}\" (the number is the motor that hit full output).")],
-            advice: Some("Check that motor, its prop and ESC; also check the vehicle isn't overloaded.".to_owned()),
+            title: crate::t!("diagnose-ardupilot-detected-loss-thrust"),
+            evidence: vec![crate::t!("diagnose-s-number-motor-hit", t = crate::i18n::num(*t, 2), m = m.to_string())],
+            advice: Some(crate::t!("diagnose-check-motor-prop-esc")),
         });
     }
 }
@@ -442,9 +437,9 @@ fn motor_rpm_collapse(log: &Log, onset: f64, findings: &mut Vec<Finding>) {
             findings.push(Finding {
                 id: "rpm_collapse",
                 confidence: Confidence::High,
-                title: format!("Motor {m} slowed to {min:.0} RPM while the others ran near {typical:.0}"),
-                evidence: vec![format!("Window {:.2}-{:.2} s around the onset.", onset - 1.0, onset + 0.2)],
-                advice: Some(format!("Motor {m} lost thrust: check for a desync, loose prop, failing motor or ESC.")),
+                title: crate::t!("diagnose-motor-slowed-rpm-while", m = m.to_string(), min = crate::i18n::num(min, 0), typical = crate::i18n::num(typical, 0)),
+                evidence: vec![crate::t!("diagnose-window-s-around-onset", v1 = crate::i18n::num(onset - 1.0, 2), v2 = crate::i18n::num(onset + 0.2, 2))],
+                advice: Some(crate::t!("diagnose-motor-lost-thrust-check", m = m.to_string())),
             });
         }
     }
@@ -473,13 +468,14 @@ fn oscillation(log: &Log, onset: f64, findings: &mut Vec<Finding>, ruled_out: &m
         findings.push(Finding {
             id: "oscillation",
             confidence: Confidence::Medium,
-            title: format!("{} rate control was oscillating before the loss", capitalize(axis)),
-            evidence: vec![format!("{} rate error RMS {pre_rms:.0} °/s in the 2 s before, against {base_rms:.0} °/s earlier in the flight.", capitalize(axis))],
-            advice: Some(
-                "Gains too high or too little filtering. If AutoTune was running, the step it was testing pushed \
-                 the gains past stability: restart AutoTune with lower AUTOTUNE_AGGR, or tune manually."
-                    .to_owned(),
-            ),
+            title: crate::t!("diagnose-rate-control-was-oscillating", v1 = capitalize(&crate::i18n::axis(axis))),
+            evidence: vec![crate::t!(
+                "diagnose-rate-error-rms-s",
+                v1 = capitalize(&crate::i18n::axis(axis)),
+                pre_rms = crate::i18n::num(pre_rms, 0),
+                base_rms = crate::i18n::num(base_rms, 0)
+            )],
+            advice: Some(crate::t!("diagnose-gains-too-high-too")),
         });
     } else {
         ruled_out.push(format!(
@@ -495,9 +491,9 @@ fn power(log: &Log, onset: f64, findings: &mut Vec<Finding>, ruled_out: &mut Vec
                 findings.push(Finding {
                     id: "brownout",
                     confidence: Confidence::High,
-                    title: format!("Flight controller supply dropped to {min:.2} V"),
-                    evidence: vec!["POWR.Vcc below 4.5 V can reset sensors and outputs.".to_owned()],
-                    advice: Some("Check the BEC / power module and its wiring.".to_owned()),
+                    title: crate::t!("diagnose-flight-controller-supply-dropped", min = crate::i18n::num(min, 2)),
+                    evidence: vec![crate::t!("diagnose-powr-vcc-below-v")],
+                    advice: Some(crate::t!("diagnose-check-bec-power-module")),
                 });
             }
         }
@@ -514,16 +510,24 @@ fn power(log: &Log, onset: f64, findings: &mut Vec<Finding>, ruled_out: &mut Vec
         findings.push(Finding {
             id: "battery_sag",
             confidence: Confidence::Medium,
-            title: format!("Battery sagged to {min_before:.1} V{} before the loss", per_cell(min_before)),
-            evidence: vec!["Low voltage under load can reset ESCs or leave too little thrust.".to_owned()],
-            advice: Some("Use a healthier or higher-C battery; check connectors and battery wiring.".to_owned()),
+            title: crate::t!("diagnose-battery-sagged-v-before", min_before = crate::i18n::num(min_before, 1), v1 = (per_cell(min_before)).to_string()),
+            evidence: vec![crate::t!("diagnose-low-voltage-under-load")],
+            advice: Some(crate::t!("diagnose-use-healthier-higher-c")),
         });
     } else {
-        let mut text = format!("Battery: it held {start:.1}-{min_before:.1} V{} up to the event", per_cell(min_before));
+        let mut text = crate::t!(
+            "diagnose-battery-held-v-up",
+            start = crate::i18n::num(start, 1),
+            min_before = crate::i18n::num(min_before, 1),
+            v1 = (per_cell(min_before)).to_string()
+        );
         if let Some(min_after) = min_of(&after).filter(|m| *m < min_before - 1.0) {
             let t = volt.t.iter().zip(&volt.v).find(|(t, v)| **t >= onset && **v == min_after).map_or(onset, |(t, _)| *t);
-            timeline.push(Event { time_s: t, text: format!("Battery sags to {min_after:.1} V{}", per_cell(min_after)) });
-            text += &format!("; the sag to {min_after:.1} V came after, from the motors at full output");
+            timeline.push(Event {
+                time_s: t,
+                text: crate::t!("diagnose-battery-sags-v", min_after = crate::i18n::num(min_after, 1), v1 = (per_cell(min_after)).to_string()),
+            });
+            text += &crate::t!("diagnose-sag-v-came-after", min_after = crate::i18n::num(min_after, 1));
         }
         ruled_out.push(text + ".");
     }
@@ -541,12 +545,12 @@ fn vibration(log: &Log, onset: f64, findings: &mut Vec<Finding>, ruled_out: &mut
         findings.push(Finding {
             id: "vibration",
             confidence: Confidence::Medium,
-            title: format!("Vibration reached {worst:.0} m/s² before the loss"),
-            evidence: vec!["Above 60 m/s² the attitude estimate can fail.".to_owned()],
-            advice: Some("Look for a damaged prop, loose motor or broken soft-mount.".to_owned()),
+            title: crate::t!("diagnose-vibration-reached-m-s", worst = crate::i18n::num(worst, 0)),
+            evidence: vec![crate::t!("diagnose-above-m-s-attitude")],
+            advice: Some(crate::t!("diagnose-look-damaged-prop-loose")),
         });
     } else {
-        ruled_out.push(format!("Vibration: at most {worst:.0} m/s² in the 5 s before."));
+        ruled_out.push(crate::t!("diagnose-vibration-most-m-s", worst = crate::i18n::num(worst, 0)));
     }
 }
 
@@ -569,12 +573,21 @@ fn ekf(log: &Log, onset: f64, findings: &mut Vec<Finding>, ruled_out: &mut Vec<S
         findings.push(Finding {
             id: "ekf",
             confidence: Confidence::Low,
-            title: format!("The EKF's {what} estimate was struggling (XKF4.{field} averaged {mean:.2})"),
-            evidence: vec!["EKF innovation ratios above 1 mean sensors disagree with the estimate.".to_owned()],
-            advice: Some("Check GPS, compass and vibration.".to_owned()),
+            title: crate::t!(
+                "diagnose-ekf-s-estimate-was",
+                what = crate::t!(&format!("diagnose-ekf-{what}")),
+                field = field.to_string(),
+                mean = crate::i18n::num(mean, 2)
+            ),
+            evidence: vec![crate::t!("diagnose-ekf-innovation-ratios-above")],
+            advice: Some(crate::t!("diagnose-check-gps-compass-vibration")),
         });
     } else {
-        ruled_out.push(format!("Navigation estimate: EKF innovations averaged below 1 in the 5 s before (highest: {what}, {mean:.2})."));
+        ruled_out.push(crate::t!(
+            "diagnose-navigation-estimate-ekf-innovations",
+            what = crate::t!(&format!("diagnose-ekf-{what}")),
+            mean = crate::i18n::num(mean, 2)
+        ));
     }
 }
 
@@ -595,18 +608,18 @@ fn ekf_warnings(log: &Log, until: f64) -> Vec<Finding> {
         if p95 <= EKF_BAD {
             continue;
         }
-        let advice = if field == "SM" {
-            "The compass disagrees with the other sensors much of the time, usually magnetic interference from \
-             power wires, the ESC or motors. Move the compass away from them (or use an external one), run \
-             compass/motor interference calibration or MagFit, and check COMPASS_ORIENT."
-        } else {
-            "Check the sensor behind this estimate (GPS for velocity/position, baro for height) and vibration."
-        };
+        let advice = if field == "SM" { crate::t!("diagnose-compass-disagrees-other-sensors") } else { crate::t!("diagnose-check-sensor-behind-estimate") };
         out.push(Finding {
             id: "ekf_innovations",
             confidence: Confidence::Low,
-            title: format!("The EKF's {what} innovations were high through the flight (XKF4.{field} 95th percentile {p95:.1}, peaks {max:.1})"),
-            evidence: vec!["Values above 1 mean the sensor and the estimate disagree.".to_owned()],
+            title: crate::t!(
+                "diagnose-ekf-s-innovations-were",
+                what = crate::t!(&format!("diagnose-ekf-{what}")),
+                field = field.to_string(),
+                p95 = crate::i18n::num(p95, 1),
+                max = crate::i18n::num(max, 1)
+            ),
+            evidence: vec![crate::t!("diagnose-values-above-mean-sensor")],
             advice: Some(advice.to_owned()),
         });
     }
@@ -637,22 +650,18 @@ fn saturation(log: &Log, onset: f64, no_cause_yet: &bool, findings: &mut Vec<Fin
     if at_max.is_empty() {
         return;
     }
-    let mut evidence = vec![format!("{} at full output around the onset.", join_motors(&at_max))];
+    let mut evidence = vec![crate::t!("diagnose-full-output-around-onset", v1 = (join_motors(&at_max)).to_string())];
     if !at_min.is_empty() {
-        evidence.push(format!("{} at minimum output.", join_motors(&at_min)));
+        evidence.push(crate::t!("diagnose-minimum-output", v1 = (join_motors(&at_min)).to_string()));
     }
-    evidence.push("The attitude kept diverging anyway, so thrust or control authority was missing.".to_owned());
+    evidence.push(crate::t!("diagnose-attitude-kept-diverging-anyway"));
     findings.push(Finding {
         id: "saturation",
         // Supporting evidence once a cause is known; a lead on its own otherwise.
         confidence: if *no_cause_yet { Confidence::Medium } else { Confidence::Low },
-        title: "Controller ran out of authority: motor outputs hit their limits".to_owned(),
+        title: crate::t!("diagnose-controller-ran-out-authority"),
         evidence,
-        advice: if *no_cause_yet {
-            Some("Without ESC telemetry to confirm, suspect a motor, prop or ESC on the side that couldn't hold.".to_owned())
-        } else {
-            None
-        },
+        advice: if *no_cause_yet { Some(crate::t!("diagnose-without-esc-telemetry-confirm")) } else { None },
     });
 }
 
@@ -676,8 +685,8 @@ fn esc_error_warnings(log: &Log, until: f64) -> Vec<Finding> {
             out.push(Finding {
                 id: "esc_telemetry_errors",
                 confidence: Confidence::Low,
-                title: format!("Motor {m}: ESC telemetry error rate {mean:.1}% (peaks {max:.0}%)"),
-                evidence: vec![format!("Other motors average {typical:.1}%.")],
+                title: crate::t!("diagnose-motor-esc-telemetry-error", m = m.to_string(), mean = crate::i18n::num(*mean, 1), max = crate::i18n::num(*max, 0)),
+                evidence: vec![crate::t!("diagnose-other-motors-average", typical = crate::i18n::num(typical, 1))],
                 advice: Some(format!(
                     "Errors on one motor's bidirectional DShot line suggest a weak signal or ground on motor {m}'s \
                      wiring or ESC. Worth inspecting, especially if that ESC misbehaves."

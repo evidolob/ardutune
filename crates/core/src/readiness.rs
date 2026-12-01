@@ -70,13 +70,14 @@ impl Report {
     /// A Mission Planner style `.param` file with the recommended changes,
     /// also accepted by MAVProxy (`param load`).
     pub fn param_file(&self) -> String {
+        // A parameter file: its comments stay English, like the parameter names.
         let mut out = String::from(
             "# ArduTune: logging parameters for the next tuning test flight.\n\
              # Load with Mission Planner (Config > Full Parameter List > Load from file)\n\
              # or MAVProxy (param load <file>), then reboot the flight controller.\n",
         );
         for p in &self.recommended_params {
-            let current = p.current.map_or("not in log".to_owned(), format_value);
+            let current = p.current.map_or(crate::t!("readiness-log"), format_value);
             out += &format!("\n# {} (was {current})\n{},{}\n", p.reason, p.name, format_value(p.value));
         }
         out
@@ -223,57 +224,40 @@ fn check_firmware(log: &Log) -> Check {
     match log.firmware() {
         Some(fw) if fw.vehicle == Vehicle::Copter => {
             let status = if fw.at_least(4, 3) { Status::Pass } else { Status::Warn };
-            let detail = if status == Status::Pass {
-                "Copter firmware detected.".to_owned()
-            } else {
-                "Firmware older than 4.3: some filter and logging options are missing. Updating is recommended.".to_owned()
-            };
-            check(id, Area::General, status, format!("Firmware: {}", fw.text), detail)
+            let detail = if status == Status::Pass { crate::t!("readiness-copter-firmware-detected") } else { crate::t!("readiness-firmware-older-than-some") };
+            check(id, Area::General, status, crate::t!("readiness-firmware", v = fw.text.to_string()), detail)
         }
         Some(fw) if fw.vehicle == Vehicle::Unknown => check(
             id,
             Area::General,
             Status::Warn,
-            format!("Firmware {}.{}.{} (vehicle type unknown)", fw.major, fw.minor, fw.patch),
-            "Could not confirm this is an ArduCopter log; results assume a multicopter.",
+            crate::t!("readiness-firmware-vehicle-type-unknown", v1 = (fw.major).to_string(), v2 = (fw.minor).to_string(), v3 = (fw.patch).to_string()),
+            crate::t!("readiness-could-confirm-arducopter-log"),
         ),
         Some(fw) => check(
             id,
             Area::General,
             Status::Warn,
-            format!("Not a Copter log: {}", fw.text),
-            "ArduTune targets multicopters; checks may not apply to this vehicle.",
+            crate::t!("readiness-copter-log", v1 = (fw.text).to_string()),
+            crate::t!("readiness-ardutune-targets-multicopters-checks"),
         ),
-        None => check(
-            id,
-            Area::General,
-            Status::Warn,
-            "Firmware version not found",
-            "The log has no firmware banner (MSG) or VER message; parameter advice may not match your version.",
-        ),
+        None => check(id, Area::General, Status::Warn, crate::t!("readiness-firmware-version-found"), crate::t!("readiness-log-has-no-firmware")),
     }
 }
 
 fn check_flight(flight: &[Interval], source: FlightSource, flight_s: f64) -> Check {
     let id = "general.armed";
     if source == FlightSource::WholeLog {
-        return check(
-            id,
-            Area::General,
-            Status::Warn,
-            "Flight not found",
-            "No arming events or motor output found; analysing the whole log as if it were flight.",
-        );
+        return check(id, Area::General, Status::Warn, crate::t!("readiness-flight-found"), crate::t!("readiness-no-arming-events-motor"));
     }
     let status = if flight_s >= MIN_ARMED_S { Status::Pass } else { Status::Warn };
     let title = match source {
-        FlightSource::Arming => format!("Armed for {flight_s:.0} s in {} period(s)", flight.len()),
-        _ => format!("Motors running for {flight_s:.0} s in {} period(s)", flight.len()),
+        FlightSource::Arming => crate::t!("readiness-armed-s-period-s", flight_s = crate::i18n::num(flight_s, 0), v1 = (flight.len()).to_string()),
+        _ => crate::t!("readiness-motors-running-s-period", flight_s = crate::i18n::num(flight_s, 0), v1 = (flight.len()).to_string()),
     };
-    let mut detail =
-        if status == Status::Pass { "Enough flight time to analyse.".to_owned() } else { "Short flight: aim for at least 60 s in the air.".to_owned() };
+    let mut detail = if status == Status::Pass { crate::t!("readiness-enough-flight-time-analyse") } else { crate::t!("readiness-short-flight-aim-least") };
     if source == FlightSource::MotorOutput {
-        detail = format!("Arming isn't recorded in this log, so flight was found from motor output. {detail}");
+        detail = crate::t!("readiness-arming-isn-t-recorded", detail = detail.to_string());
     }
     check(id, Area::General, status, title, detail)
 }
@@ -284,24 +268,24 @@ fn check_integrity(log: &Log) -> Check {
     let s = &log.stats;
     let mut problems = Vec::new();
     if dropped > 0.0 {
-        problems.push(format!("{dropped:.0} messages were dropped while logging (SD card too slow or log rate too high)"));
+        problems.push(crate::t!("readiness-messages-were-dropped-while", dropped = crate::i18n::num(dropped, 0)));
     }
     if s.skipped_bytes > 0 {
-        problems.push(format!("{} corrupt bytes skipped", s.skipped_bytes));
+        problems.push(crate::t!("readiness-corrupt-bytes-skipped", v1 = (s.skipped_bytes).to_string()));
     }
     if s.undecodable > 0 {
-        problems.push(format!("{} messages with unreadable formats", s.undecodable));
+        problems.push(crate::t!("readiness-messages-unreadable-formats", v1 = (s.undecodable).to_string()));
     }
     if s.bad_timestamps > 0 {
-        problems.push(format!("{} corrupt messages dropped", s.bad_timestamps));
+        problems.push(crate::t!("readiness-corrupt-messages-dropped", v1 = (s.bad_timestamps).to_string()));
     }
     if s.truncated {
-        problems.push("the file ends mid-message".to_owned());
+        problems.push(crate::t!("readiness-file-ends-mid-message"));
     }
     if problems.is_empty() {
-        check(id, Area::General, Status::Pass, "Log is intact", format!("{} messages read.", s.messages))
+        check(id, Area::General, Status::Pass, crate::t!("readiness-log-intact"), crate::t!("readiness-messages-read", v1 = (s.messages).to_string()))
     } else {
-        check(id, Area::General, Status::Warn, "Log has gaps or damage", problems.join("; ") + ".")
+        check(id, Area::General, Status::Warn, crate::t!("readiness-log-has-gaps-damage"), problems.join("; ") + ".")
     }
 }
 
@@ -314,25 +298,19 @@ fn primary_imu_filter(table: &Table, field: &str) -> Option<Vec<bool>> {
 fn check_vibration(ctx: &Ctx) -> Check {
     let id = "vibration.levels";
     let Some(vibe) = ctx.log.table("VIBE") else {
-        return check(
-            id,
-            Area::Vibration,
-            Status::Warn,
-            "No vibration data (VIBE)",
-            "Enable the IMU bit in LOG_BITMASK. Vibration must be checked before tuning.",
-        );
+        return check(id, Area::Vibration, Status::Warn, crate::t!("readiness-no-vibration-data-vibe"), crate::t!("readiness-enable-imu-bit-log"));
     };
     let Some((axis, level)) = worst_vibration(ctx, vibe) else {
-        return check(id, Area::Vibration, Status::Warn, "Vibration data empty", "VIBE has no samples during flight.");
+        return check(id, Area::Vibration, Status::Warn, crate::t!("readiness-vibration-data-empty"), crate::t!("readiness-vibe-has-no-samples"));
     };
     let (status, detail) = if level < VIBE_OK {
-        (Status::Pass, "Vibration is within limits.")
+        (Status::Pass, crate::t!("readiness-vibration-within-limits"))
     } else if level <= VIBE_BAD {
-        (Status::Warn, "Vibration is elevated: check prop balance and flight controller mounting before tuning.")
+        (Status::Warn, crate::t!("readiness-vibration-elevated-check-prop"))
     } else {
-        (Status::Fail, "Vibration is too high to tune reliably: fix props, motors or mounting first.")
+        (Status::Fail, crate::t!("readiness-vibration-too-high-tune"))
     };
-    check(id, Area::Vibration, status, format!("Vibration {level:.0} m/s² ({axis}, 95th percentile)"), detail)
+    check(id, Area::Vibration, status, crate::t!("readiness-vibration-m-s-th", level = crate::i18n::num(level, 0), axis = axis.to_string()), detail)
 }
 
 /// The most vibrating axis and its 95th percentile during flight.
@@ -368,23 +346,23 @@ fn primary_flight_values(ctx: &Ctx, table: &Table, instance_field: &str, field: 
 fn check_clipping(ctx: &Ctx) -> Check {
     let id = "vibration.clipping";
     let Some(vibe) = ctx.log.table("VIBE") else {
-        return check(id, Area::Vibration, Status::Info, "Clipping not checked", "No VIBE data.");
+        return check(id, Area::Vibration, Status::Info, crate::t!("readiness-clipping-checked"), crate::t!("readiness-no-vibe-data"));
     };
     let field = ["Clip", "Clip0"].into_iter().find(|f| vibe.num(f).is_some());
     let clips = field.map(|f| primary_flight_values(ctx, vibe, "IMU", f)).unwrap_or_default();
     let (Some(min), Some(max)) = (clips.iter().copied().reduce(f64::min), clips.iter().copied().reduce(f64::max)) else {
-        return check(id, Area::Vibration, Status::Info, "Clipping not checked", "No clip counter in VIBE.");
+        return check(id, Area::Vibration, Status::Info, crate::t!("readiness-clipping-checked-2"), crate::t!("readiness-no-clip-counter-vibe"));
     };
     let n = max - min;
     if n == 0.0 {
-        check(id, Area::Vibration, Status::Pass, "No accelerometer clipping", "")
+        check(id, Area::Vibration, Status::Pass, crate::t!("readiness-no-accelerometer-clipping"), "")
     } else {
         check(
             id,
             Area::Vibration,
             if n > 100.0 { Status::Fail } else { Status::Warn },
-            format!("Accelerometer clipped {n:.0} times"),
-            "The accelerometer hit its limit: vibration spikes or hard landings. Fix before tuning.",
+            crate::t!("readiness-accelerometer-clipped-times", n = crate::i18n::num(n, 0)),
+            crate::t!("readiness-accelerometer-hit-limit-vibration"),
         )
     }
 }
@@ -397,16 +375,15 @@ fn check_gyro_data(ctx: &Ctx) -> Check {
         let rate = raw_gyro_rate(gyr);
         let opt = log.param("INS_RAW_LOG_OPT").unwrap_or(0.0) as u32;
         let pre_post = opt & (1 << RAW_LOG_OPT_PRE_POST_BIT) != 0;
-        let title = format!("Raw gyro logging at {}", rate.map_or("unknown rate".to_owned(), |r| format!("{r:.0} Hz")));
+        let title = crate::t!(
+            "readiness-raw-gyro-logging",
+            v1 = rate.map_or_else(|| crate::t!("readiness-unknown-rate"), |r| crate::t!("readiness-rate-hz", r = crate::i18n::num(r, 0)))
+        );
         return rate_status(
             id,
             rate,
             title,
-            if pre_post {
-                "Pre- and post-filter gyro data present: ready for noise analysis and filter verification."
-            } else {
-                "Pre-filter gyro only. Set INS_RAW_LOG_OPT bit 3 to also log post-filter data for verifying filters."
-            },
+            &if pre_post { crate::t!("readiness-pre-post-filter-gyro") } else { crate::t!("readiness-pre-filter-gyro-only") },
             pre_post,
         );
     }
@@ -416,36 +393,39 @@ fn check_gyro_data(ctx: &Ctx) -> Check {
         let rate = isbh.num_any(&["smp_rate", "SmpRate"]).and_then(stats::median);
         let opt = log.param("INS_LOG_BAT_OPT").unwrap_or(0.0) as u32;
         let (pre_post, note) = if opt & (1 << BAT_OPT_PRE_POST_BIT) != 0 {
-            (true, "Pre- and post-filter batches present.")
+            (true, crate::t!("readiness-pre-post-filter-batches"))
         } else if opt & (1 << BAT_OPT_POST_ONLY_BIT) != 0 {
-            (false, "Only post-filter batches: fine for verifying filters, but noise analysis needs pre-filter data (INS_LOG_BAT_OPT=4).")
+            (false, crate::t!("readiness-only-post-filter-batches"))
         } else {
-            (false, "Pre-filter batches only. INS_LOG_BAT_OPT=4 adds post-filter data for verifying filters.")
+            (false, crate::t!("readiness-pre-filter-batches-only"))
         };
         if gyro_batches == 0 {
-            return check(id, Area::Filters, Status::Fail, "Batch sampler logged no gyro data", "Set INS_LOG_BAT_MASK=1.");
+            return check(id, Area::Filters, Status::Fail, crate::t!("readiness-batch-sampler-logged-no"), crate::t!("readiness-set-ins-log-bat"));
         }
-        let title = format!("Batch-sampled gyro: {gyro_batches} batches at {}", rate.map_or("unknown rate".to_owned(), |r| format!("{r:.0} Hz")));
-        return rate_status(id, rate, title, note, pre_post);
+        let title = crate::t!(
+            "readiness-batch-sampled-gyro-batches",
+            gyro_batches = gyro_batches.to_string(),
+            v1 = rate.map_or_else(|| crate::t!("readiness-unknown-rate"), |r| crate::t!("readiness-rate-hz", r = crate::i18n::num(r, 0)))
+        );
+        return rate_status(id, rate, title, &note, pre_post);
     }
 
-    check(
-        id,
-        Area::Filters,
-        Status::Fail,
-        "No high-rate gyro data",
-        "Noise analysis needs raw IMU logging (INS_RAW_LOG_OPT) or the batch sampler (INS_LOG_BAT_MASK). \
-         See the recommended parameters.",
-    )
+    check(id, Area::Filters, Status::Fail, crate::t!("readiness-no-high-rate-gyro"), crate::t!("readiness-noise-analysis-needs-raw"))
 }
 
 /// Pass needs a good rate and both pre- and post-filter data.
 fn rate_status(id: &'static str, rate: Option<f64>, title: String, note: &str, pre_post: bool) -> Check {
     match rate {
         Some(r) if r < GYRO_RATE_MIN_HZ => {
-            check(id, Area::Filters, Status::Fail, title, format!("Sample rate is too low: noise above {:.0} Hz is invisible or aliased.", r / 2.0))
+            check(id, Area::Filters, Status::Fail, title, crate::t!("readiness-sample-rate-too-low", v1 = crate::i18n::num(r / 2.0, 0)))
         }
-        Some(r) if r < GYRO_RATE_OK_HZ => check(id, Area::Filters, Status::Warn, title, format!("Only noise below {:.0} Hz can be seen. {note}", r / 2.0)),
+        Some(r) if r < GYRO_RATE_OK_HZ => check(
+            id,
+            Area::Filters,
+            Status::Warn,
+            title,
+            crate::t!("readiness-only-noise-below-hz", v1 = crate::i18n::num(r / 2.0, 0), note = note.to_string()),
+        ),
         _ => check(id, Area::Filters, if pre_post { Status::Pass } else { Status::Warn }, title, note),
     }
 }
@@ -466,11 +446,11 @@ fn check_hover(ctx: &Ctx) -> Check {
     let id = "filters.hover";
     let ctun = ctx.log.table("CTUN");
     let (hover_s, method) = if let Some((t, alt)) = ctun.and_then(|c| ctx.flight_series(c, "Alt")) {
-        (hover_from_altitude(ctx, &t, &alt), "altitude held, no manoeuvres")
+        (hover_from_altitude(ctx, &t, &alt), crate::t!("readiness-altitude-held-no-manoeuvres"))
     } else if let Some((t, th)) = ctun.and_then(|c| ctx.flight_series(c, "ThO")) {
-        (hover_from_throttle(ctx, &t, &th), "steady throttle")
+        (hover_from_throttle(ctx, &t, &th), crate::t!("readiness-steady-throttle"))
     } else {
-        return check(id, Area::Filters, Status::Warn, "Hover not checked (no CTUN data)", "Enable the CTUN bit in LOG_BITMASK so steady hover can be found.");
+        return check(id, Area::Filters, Status::Warn, crate::t!("readiness-hover-checked-no-ctun"), crate::t!("readiness-enable-ctun-bit-log"));
     };
     let status = if hover_s >= HOVER_OK_S {
         Status::Pass
@@ -483,11 +463,11 @@ fn check_hover(ctx: &Ctx) -> Check {
         id,
         Area::Filters,
         status,
-        format!("{hover_s:.0} s of steady hover ({method})"),
+        crate::t!("readiness-s-steady-hover", hover_s = crate::i18n::num(hover_s, 0), method = method.to_string()),
         match status {
-            Status::Pass => "Enough steady hover for a clean noise spectrum.",
-            Status::Warn => "Some hover found; 30-60 s of hands-off hover gives a cleaner spectrum.",
-            _ => "No steady hover found. Hover hands-off for 30-60 s in AltHold.",
+            Status::Pass => crate::t!("readiness-enough-steady-hover-clean"),
+            Status::Warn => crate::t!("readiness-some-hover-found-s"),
+            _ => crate::t!("readiness-no-steady-hover-found"),
         },
     )
 }
@@ -537,24 +517,11 @@ fn check_rpm_source(ctx: &Ctx) -> Check {
         ctx.log.table(table).is_some_and(|t| fields.iter().any(|f| ctx.flight_series(t, f).is_some_and(|(_, v)| v.iter().any(|r| *r > 0.0))))
     };
     if any_spinning("ESC", &["RPM"]) {
-        check(
-            id,
-            Area::Filters,
-            Status::Pass,
-            "ESC RPM telemetry available",
-            "Best source for the harmonic notch (INS_HNTCH_MODE=3, ESC telemetry): tracks each motor.",
-        )
+        check(id, Area::Filters, Status::Pass, crate::t!("readiness-esc-rpm-telemetry-available"), crate::t!("readiness-best-source-harmonic-notch"))
     } else if any_spinning("RPM", &["rpm1", "RPM"]) {
-        check(id, Area::Filters, Status::Pass, "RPM sensor available", "Harmonic notch can track motor speed (INS_HNTCH_MODE=2, RPM sensor).")
+        check(id, Area::Filters, Status::Pass, crate::t!("readiness-rpm-sensor-available"), crate::t!("readiness-harmonic-notch-can-track"))
     } else {
-        check(
-            id,
-            Area::Filters,
-            Status::Info,
-            "No motor RPM data",
-            "The notch will follow throttle (INS_HNTCH_MODE=1). Bidirectional DShot ESCs give RPM tracking, \
-             which filters noise more precisely.",
-        )
+        check(id, Area::Filters, Status::Info, crate::t!("readiness-no-motor-rpm-data"), crate::t!("readiness-notch-will-follow-throttle"))
     }
 }
 
@@ -570,14 +537,27 @@ pub(crate) fn notch_config(p: &dyn Fn(&str) -> Option<f64>) -> Check {
             return None;
         }
         let get = |s: &str| p(&format!("{prefix}_{s}")).map_or("?".to_owned(), format_value);
-        Some(format!("{prefix}: mode {}, {} Hz, bandwidth {} Hz, ref {}", get("MODE"), get("FREQ"), get("BW"), get("REF")))
+        Some(crate::t!(
+            "readiness-mode-hz-bandwidth-hz",
+            prefix = prefix.to_string(),
+            v1 = (get("MODE")).to_string(),
+            v2 = (get("FREQ")).to_string(),
+            v3 = (get("BW")).to_string(),
+            v4 = (get("REF")).to_string()
+        ))
     };
     let notches: Vec<String> = ["INS_HNTCH", "INS_HNTC2"].iter().filter_map(|n| describe(n)).collect();
-    let lpf = p("INS_GYRO_FILTER").map_or(String::new(), |v| format!(" Gyro low-pass INS_GYRO_FILTER = {} Hz.", format_value(v)));
+    let lpf = p("INS_GYRO_FILTER").map_or(String::new(), |v| crate::t!("readiness-gyro-low-pass-ins", v1 = (format_value(v)).to_string()));
     if notches.is_empty() {
-        check(id, Area::Filters, Status::Info, "No harmonic notch enabled", format!("Current filters: low-pass only.{lpf}"))
+        check(
+            id,
+            Area::Filters,
+            Status::Info,
+            crate::t!("readiness-no-harmonic-notch-enabled"),
+            crate::t!("readiness-current-filters-low-pass", lpf = lpf.to_string()),
+        )
     } else {
-        check(id, Area::Filters, Status::Info, "Harmonic notch enabled", notches.join("; ") + "." + &lpf)
+        check(id, Area::Filters, Status::Info, crate::t!("readiness-harmonic-notch-enabled"), notches.join("; ") + "." + &lpf)
     }
 }
 
@@ -585,18 +565,24 @@ fn check_pid_logging(ctx: &Ctx) -> Check {
     let id = "pid.logging";
     let tables: Vec<&Table> = ["PIDR", "PIDP", "PIDY"].iter().filter_map(|n| ctx.log.table(n)).collect();
     if tables.len() < 3 {
-        return check(id, Area::Pid, Status::Fail, "Rate PID messages missing (PIDR/PIDP/PIDY)", "Enable the PID and ATTITUDE_FAST bits in LOG_BITMASK.");
+        return check(id, Area::Pid, Status::Fail, crate::t!("readiness-rate-pid-messages-missing"), crate::t!("readiness-enable-pid-attitude-fast"));
     }
     let rate = tables.iter().map(|t| ctx.flight_rate(t)).fold(f64::INFINITY, f64::min);
     if rate >= PID_RATE_OK_HZ {
-        check(id, Area::Pid, Status::Pass, format!("Rate PIDs logged at {rate:.0} Hz"), "Fast enough for step-response analysis.")
+        check(
+            id,
+            Area::Pid,
+            Status::Pass,
+            crate::t!("readiness-rate-pids-logged-hz", rate = crate::i18n::num(rate, 0)),
+            crate::t!("readiness-fast-enough-step-response"),
+        )
     } else {
         check(
             id,
             Area::Pid,
             Status::Fail,
-            format!("Rate PIDs logged at only {rate:.0} Hz"),
-            "Step-response analysis needs loop-rate PID logging: enable ATTITUDE_FAST in LOG_BITMASK.",
+            crate::t!("readiness-rate-pids-logged-only", rate = crate::i18n::num(rate, 0)),
+            crate::t!("readiness-step-response-analysis-needs"),
         )
     }
 }
@@ -620,7 +606,7 @@ fn check_excitation(ctx: &Ctx) -> Vec<Check> {
         .enumerate()
         .map(|(axis, (rate_field, pid_table, id, name))| {
             let Some((t, tar)) = rate_target_deg_s(ctx, rate_field, pid_table) else {
-                return check(id, Area::Pid, Status::Fail, format!("No {name} rate target logged"), "");
+                return check(id, Area::Pid, Status::Fail, crate::t!("readiness-no-rate-target-logged", name = crate::i18n::axis(name)), "");
             };
             let snaps = ctx.windows(&t, &tar, 1.0).iter().filter(|w| stats::range(w).is_some_and(|r| r >= SNAP_RANGE_DEG_S[axis])).count();
             let status = if snaps >= SNAPS_OK[axis] {
@@ -634,10 +620,10 @@ fn check_excitation(ctx: &Ctx) -> Vec<Check> {
                 id,
                 Area::Pid,
                 status,
-                format!("{snaps} sharp {name} inputs"),
+                crate::t!("readiness-sharp-inputs", snaps = snaps.to_string(), name = crate::i18n::axis(name)),
                 match status {
-                    Status::Pass => "Enough stick inputs to estimate the step response.".to_owned(),
-                    _ => format!("Do at least {} quick {name} stick snaps (centre, full deflection, back).", SNAPS_OK[axis]),
+                    Status::Pass => crate::t!("readiness-enough-stick-inputs-estimate"),
+                    _ => crate::t!("readiness-do-least-quick-stick", v1 = (SNAPS_OK[axis]).to_string(), name = crate::i18n::axis(name)),
                 },
             )
         })
@@ -689,25 +675,17 @@ fn flight_plan(params: &[ParamChange], filter_ready: bool, pid_ready: bool) -> V
         return plan;
     }
     if !params.is_empty() {
-        plan.push("Load the recommended parameters and reboot the flight controller.".to_owned());
+        plan.push(crate::t!("readiness-load-recommended-parameters-reboot"));
     }
-    plan.push("Check props and motors are undamaged and tight; use a fully charged battery.".to_owned());
-    plan.push("Take off in AltHold and climb to 3-5 m, clear of obstacles.".to_owned());
+    plan.push(crate::t!("readiness-check-props-motors-undamaged"));
+    plan.push(crate::t!("readiness-take-off-althold-climb"));
     if !filter_ready || !pid_ready {
-        plan.push("Hover hands-off for 30-60 s (for the noise spectrum).".to_owned());
+        plan.push(crate::t!("readiness-hover-hands-off-s"));
     }
-    plan.push(
-        "Stick snaps, one axis at a time: quickly push roll to full and back to centre, wait 1 s, \
-         then the other way. Repeat 5+ times, then do the same for pitch and yaw."
-            .to_owned(),
-    );
-    plan.push("Land, disarm, and download the latest .bin log from the flight controller.".to_owned());
+    plan.push(crate::t!("readiness-stick-snaps-one-axis").to_owned());
+    plan.push(crate::t!("readiness-land-disarm-download-latest"));
     if params.iter().any(|p| p.name == "INS_RAW_LOG_OPT" || p.name == "INS_LOG_BAT_MASK") {
-        plan.push(
-            "When tuning is finished, set INS_RAW_LOG_OPT=0 / INS_LOG_BAT_MASK=0 again: \
-             high-rate gyro logging makes very large logs."
-                .to_owned(),
-        );
+        plan.push(crate::t!("readiness-when-tuning-finished-set").to_owned());
     }
     plan
 }
