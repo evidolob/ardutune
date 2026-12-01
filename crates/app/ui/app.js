@@ -1219,48 +1219,48 @@ document.addEventListener("click", (e) => {
 });
 
 document.addEventListener("change", (e) => {
-  const t = e.target;
-  if (t.id === "fwbackup" && state.modal) state.modal.backup = t.checked;
-  if (t.name === "port") set({ address: t.value });
-  if (t.dataset.mfield && state.modal) {
-    const patch = { [t.dataset.mfield]: t.value };
-    if (["a", "b", "sw"].includes(t.dataset.mfield)) patch.checked = {};
-    if (t.dataset.mfield === "tune") {
-      const r = knobRange(t.value);
+  const tgt = e.target;
+  if (tgt.id === "fwbackup" && state.modal) state.modal.backup = tgt.checked;
+  if (tgt.name === "port") set({ address: tgt.value });
+  if (tgt.dataset.mfield && state.modal) {
+    const patch = { [tgt.dataset.mfield]: tgt.value };
+    if (["a", "b", "sw"].includes(tgt.dataset.mfield)) patch.checked = {};
+    if (tgt.dataset.mfield === "tune") {
+      const r = knobRange(tgt.value);
       Object.assign(patch, { min: String(r.min), max: String(r.max) });
     }
     set({ modal: { ...state.modal, ...patch } });
   }
-  if (t.dataset.pfield && state.modal) set({ modal: { ...state.modal, [t.dataset.pfield]: Number(t.value) } });
-  if (t.dataset.pbit !== undefined && state.modal) {
-    const bit = 1 << Number(t.dataset.pbit);
-    set({ modal: { ...state.modal, options: t.checked ? state.modal.options | bit : state.modal.options & ~bit } });
+  if (tgt.dataset.pfield && state.modal) set({ modal: { ...state.modal, [tgt.dataset.pfield]: Number(tgt.value) } });
+  if (tgt.dataset.pbit !== undefined && state.modal) {
+    const bit = 1 << Number(tgt.dataset.pbit);
+    set({ modal: { ...state.modal, options: tgt.checked ? state.modal.options | bit : state.modal.options & ~bit } });
   }
-  if (t.dataset.scope && t.dataset.sname) {
-    const scope = t.dataset.scope;
-    const name = t.dataset.sname;
+  if (tgt.dataset.scope && tgt.dataset.sname) {
+    const scope = tgt.dataset.scope;
+    const name = tgt.dataset.sname;
     const setting = formSettings(scope).find((s) => s.name === name);
     const before = state[scope].staged[name] ?? setting?.value ?? 0;
-    const bits = t.dataset.bit !== undefined;
-    const value = bits ? (t.checked ? before | (1 << Number(t.dataset.bit)) : before & ~(1 << Number(t.dataset.bit))) : Number(t.value);
+    const bits = tgt.dataset.bit !== undefined;
+    const value = bits ? (tgt.checked ? before | (1 << Number(tgt.dataset.bit)) : before & ~(1 << Number(tgt.dataset.bit))) : Number(tgt.value);
     const staged = { ...state[scope].staged };
     const same = setting?.value !== null && setting?.value !== undefined && Math.abs(value - setting.value) <= Math.abs(setting.value) * 1e-6;
-    if (same || (!bits && t.value === "")) delete staged[name];
+    if (same || (!bits && tgt.value === "")) delete staged[name];
     else staged[name] = value;
     set({ [scope]: { ...state[scope], staged } });
   }
-  if (t.dataset.fltmode) set({ rc: { ...state.rc, modes: { ...state.rc.modes, [t.dataset.fltmode]: t.value } } });
-  if (t.id === "propsOff") set({ motors: { ...state.motors, propsOff: t.checked } });
-  if (t.id === "mthrottle") set({ motors: { ...state.motors, throttle: Number(t.value) } });
-  if (t.dataset.mspun !== undefined) setSeen(Number(t.dataset.mspun), { spun: t.value === "" ? null : t.value === "none" ? "none" : Number(t.value) });
-  if (t.dataset.mspin !== undefined) setSeen(Number(t.dataset.mspin), { spin: t.value || null });
+  if (tgt.dataset.fltmode) set({ rc: { ...state.rc, modes: { ...state.rc.modes, [tgt.dataset.fltmode]: tgt.value } } });
+  if (tgt.id === "propsOff") set({ motors: { ...state.motors, propsOff: tgt.checked } });
+  if (tgt.id === "mthrottle") set({ motors: { ...state.motors, throttle: Number(tgt.value) } });
+  if (tgt.dataset.mspun !== undefined) setSeen(Number(tgt.dataset.mspun), { spun: tgt.value === "" ? null : tgt.value === "none" ? "none" : Number(tgt.value) });
+  if (tgt.dataset.mspin !== undefined) setSeen(Number(tgt.dataset.mspin), { spin: tgt.value || null });
   const m = state.modal;
-  if (m?.selected && t.dataset.name) {
-    t.checked ? m.selected.add(t.dataset.name) : m.selected.delete(t.dataset.name);
+  if (m?.selected && tgt.dataset.name) {
+    tgt.checked ? m.selected.add(tgt.dataset.name) : m.selected.delete(tgt.dataset.name);
     render();
   }
-  if (m?.selected && t.id === "selectAll") {
-    m.selected = new Set(t.checked ? m.plan.rows.map((r) => r.name) : []);
+  if (m?.selected && tgt.id === "selectAll") {
+    m.selected = new Set(tgt.checked ? m.plan.rows.map((r) => r.name) : []);
     render();
   }
 });
@@ -1957,11 +1957,11 @@ function paramEditor(row) {
 function allParamsView() {
   const head = `<h1>Parameters</h1><p class="lead">Every parameter on the vehicle with its default and description. Stage changes, then review and write them together; every value is read back to verify it.</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-params"));
-  const t = state.ptable;
-  if (!t) return head + (state.vehicleBusy ? busy(state.vehicleBusy) : `<button class="btn primary" data-action="loadParams">Read parameters</button>`);
+  const pt = state.ptable;
+  if (!pt) return head + (state.vehicleBusy ? busy(state.vehicleBusy) : `<button class="btn primary" data-action="loadParams">Read parameters</button>`);
   const f = state.pfilter;
   const words = f.text.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const groups = [...new Set(t.rows.map((r) => r.name.split("_")[0]))].sort();
+  const groups = [...new Set(pt.rows.map((r) => r.name.split("_")[0]))].sort();
   // Best matches first: the name itself, name parts ("rc opt" → RC_OPTIONS),
   // then the display name, then the description.
   const score = (r) => {
@@ -1985,7 +1985,7 @@ function allParamsView() {
     if (words.every((w) => title.includes(w) || name.includes(w) || desc.includes(w))) return 10;
     return 0;
   };
-  const matches = t.rows
+  const matches = pt.rows
     .filter((r) => {
       if (f.group && r.name.split("_")[0] !== f.group) return false;
       if (f.changed && (r.default === null || r.default === r.value)) return false;
@@ -2026,11 +2026,11 @@ function allParamsView() {
       ${stagedBar}
     </div>
     ${state.vehicleBusy ? busy(state.vehicleBusy) : ""}
-    ${t.has_defaults ? "" : `<div class="banner info">This firmware doesn't report default values, so "changed from default" isn't available.</div>`}
+    ${pt.has_defaults ? "" : `<div class="banner info">This firmware doesn't report default values, so "changed from default" isn't available.</div>`}
     <div class="card" style="padding:6px 10px">
       <table class="ptable"><tr><th>Name</th><th class="num">Value</th><th class="num">Default</th><th>What it is</th></tr>${rows}</table>
-      <div class="muted" style="padding:8px">${matches.length > shown.length ? `Showing ${shown.length} of ${matches.length}: refine the search to see the rest.` : `${matches.length} of ${t.rows.length} parameters.`}
-        Descriptions: ArduPilot parameter metadata from ${esc(t.docs_fetched)}.</div>
+      <div class="muted" style="padding:8px">${matches.length > shown.length ? `Showing ${shown.length} of ${matches.length}: refine the search to see the rest.` : `${matches.length} of ${pt.rows.length} parameters.`}
+        Descriptions: ArduPilot parameter metadata from ${esc(pt.docs_fetched)}.</div>
     </div>`;
 }
 
@@ -2386,7 +2386,7 @@ function configView() {
   const value = (name) => staged[name] ?? formSettings("config").find((s) => s.name === name)?.value;
   const cls = value("FRAME_CLASS");
   const type = value("FRAME_TYPE");
-  const preview = cls === 1 ? v.previews.find(([t]) => t === type)?.[1] : null;
+  const preview = cls === 1 ? v.previews.find(([ft]) => ft === type)?.[1] : null;
   const typeName = formSettings("config").find((s) => s.name === "FRAME_TYPE")?.options.find(([x]) => x === type)?.[1];
   const frameChanged = "FRAME_CLASS" in staged || "FRAME_TYPE" in staged;
   const reboot = Object.keys(staged).some((name) => formSettings("config").find((s) => s.name === name)?.reboot);
@@ -2750,7 +2750,7 @@ function motorsView() {
   const off = !m.propsOff || state.vehicleBusy || m.spinning !== null || state.vehicle.armed;
   const safety = `<div class="banner fail"><b>Remove all propellers.</b> The motors really spin. Connect the flight battery (ESCs need it) and keep clear of the motors.
       <label class="check"><input type="checkbox" id="propsOff" ${m.propsOff ? "checked" : ""}> The propellers are off</label></div>`;
-  const throttle = `<label>Throttle <select id="mthrottle">${[5, 7, 10, 15].map((t) => `<option value="${t}" ${t === m.throttle ? "selected" : ""}>${t}%</option>`).join("")}</select></label>
+  const throttle = `<label>Throttle <select id="mthrottle">${[5, 7, 10, 15].map((pct) => `<option value="${pct}" ${pct === m.throttle ? "selected" : ""}>${pct}%</option>`).join("")}</select></label>
     <span class="muted">for ${MOTOR_SECONDS} s. Raise it if a motor only twitches.</span>`;
   const options = (i) =>
     `<option value="" ${m.seen[i].spun === null ? "selected" : ""}>Which motor spun?</option>${l.positions
@@ -2863,8 +2863,8 @@ async function saveBuild() {
   const d = buildDraft();
   if (!d) return;
   const num = (v) => {
-    const t = String(v ?? "").trim().replace(",", ".");
-    return t === "" ? null : Number(t);
+    const text = String(v ?? "").trim().replace(",", ".");
+    return text === "" ? null : Number(text);
   };
   for (const k of ["frame_mm", "weight_g", "prop_in", "motor_kv", "capacity_mah"]) {
     if (num(d[k]) !== null && !Number.isFinite(num(d[k]))) return toast(`Enter a number for ${k.replace(/_/g, " ")}.`);
@@ -2940,7 +2940,7 @@ function weightParts() {
 }
 
 function weightTotal() {
-  const sum = weightParts().reduce((t, [k, , typical]) => t + (Number(state.build.calc[k] ?? typical) || 0), 0);
+  const sum = weightParts().reduce((acc, [k, , typical]) => acc + (Number(state.build.calc[k] ?? typical) || 0), 0);
   return sum * 1.05; // wiring, straps, screws
 }
 
@@ -3383,9 +3383,9 @@ function wizardView() {
 function tuneView() {
   const head = `<h1>Initial tune</h1><p class="lead">Starting values for a new build from its prop size and battery: gyro and rate filters, acceleration limits, thrust curve and battery range. They are the values ArduPilot's initial tune parameters calculator gives, so the first hover and AutoTune start from somewhere sensible.</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-starting-values"));
-  const t = state.tune;
+  const tune = state.tune;
   if (!state.profile) return head + busy("Reading the drone's build…");
-  const r = t.result;
+  const r = tune.result;
   const b = state.profile.profile;
   const battery = b.cells && b.chemistry ? `${b.cells}S ${CHEM_NAMES[b.chemistry]}` : null;
   const form = b.prop_in
@@ -3974,14 +3974,14 @@ function animateDots() {
 }
 
 function render() {
-  const t = state.toast;
+  const toastMsg = state.toast;
   put("header", header());
   put("nav", nav());
   put("main", state.wizard.open ? wizardView() : content());
   animateDots();
   put(
     "#overlay",
-    modal() + (t ? `<div class="toast" data-action="closeToast" style="${t.kind === "info" ? "background:var(--info-bg);color:var(--info)" : ""}">${esc(t.text)}</div>` : ""),
+    modal() + (toastMsg ? `<div class="toast" data-action="closeToast" style="${toastMsg.kind === "info" ? "background:var(--info-bg);color:var(--info)" : ""}">${esc(toastMsg.text)}</div>` : ""),
   );
 }
 
