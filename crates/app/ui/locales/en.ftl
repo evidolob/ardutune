@@ -393,3 +393,417 @@ accel-calibrating-still = Calibrating, keep it still…
 accel-levelling-still = Levelling, keep it still…
 accel-simple-done = Simple calibration done.
 accel-level-saved = Level saved.
+
+## Frame and hardware, serial ports, compass and GPS, motor test
+cfg-lead = The settings every build needs: frame and motor layout, ESC protocol and motors, how the flight controller is mounted, and the battery monitor. Change what doesn't match your build, then write it all at once.
+cfg-reading = Reading the configuration…
+cfg-layout = Layout
+cfg-diagram-note = Seen from above. Letters are the motor test order, M1-M4 the motor numbers, arrows the spin direction.
+cfg-diagram-test = Run the motor test after writing and rebooting.
+cfg-quads-only = ArduTune draws quad layouts only: compare with the motor order diagram for this frame in the ArduPilot documentation, then run the motor test.
+cfg-esc-title = Configure the ESCs
+cfg-esc-lead = AM32, Bluejay and BLHeli_32 ESCs have their own settings (direction, timing, startup power, RPM telemetry), set with their own tool through the flight controller.
+cfg-esc-1 = ESC passthrough on, ESC protocol DShot (left), written; remove the propellers.
+cfg-esc-2 = Connect the flight battery so the ESCs have power.
+cfg-esc-3 = Disconnect ArduTune: only one program can use the USB port.
+cfg-esc-4 = In the tool, choose the flight controller's port and connect:
+cfg-tool-bluejay = esc-configurator.com, in Chrome (needs ArduPilot 4.5+)
+cfg-tool-blheli32 = BLHeliSuite32, interface "BLHeli32/AM32 Bootloader (Betaflight/Cleanflight)"
+cfg-esc-5 = Close the tool and reconnect ArduTune; run the motor test if you changed directions.
+cfg-esc-safety = A board with a safety switch needs it pressed (or BRD_SAFETY_DEFLT = 0). Outputs on an IOMCU (the MAIN outputs of Pixhawk-style boards) can't pass through.
+cfg-disconnect = Disconnect ArduTune
+cfg-battery = Battery
+cfg-battery-note = The pack comes from the drone build; its low and critical levels, the capacity and the monitor's calibration are on Battery and failsafes.
+cfg-your-esc-html = Your build has <b>{ $esc }</b> ESCs: use { $tool }.
+cfg-set-esc-html = Set the ESC firmware on { $link } and ArduTune points to the right tool.
+staged = { $n ->
+        [one] { $n } change staged
+       *[other] { $n } changes staged
+    }
+staged-reboot = { $n ->
+        [one] { $n } change staged; it takes effect after a reboot
+       *[other] { $n } changes staged; some take effect after a reboot
+    }
+no-changes = No changes
+write-n-changes = { $n ->
+        [0] Write changes…
+        [one] Write { $n } change…
+       *[other] Write { $n } changes…
+    }
+discard = discard
+change = Change
+show = show
+hide = hide
+fix-it = Fix it…
+try-again = Try again
+vehicle-says = Vehicle says
+vehicle-said = What the vehicle said
+what-it-means = What it means:
+unit-m = { $v } m
+unit-hz = { $v } Hz
+ports-lead = What each of the flight controller's serial ports does and what's arriving on it. Set a port up for a GPS, receiver, OSD, ESC telemetry or telemetry radio in one step. Changes take effect after a reboot.
+ports-reading = Reading the serial ports…
+ports-choose = Choose the port…
+ports-change-n = Change { $port }…
+ports-nothing = Nothing
+ports-quiet = quiet
+ports-port = Port
+ports-does = Does
+ports-baud = Baud
+ports-live = Live
+ports-no-traffic = This firmware doesn't report port traffic or the hardware names (ArduPilot 4.1 and later do).
+ports-wiring = The board's wiring diagram shows which pads belong to which SERIAL port.
+ports-wiring-uart = The board's wiring diagram shows which pads belong to which SERIAL port (the UART name next to each port helps match them).
+form-reboot = reboot
+form-none-ticked = None ticked: the receiver's own default.
+gps-lead = What the GPS sees now, whether it can be trusted, and its settings.
+gps-listening = Listening to the GPS…
+gps-fix-title = { $n ->
+        [one] GPS fix
+       *[other] GPS fixes
+    }
+gps-turn-off = Turn the GPS off…
+gps-put-on-switch = Put GPS on a switch…
+gps-really-here = The vehicle really is here
+gps-fix = Fix
+gps-off = GPS off
+gps-off-short = off
+gps-on-port = on { $port }
+gps-satellites = Satellites
+gps-accuracy = Accuracy
+gps-accuracy-h = { $h } m across
+gps-accuracy-hv = { $h } m across, { $v } m up and down
+gps-position = Position
+gps-speed-label = Speed
+gps-speed = { $v } m/s
+gps-speed-course = { $v } m/s towards { $course }°
+gps-systems = Satellite systems
+gps-rate = Update rate
+gps-first-fix = First fix
+gps-first-fix-value = { $s } s after power-up
+gps-receiver = Receiver
+gps-ekf-uses = uses GPS
+gps-ekf-no-position = no GPS position
+gps-glitch = GPS glitch
+gps-ekf-view = EKF's view
+gps-ekf-note = How far each sensor is from what the EKF expects. Above 1 (the line) it stops trusting that sensor.
+gps-settings = Settings
+gps-settings-reboot = Receiver type and satellite system changes apply after a reboot.
+compass-gps-lead = Calibrate the compass with everything mounted (battery in place: current and magnets near the compass shift it), then check that the GPS has a good fix.
+compass = Compass
+compass-title = Compass calibration
+compass-why = The flight controller calibrates every compass while you turn the vehicle through all directions. A good calibration gives a steady heading; a bad one causes "toilet-bowling" and fly-aways in GPS modes.
+compass-how = How
+compass-how-1 = Go outdoors or at least away from steel: desks, cars, rebar floors, speakers, phones. Take off any metal watch.
+compass-how-2 = USB power is enough. Fit everything that flies with the vehicle (battery, GPS mast, camera) in its flight position, so the calibration includes it.
+compass-how-3 = Hold the vehicle and turn it slowly so each side points down in turn (nose, tail, left, right, top, bottom), then roll it through the in-between angles until the bar is full.
+compass-start = Start calibration
+compass-attempt = attempt { $n }
+compass-fitness = fitness { $v } (lower is better; over 16 is rejected)
+compass-offsets = offsets { $v }
+compass-n = Compass { $n }
+compass-keep-turning = Keep turning the vehicle slowly through every direction.
+compass-waiting = Waiting for the flight controller…
+compass-stopped = Calibration stopped.
+compass-saved = Calibration saved.
+compass-saved-next = Reboot the flight controller to use it, then check the heading in a ground station matches the vehicle's nose.
+compass-not-autosaved = Every compass calibrated, but the result wasn't saved automatically.
+compass-failed = The calibration failed and nothing was saved. Read the advice below, then try again.
+compass-save = Save the calibration
+cal-waiting = starting
+cal-running = turn the vehicle
+cal-success = calibrated
+cal-failed = failed
+cal-bad-orientation = orientation wrong
+cal-bad-radius = field strength wrong
+cal-bad-offsets = offsets too large
+cal-bad-scaling = scaling wrong
+cal-bad-fit = poor fit
+spin-cw = clockwise ↻
+spin-ccw = counter-clockwise ↺
+motors-diagram-label = Expected motor layout, seen from above
+motors-front = FRONT
+motors-lead = Checks every motor is wired to the right output and spins the right way. ArduTune spins one motor at a time; you say which one turned and in which direction, and it works out the fix.
+motors-reading = Reading the frame layout…
+motors-remove-props = Remove all propellers.
+motors-remove-props-why = The motors really spin. Connect the flight battery (ESCs need it) and keep clear of the motors.
+motors-props-off = The propellers are off
+motors-throttle = Throttle
+motors-throttle-for = for { $s } s. Raise it if a motor only twitches.
+motors-which-spun = Which motor spun?
+motors-nothing-spun = Nothing spun
+motors-direction = Direction?
+motors-spinning = Spinning…
+motors-spin = Spin { $letter }
+motors-motor-on-output = motor { $motor } on output { $output }
+motors-motor-no-output = motor { $motor }, no output
+motors-test-letter = test { $letter }
+motors-frame-type-title = frame type { $name }
+motors-switch-to = Switch to { $name }…
+motors-result = Result
+motors-fix = fix
+motors-reboot-then-test = Motor direction changes take effect after a reboot (Connection → Reboot). Then test again.
+motors-then-test = Then test again.
+motors-reversed-note = The diagram shows FRAME_TYPE { $type } ({ $frame }). If your motors turn the other way (props in vs props out), the frame type must match, or ArduPilot steers yaw backwards and the vehicle spins on take-off.
+motors-wrong-frame = Wrong frame type.
+motors-quads-only = ArduTune knows the expected layout for quads only. Tests still go clockwise from the front: compare with the motor order diagram for your frame in the ArduPilot documentation.
+motors-watch = Watch the motor bell from above; a strip of tape on it makes the direction easy to see.
+motors-check = Check the results
+
+## Radio, firmware, pre-arm check
+rc-role-roll = Roll
+rc-role-pitch = Pitch
+rc-role-throttle = Throttle
+rc-role-yaw = Yaw
+rc-reversed = reversed
+rc-reverse = Reverse
+rc-unreverse = Un-reverse
+rc-sticks = Sticks
+rc-mode-n = Mode { $n }
+rc-sticks-note = Move each stick: the dot should follow it. If it goes the other way, reverse that channel. Throttle down should put the dot at the bottom.
+rc-seg-low = low
+rc-seg-mid = mid
+rc-seg-high = high
+rc-pos-low = Low
+rc-pos-middle = Middle
+rc-pos-high = High
+rc-chip-modes = modes
+rc-chip-knob = knob
+rc-chip-switch = switch
+rc-flight-mode = Flight mode
+rc-remove = Remove
+rc-knob-no-function = Knob, no function
+rc-no-function = No function
+rc-not-received = Not received
+rc-set-function = Set function
+rc-lead = Your sticks, switches and knobs live, and what each one does. Put functions on switches and knobs, set the flight mode for each switch position, and calibrate the radio.
+rc-reading = Reading the radio…
+rc-band-up-to = up to { $v }
+rc-band-and-up = { $v } and up
+rc-now = now
+rc-more-channels = { $n ->
+        [one] { $n } more channel hasn't moved since this page opened: flip a switch or turn a knob to bring its channel up here.
+       *[other] { $n } more channels haven't moved since this page opened: flip a switch or turn a knob to bring its channel up here.
+    }
+rc-hide-unmoved = Hide channels that haven't moved
+rc-show-unmoved = { $n ->
+        [one] Show it
+       *[other] Show them
+    }
+rc-receiver = Receiver
+rc-signal = signal
+rc-no-signal = no signal
+rc-switch-on-channel = switch on channel { $ch }
+rc-no-mode-switch = no mode switch
+rc-no-input = No radio input. Turn the transmitter on, and connect the battery if the receiver only gets power from it.
+rc-switches-knobs = Switches and knobs
+rc-none-yet = No switch has a function yet and none has moved.
+rc-assign = Put a function on a switch…
+rc-assign-title = Put a function on a switch
+rc-put-on-switch = Put "{ $name }" on a switch
+rc-split = Two functions on a 3-position switch
+rc-knob = Set up a knob
+rc-calibrate = Calibrate the radio
+rc-modes-on-channel = Flight modes on channel { $ch }
+rc-modes-note = A two-position switch uses positions 1 and 6; a three-position switch 1, 4 and 6 (with ArduPilot's default end points). Keep a mode that flies without GPS (Stabilize, AltHold) on one position.
+rc-position = Position
+rc-channel = Channel
+rc-mode = Mode
+rc-write-modes = { $n ->
+        [0] Write mode changes…
+        [one] Write { $n } mode change…
+       *[other] Write { $n } mode changes…
+    }
+rc-flip-now = Flip the switch now…
+rc-which-function = Which function?
+rc-search-placeholder = Search, e.g. RTL, AutoTune, camera, arm
+rc-matches = { $n ->
+        [one] { $n } match
+       *[other] { $n } matches
+    }
+rc-common-functions = Common functions; search for any of ArduPilot's switch functions.
+rc-on-channel = On channel { $ch }.
+rc-flip-how = Flip the switch you want to use from one end to the other a few times within 6 seconds after clicking Start. ArduTune finds its channel, and refuses sticks, the flight mode channel and channels that already do something.
+rc-or-pick = or pick
+rc-or = or
+rc-channel-n = channel { $ch }
+rc-channel-n-no-signal = channel { $ch } (no signal)
+rc-use-it = Use it
+rc-functions-note = Most functions act when the switch goes high (above 1800 µs); some use three positions. Check the function in ArduPilot's documentation before flying.
+rc-choose-function = Choose a function…
+rc-on = on
+rc-split-intro = ArduPilot gives each channel one function. To get a different function at each end of a 3-position switch, the transmitter turns the switch into two channels: one goes high with the switch up, the other with it down. The middle leaves both off.
+rc-split-up = Switch up
+rc-split-down = Switch down
+rc-split-tx-switch = Transmitter switch
+rc-split-tx-switch-hint = its name on the radio, e.g. SA, SB, SC
+rc-split-two-channels = Choose two different channels.
+rc-split-step1 = 1. On the transmitter (EdgeTX or OpenTX), model's MIXES page
+rc-split-mix-a-html = { $ch }: Source <b>MAX</b>, Weight <b>−100</b>. Add a second line: Source <b>MAX</b>, Weight <b>+100</b>, Switch <b>{ $sw }↑</b>, Multiplex <b>REPLACE</b>.
+rc-split-mix-b-html = { $ch }: the same, with Switch <b>{ $sw }↓</b>.
+rc-split-elrs = With ExpressLRS, use channels 6–12: channels 13–16 are only sent in a 16-channel switch mode.
+rc-split-step2 = 2. Check it: move the switch through all three positions
+rc-split-check-up = Up: CH{ $a } high, CH{ $b } low
+rc-split-check-mid = Middle: both low
+rc-split-check-down = Down: CH{ $b } high, CH{ $a } low
+rc-split-write = Write both functions…
+rc-split-write-unchecked = Write without checking
+rc-knob-tune = Tune a gain in flight (Transmitter Tuning)
+rc-knob-camera = Camera { $name }
+rc-knob-the = The knob
+rc-knob-find = Find it
+rc-knob-turn-hint = turn it end to end within 6 s
+rc-knob-does = Does
+rc-knob-tunes = Tunes
+rc-knob-down = Knob down
+rc-knob-up = Knob up
+rc-knob-turn-now = Turn the knob now…
+rc-knob-tune-note = In flight the knob sets the gain anywhere between these two values, so start with a narrow range around the current value. After landing, read the value it was at on the Parameters page, then remove the knob.
+rc-knob-camera-note = The knob points the camera mount on that axis. The mount needs to be set up first (MNT1_TYPE).
+rc-cal-intro = ArduTune records the lowest and highest value of every channel while you move the sticks and switches, then the centre of each stick.
+rc-cal-1 = Remove the propellers or disconnect the motors' battery: nothing arms, but be safe.
+rc-cal-2 = Turn the transmitter on and set its trims to centre.
+rc-cal-move-html = Move <b>every stick to all its ends</b> (full circles) and flip every switch to both ends, a few times. The shaded bar is the range recorded so far.
+rc-cal-next = Next: centre the sticks
+rc-cal-centre-html = Now <b>centre the roll, pitch and yaw sticks and put the throttle all the way down</b>, then click Done. ArduTune shows the new end points and centres for review before writing them.
+start = Start
+continue = Continue…
+done = Done
+unknown = unknown
+yes = yes
+no = no
+unit-mb = { $v } MB
+what-to-do = What to do:
+ports-set-up = Set up { $port }
+ports-which = Which port is the { $device } wired to?
+ports-device = device
+ports-currently = Currently: { $what }.
+ports-currently-at = Currently: { $what } at { $baud }.
+ports-something-else = Something else…
+ports-protocol = Protocol
+ports-wiring-label = Wiring
+ports-options-note = InvertRX/TX for receivers that need it (SBUS on some boards), HalfDuplex for one-wire devices, SwapTXRX on F7/H7 boards when TX and RX are wired the wrong way round.
+ports-pick-note = Pick the port from the board's wiring diagram. Ports that already do something are marked; choosing one replaces what it does.
+ports-free = free
+gps-switch-title = Put the GPS on a switch
+gps-switch-intro = A switch on your transmitter will turn the GPS off (switch high) or on (low), so you can choose before each flight. ArduPilot's switch function for this is "GPS Disable" (RCn_OPTION = 65).
+gps-switch-1 = Turn the transmitter on, and connect the battery if the receiver only gets power from it.
+gps-switch-2 = Pick a free two-position switch: not the arm switch or the flight mode switch.
+gps-switch-3 = Click Start, then flip that switch from one end to the other a few times within 6 seconds.
+gps-switch-spoofed = With GPS spoofed, put the switch on GPS off before powering up: a false position seen at start-up stays until the next reboot. With the GPS off, fly Stabilize or AltHold only.
+compass-saved-toast = Calibration saved. Reboot to use it.
+motors-confirm-props = Confirm the propellers are off first.
+fw-no-board = The vehicle didn't report its board name.
+fw-lead = What the flight controller runs, newer ArduPilot releases for its board, and installing firmware over USB.
+fw-read = Read firmware version
+fw-checking-site = Checking firmware.ardupilot.org…
+fw-channel = Channel
+fw-version = Version
+fw-channel-stable = Stable: recommended
+fw-channel-beta = Beta: release candidate
+fw-channel-latest = Latest: development build
+fw-couldnt-check = couldn't check: { $error }
+fw-no-build = no build for this board
+fw-newer = newer
+fw-installed = installed
+fw-install = Install…
+fw-offline = ArduTune works offline; checking for releases contacts firmware.ardupilot.org.
+fw-build-dev = development build
+fw-build-release = release
+fw-firmware = Firmware
+fw-board = Board
+fw-board-id = board ID { $id }
+fw-build = Build
+fw-releases-for = Releases for { $board }
+fw-releases-this = Releases for this board
+fw-check-updates = Check for updates
+fw-from-file = Install from file…
+fw-file-hint = A firmware file (.apj) must be built for this board; ArduTune checks the board ID before writing anything.
+fw-banner = Startup banner
+fw-title-checking-file = Checking the firmware file
+fw-title-downloading = Downloading { $channel } firmware
+fw-title-flash = Flash { $label }
+fw-checking = Checking the firmware…
+fw-installed-now = Installed now
+fw-matches = matches
+fw-not-checked = not checked
+fw-size = Size
+fw-downgrade = This is older than what's installed. Downgrading can reset or rename parameters; check them afterwards.
+fw-major = A new major version: read the release notes, as some parameters may be renamed or have new defaults.
+fw-before = Before you start:
+fw-before-detail = props off, keep the USB cable connected, don't power off until it says done (about a minute). The flight controller restarts twice.
+fw-backup-first = Back up parameters first
+fw-backup-why = (recommended: a new firmware can change parameters)
+fw-flash = Flash firmware
+fw-flashing = Flashing: keep USB connected and don't power off…
+fw-done = Firmware written and verified.
+fw-done-version-html = Firmware written and verified: now running <b>{ $version }</b>.
+fw-previous-saved-html = Previous parameters saved to { $path }.
+fw-no-reconnect = ArduTune couldn't reconnect. Unplug and replug USB, then connect again and check the parameters.
+fw-changed = { $n ->
+        [one] { $n } parameter changed with the new firmware:
+       *[other] { $n } parameters changed with the new firmware:
+    }
+fw-parameter = Parameter
+fw-before-col = Before
+fw-after-col = After
+fw-new = new
+fw-removed = removed
+fw-restore-hint = Restore any of them from Backups if needed.
+fw-unchanged = All parameters are unchanged.
+fw-failed-help = If the flight controller doesn't start, it is waiting in its bootloader: keep USB connected and flash again. If nothing responds at all, hold the board's BOOT button while plugging in USB and flash it with DFU (STM32CubeProgrammer, or ArduPilot's firmware with bootloader).
+fw-connection = Connection
+prearm-lead = Why won't it arm? ArduTune asks the flight controller to run its pre-arm checks, listens to what it says and explains each problem. Start a check and try to arm while it listens to catch the reason it refuses.
+prearm-props = Remove the propellers
+prearm-props-why = before you try arming indoors or on the bench. If arming succeeds, the motors start spinning straight away.
+prearm-again = Check again
+prearm-run = Run the check
+prearm-sats = { $n } sats
+prearm-moving = moving { $v } m/s
+prearm-no-data = no data
+prearm-armed = The vehicle is armed.
+prearm-ready = No pre-arm problems reported: it should arm. If it still refuses, run the check again and try arming while it listens.
+prearm-not-ready = It won't arm until the problems marked FAIL are fixed. Fix them in the order shown.
+prearm-armed-chip = armed
+prearm-ready-label = Ready to arm
+prearm-gps-title = GPS off and landing failsafes
+prearm-fixes-title = { $area } fixes
+prearm-gps-switch = Put GPS on a switch instead…
+prearm-how-to-arm = How to arm this vehicle
+prearm-everything = Everything the vehicle said
+
+## Pre-arm areas
+prearm-area-compass = Compass
+prearm-area-attitude = Attitude
+prearm-area-radio = Radio
+prearm-area-logging = Logging
+prearm-area-gps = GPS
+prearm-area-battery = Battery
+prearm-area-safety-switch = Safety switch
+prearm-area-motors = Motors
+prearm-area-throttle = Throttle
+prearm-area-other = Other
+prearm-area-mode = Mode
+prearm-area-sensors = Sensors
+
+## Sidebar badges
+badge-ready = ready
+badge-check = check
+badge-not-ready = not ready
+badge-tuning = tuning
+badge-normal = normal
+badge-mixed = mixed
+
+## Toasts and busy messages
+toast-connected = Connected: { $kind }, { $n } parameters read.
+task-log-list = Reading the log list…
+task-download-log = Downloading log { $id }…
+task-prearm = Running pre-arm checks and listening for { $s } s — try arming now (props off) to see why it refuses…
+task-setup = Checking the setup…
+task-checking = Checking…
+task-param-table = Reading all parameters with their defaults…
+toast-enter-number = Enter a number.
+toast-whole-numbers = { $name } takes whole numbers only.
+task-firmware = Reading the firmware version…
+task-backup = Reading parameters for the backup…
+toast-backed-up = Backed up { $n } parameters.

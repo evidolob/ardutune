@@ -24,17 +24,19 @@ fn sticks(p: Param) -> Vec<u8> {
 /// Why a channel can't take a new function, if it can't.
 fn taken(p: Param, ch: u8, option: f64) -> Option<String> {
     if !(1..=16).contains(&ch) {
-        return Some(format!("Channel {ch} doesn't exist: ArduPilot reads channels 1-16."));
+        return Some(crate::t!("switch-channel-doesn-t-exist", ch = ch.to_string()));
     }
     if sticks(p).contains(&ch) {
-        return Some(format!("Channel {ch} is a stick (roll, pitch, throttle or yaw)."));
+        return Some(crate::t!("switch-channel-stick-roll-pitch", ch = ch.to_string()));
     }
     if p("FLTMODE_CH").unwrap_or(5.0) as u8 == ch {
-        return Some(format!("Channel {ch} selects the flight mode (FLTMODE_CH)."));
+        return Some(crate::t!("switch-channel-selects-flight-mode", ch = ch.to_string()));
     }
     match p(&format!("RC{ch}_OPTION")) {
-        None => Some(format!("This vehicle has no RC{ch}_OPTION.")),
-        Some(o) if o != 0.0 && o != option => Some(format!("Channel {ch} already does \"{}\" (RC{ch}_OPTION = {o}).", option_name(o))),
+        None => Some(crate::t!("switch-vehicle-has-no-rc", ch = ch.to_string())),
+        Some(o) if o != 0.0 && o != option => {
+            Some(crate::t!("switch-channel-already-does-rc", ch = ch.to_string(), v1 = (option_name(o)).to_string(), o = o.to_string()))
+        }
         _ => None,
     }
 }
@@ -51,17 +53,15 @@ pub fn flipped(param: impl Fn(&str) -> Option<f64>, moves: &[(u8, u16, u16)], op
         .collect();
     moved.sort_by_key(|(_, range)| std::cmp::Reverse(*range));
     match moved.as_slice() {
-        [] if moves.iter().all(|(_, lo, _)| *lo == 0) => {
-            Err("No radio input: turn the transmitter on (and the receiver: many boards only power it from the battery).".to_owned())
-        }
-        [] => Err("No switch moved. Flip the switch from one end to the other a few times while ArduTune watches.".to_owned()),
+        [] if moves.iter().all(|(_, lo, _)| *lo == 0) => Err(crate::t!("switch-no-radio-input-turn")),
+        [] => Err(crate::t!("switch-no-switch-moved-flip")),
         [(ch, _)] => match taken(p, *ch, option) {
-            Some(why) => Err(format!("{why} Choose another switch.")),
+            Some(why) => Err(crate::t!("switch-choose-another-switch", why = why.to_string())),
             None => Ok(*ch),
         },
         more => {
             let list: Vec<String> = more.iter().map(|(ch, _)| ch.to_string()).collect();
-            Err(format!("Several channels moved ({}): flip only the one switch.", list.join(", ")))
+            Err(crate::t!("switch-several-channels-moved-flip", v1 = (list.join(", ")).to_string()))
         }
     }
 }
@@ -70,15 +70,18 @@ pub fn flipped(param: impl Fn(&str) -> Option<f64>, moves: &[(u8, u16, u16)], op
 pub fn assign(param: impl Fn(&str) -> Option<f64>, ch: u8, option: f64) -> Result<Vec<ParamChange>, String> {
     let p: Param = &param;
     if option == 0.0 {
-        let now = p(&format!("RC{ch}_OPTION")).ok_or(format!("This vehicle has no RC{ch}_OPTION."))?;
-        let reason = format!("Channel {ch} no longer does \"{}\"", option_name(now));
+        let now = p(&format!("RC{ch}_OPTION")).ok_or(crate::t!("switch-vehicle-has-no-rc-2", ch = ch.to_string()))?;
+        let reason = crate::t!("switch-channel-no-longer-does", ch = ch.to_string(), v1 = (option_name(now)).to_string());
         return Ok(change(p, &format!("RC{ch}_OPTION"), 0.0, reason).into_iter().collect());
     }
     if let Some(why) = taken(p, ch, option) {
         return Err(why);
     }
-    let reason =
-        if option == GPS_DISABLE { format!("Channel {ch} turns the GPS off when high, on when low") } else { format!("Channel {ch}: {}", option_name(option)) };
+    let reason = if option == GPS_DISABLE {
+        crate::t!("switch-channel-turns-gps-off", ch = ch.to_string())
+    } else {
+        crate::t!("switch-channel", ch = ch.to_string(), v1 = (option_name(option)).to_string())
+    };
     Ok(change(p, &format!("RC{ch}_OPTION"), option, reason).into_iter().collect())
 }
 
@@ -88,14 +91,14 @@ pub fn assign(param: impl Fn(&str) -> Option<f64>, ch: u8, option: f64) -> Resul
 pub fn split(param: impl Fn(&str) -> Option<f64>, (a, up): (u8, f64), (b, down): (u8, f64)) -> Result<Vec<ParamChange>, String> {
     let p: Param = &param;
     if a == b {
-        return Err("The two positions need two different channels.".to_owned());
+        return Err(crate::t!("switch-two-positions-need-two"));
     }
     let mut out = Vec::new();
-    for (ch, option, pos) in [(a, up, "up"), (b, down, "down")] {
+    for (ch, option, pos) in [(a, up, "switch-pos-up"), (b, down, "switch-pos-down")] {
         if let Some(why) = taken(p, ch, option) {
             return Err(why);
         }
-        let reason = format!("Switch {pos} (channel {ch} high): {}", option_name(option));
+        let reason = crate::t!("switch-switch-channel-high", pos = crate::t!(pos), ch = ch.to_string(), v1 = (option_name(option)).to_string());
         out.extend(change(p, &format!("RC{ch}_OPTION"), option, reason));
     }
     Ok(out)

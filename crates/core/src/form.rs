@@ -9,14 +9,14 @@ use crate::setup::Param;
 #[derive(Debug, Clone, Serialize)]
 pub struct Setting {
     pub name: String,
-    pub label: &'static str,
+    pub label: String,
     pub value: Option<f64>,
     /// "select", "bits" or "number".
     pub kind: &'static str,
     pub options: Vec<(f64, String)>,
     pub unit: &'static str,
     /// A line of advice under the control; empty for none.
-    pub help: &'static str,
+    pub help: String,
     /// Takes effect after a reboot.
     pub reboot: bool,
 }
@@ -30,7 +30,7 @@ pub struct Group {
 /// The setting for parameter `name`, when the vehicle has it: a list when
 /// the docs name its values (and there's no unit), ticks for a bitmask, a
 /// number otherwise (the named values become hints).
-pub fn setting(p: Param, name: &str, label: &'static str, unit: &'static str) -> Option<Setting> {
+pub fn setting(p: Param, name: &str, label: impl Into<String>, unit: &'static str) -> Option<Setting> {
     let value = p(name);
     value?;
     let doc = paramdoc::doc(name);
@@ -43,12 +43,12 @@ pub fn setting(p: Param, name: &str, label: &'static str, unit: &'static str) ->
     } else {
         ("number", values)
     };
-    Some(Setting { name: name.to_owned(), label, value, kind, options, unit, help: "", reboot: doc.is_some_and(|d| d.reboot) })
+    Some(Setting { name: name.to_owned(), label: label.into(), value, kind, options, unit, help: String::new(), reboot: doc.is_some_and(|d| d.reboot) })
 }
 
 impl Setting {
-    pub fn help(mut self, help: &'static str) -> Self {
-        self.help = help;
+    pub fn help(mut self, help: impl Into<String>) -> Self {
+        self.help = help.into();
         self
     }
 

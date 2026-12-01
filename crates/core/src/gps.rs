@@ -68,7 +68,7 @@ pub struct Unit {
     pub kind: Option<String>,
     /// Where it's connected: "SERIAL3", "DroneCAN"…
     pub port: Option<String>,
-    pub fix: &'static str,
+    pub fix: String,
     pub fix_type: u8,
     pub satellites: Option<u8>,
     pub hdop: Option<f32>,
@@ -89,7 +89,7 @@ pub struct EkfView {
     pub using_gps: bool,
     pub glitching: bool,
     /// Innovation test ratios by name; above 1 the EKF rejects that sensor.
-    pub ratios: Vec<(&'static str, f32)>,
+    pub ratios: Vec<(String, f32)>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -160,22 +160,22 @@ fn value_name(doc: &str, v: f64) -> String {
     paramdoc::doc(doc).and_then(|d| d.values.iter().find(|(x, _)| *x == v).map(|(_, n)| n.clone())).unwrap_or_else(|| format!("type {v}"))
 }
 
-pub fn fix_label(fix_type: u8) -> &'static str {
+pub fn fix_label(fix_type: u8) -> String {
     match fix_type {
-        0 => "no GPS",
-        1 => "no fix",
-        2 => "2D fix",
-        3 => "3D fix",
-        4 => "DGPS",
-        5 => "RTK float",
-        6 => "RTK fixed",
-        _ => "fix",
+        0 => crate::t!("gps-fix-none"),
+        1 => crate::t!("gps-fix-no-fix"),
+        2 => crate::t!("gps-fix-2d"),
+        3 => crate::t!("gps-fix-3d"),
+        4 => "DGPS".to_owned(),
+        5 => crate::t!("gps-rtk-float"),
+        6 => crate::t!("gps-rtk-fixed"),
+        _ => crate::t!("gps-fix-other"),
     }
 }
 
 fn constellations(mode: Option<f64>) -> Vec<String> {
     match mode {
-        None | Some(0.0) => vec!["receiver default".to_owned()],
+        None | Some(0.0) => vec![crate::t!("gps-receiver-default")],
         Some(m) => {
             let bits = paramdoc::doc("GPS1_GNSS_MODE").map(|d| d.bits.clone()).unwrap_or_default();
             bits.iter().filter(|(b, _)| (m as u32) & (1 << b) != 0).map(|(_, n)| n.clone()).collect()
@@ -225,13 +225,8 @@ pub fn page(param: impl Fn(&str) -> Option<f64>, live: &Live) -> Page {
         let fix = live.gps.iter().find(|g| g.instance == n - 1).copied().unwrap_or_default();
         if kind == 0.0 && fix.fix_type == 0 {
             if n == 1 {
-                let mut c = check(
-                    Status::Warn,
-                    format!("The GPS is off ({} = 0)", names.kind),
-                    "Without GPS only Stabilize, AltHold and other modes that don't need a position work, and there's no return home. \
-                     If it was turned off because of spoofing, turn it back on where the GPS can be trusted.",
-                );
-                c.changes = change(p, &names.kind, 1.0, "Turn the GPS on, type detected automatically (after a reboot)").into_iter().collect();
+                let mut c = check(Status::Warn, crate::t!("gps-gps-off", v1 = (names.kind).to_string()), crate::t!("gps-without-gps-only-stabilize"));
+                c.changes = change(p, &names.kind, 1.0, crate::t!("gps-turn-gps-type-detected")).into_iter().collect();
                 checks.push(c);
             }
             continue;
@@ -245,15 +240,11 @@ pub fn page(param: impl Fn(&str) -> Option<f64>, live: &Live) -> Page {
         };
         if fix.fix_type == 0 {
             let detail = if needs_serial(kind) && port.is_none() {
-                "No serial port is set for a GPS: set up the port the GPS is wired to as GPS (Serial ports), then reboot.".to_owned()
+                crate::t!("gps-no-serial-port-set")
             } else {
-                format!(
-                    "Nothing answers{}. Check the wiring (GPS TX to the flight controller's RX, RX to TX, 5 V and ground) and that the GPS gets power: \
-                     its LED usually blinks. ArduPilot finds the baud rate by itself.",
-                    port.as_ref().map(|s| format!(" on {s}")).unwrap_or_default()
-                )
+                crate::t!("gps-nothing-answers-check-wiring", v1 = (port.as_ref().map(|s| format!(" on {s}")).unwrap_or_default()).to_string())
             };
-            let mut c = check(Status::Fail, format!("GPS {n} isn't detected"), detail);
+            let mut c = check(Status::Fail, crate::t!("gps-gps-isn-t-detected", n = n.to_string()), detail);
             c.ports_link = true;
             checks.push(c);
         }
@@ -261,10 +252,10 @@ pub fn page(param: impl Fn(&str) -> Option<f64>, live: &Live) -> Page {
         if fix.fix_type >= 3 && fix.satellites.is_some_and(|s| s < 10) && global_systems(mode).is_some_and(|g| g <= 1) {
             let mut c = check(
                 Status::Warn,
-                format!("GPS {n} uses only one satellite system ({} satellites)", fix.satellites.unwrap_or(0)),
-                "More systems (Galileo, BeiDou, GLONASS) give more satellites and a steadier position. Leaving the choice to the receiver uses its default, which is several systems on current u-blox modules.",
+                crate::t!("gps-gps-uses-only-one", n = n.to_string(), v1 = (fix.satellites.unwrap_or(0)).to_string()),
+                crate::t!("gps-more-systems-galileo-beidou"),
             );
-            c.changes = change(p, &names.gnss, 0.0, "Use the receiver's default satellite systems").into_iter().collect();
+            c.changes = change(p, &names.gnss, 0.0, crate::t!("gps-use-receiver-s-default")).into_iter().collect();
             checks.push(c);
         }
         units.push(Unit {
@@ -293,16 +284,11 @@ pub fn page(param: impl Fn(&str) -> Option<f64>, live: &Live) -> Page {
     if let Some(g) = best {
         if !live.armed && g.speed.is_some_and(|v| v > STILL_MAX_SPEED) {
             spoofed = true;
-            let at = g.position.map_or(String::new(), |(la, lo, _)| format!(" and puts it at {la:.5}, {lo:.5}"));
+            let at = g.position.map_or(String::new(), |(la, lo, _)| crate::t!("gps-puts", la = format!("{:.5}", la), lo = format!("{:.5}", lo)));
             let mut c = check(
                 Status::Fail,
-                format!("The GPS says the vehicle moves at {:.0} m/s while it stands still: spoofed or faulty", g.speed.unwrap_or(0.0)),
-                format!(
-                    "The GPS reports {:.1} m/s{at}. If that isn't where the vehicle is, the receiver gets fake satellite signals. \
-                     The EKF tilts its attitude to explain the false speed, in every flight mode: don't fly like this. \
-                     To fly here, turn the GPS off (below), reboot and fly Stabilize or AltHold, or put the GPS on a switch.",
-                    g.speed.unwrap_or(0.0)
-                ),
+                crate::t!("gps-gps-says-vehicle-moves", v1 = crate::i18n::num(f64::from(g.speed.unwrap_or(0.0)), 0)),
+                crate::t!("gps-gps-reports-m-s", v1 = crate::i18n::num(f64::from(g.speed.unwrap_or(0.0)), 1), at = at.to_string()),
             );
             c.changes = spoof_fixes();
             c.gps_switch = true;
@@ -314,11 +300,14 @@ pub fn page(param: impl Fn(&str) -> Option<f64>, live: &Live) -> Page {
                 far = true;
                 let mut c = check(
                     Status::Fail,
-                    format!("The GPS puts the vehicle {km:.0} km from where it was last seen"),
-                    format!(
-                        "On {} the GPS was trusted at {:.4}, {:.4}; now it says {la:.4}, {lo:.4}. If you didn't travel there, the GPS is spoofed: \
-                         turn it off or put it on a switch. If the vehicle really is here, say so and ArduTune remembers the new place.",
-                        k.when, k.lat, k.lon
+                    crate::t!("gps-gps-puts-vehicle-km", km = crate::i18n::num(km, 0)),
+                    crate::t!(
+                        "gps-gps-was-trusted-now",
+                        v1 = (k.when).to_string(),
+                        v2 = format!("{:.4}", k.lat),
+                        v3 = format!("{:.4}", k.lon),
+                        la = format!("{:.4}", la),
+                        lo = format!("{:.4}", lo)
                     ),
                 );
                 if !spoofed {
@@ -333,59 +322,56 @@ pub fn page(param: impl Fn(&str) -> Option<f64>, live: &Live) -> Page {
         if g.hdop.is_some_and(|h| f64::from(h) > hdop_good) {
             checks.push(check(
                 Status::Warn,
-                format!("HDOP {:.1} is above the {hdop_good:.1} ArduPilot asks for", g.hdop.unwrap_or(0.0)),
-                "Arming in position modes (Loiter, PosHold, RTL, Auto) is refused until it drops. Wait for more satellites, with a clear view of the sky.",
+                crate::t!(
+                    "gps-hdop-above-ardupilot-asks",
+                    v1 = crate::i18n::num(f64::from(g.hdop.unwrap_or(0.0)), 1),
+                    hdop_good = crate::i18n::num(hdop_good, 1)
+                ),
+                crate::t!("gps-arming-position-modes-loiter"),
             ));
         }
         if g.h_acc.is_some_and(|a| a > 5.0) {
             checks.push(check(
                 Status::Warn,
-                format!("Position accuracy is {:.0} m", g.h_acc.unwrap_or(0.0)),
-                "Position modes drift with an inaccurate GPS. Give it a few minutes and a clear view of the sky.",
+                crate::t!("gps-position-accuracy-m", v1 = crate::i18n::num(f64::from(g.h_acc.unwrap_or(0.0)), 0)),
+                crate::t!("gps-position-modes-drift-inaccurate"),
             ));
         }
     } else if live.gps.iter().any(|g| g.fix_type >= 1) {
         let slow = live.boot_s.is_some_and(|b| b > SLOW_FIX_S);
         checks.push(check(
             if slow { Status::Warn } else { Status::Info },
-            if slow { "No 3D fix after five minutes".to_owned() } else { "Waiting for a 3D fix".to_owned() },
-            if slow {
-                "Outdoors with a clear sky a fix takes a minute or two. Check the GPS has a view of the sky (not under carbon or near the video transmitter), and that the right satellite systems are on."
-            } else {
-                "Usually under a minute outdoors with a clear view of the sky; a cold start can take a few minutes. Indoors it won't get one."
-            },
+            if slow { crate::t!("gps-no-d-fix-after") } else { crate::t!("gps-waiting-d-fix") },
+            if slow { crate::t!("gps-outdoors-clear-sky-fix") } else { crate::t!("gps-usually-under-minute-outdoors") },
         ));
     }
 
     let ekf = live.ekf.map(|e| EkfView {
         using_gps: e.flags & EKF_POS_HORIZ_ABS != 0 && e.flags & EKF_CONST_POS_MODE == 0,
         glitching: e.flags & EKF_GPS_GLITCHING != 0,
-        ratios: vec![("Velocity", e.velocity), ("Horizontal position", e.pos_horiz), ("Height", e.pos_vert), ("Compass", e.compass)],
+        ratios: vec![
+            (crate::t!("gps-ratio-velocity"), e.velocity),
+            (crate::t!("gps-horizontal-position"), e.pos_horiz),
+            (crate::t!("gps-ratio-height"), e.pos_vert),
+            (crate::t!("gps-ratio-compass"), e.compass),
+        ],
     });
     let glitch_texts: Vec<String> = live.messages.iter().filter(|m| m.contains("Glitch") || m.contains("glitch")).cloned().collect();
     if ekf.as_ref().is_some_and(|e| e.glitching) || !glitch_texts.is_empty() {
-        checks.push(check(
-            Status::Warn,
-            "The EKF reports a GPS glitch",
-            "The GPS position jumped away from where the EKF expected it, so the EKF stopped trusting it for now. Often multipath near buildings or interference; repeated glitches on a still vehicle point to spoofing or a bad antenna position.",
-        ));
+        checks.push(check(Status::Warn, crate::t!("gps-ekf-reports-gps-glitch"), crate::t!("gps-gps-position-jumped-away")));
     }
     if let Some(e) = live.ekf {
         let rejected: Vec<&str> = [("velocity", e.velocity), ("position", e.pos_horiz)].iter().filter(|(_, r)| *r >= 1.0).map(|(n, _)| *n).collect();
         if !rejected.is_empty() && best.is_some() {
             checks.push(check(
                 Status::Warn,
-                format!("The EKF rejects the GPS {}", rejected.join(" and ")),
-                "Its test ratio is above 1: the GPS disagrees with what the other sensors say. On a still vehicle that means a bad or spoofed GPS.",
+                crate::t!("gps-ekf-rejects-gps", v1 = (rejected.join(" and ")).to_string()),
+                crate::t!("gps-test-ratio-above-gps"),
             ));
         }
     }
     if p("GPS_AUTO_CONFIG") == Some(0.0) && !units.is_empty() {
-        checks.push(check(
-            Status::Info,
-            "ArduPilot doesn't configure the GPS (GPS_AUTO_CONFIG = 0)",
-            "The update rate and satellite systems below then come from the receiver's own saved settings, not from these parameters.",
-        ));
+        checks.push(check(Status::Info, crate::t!("gps-ardupilot-doesn-t-configure"), crate::t!("gps-update-rate-satellite-systems")));
     }
     checks.sort_by_key(|c| match c.status {
         Status::Fail => 0,
@@ -405,11 +391,13 @@ fn settings(p: Param) -> Vec<Group> {
     for n in 1..=2u8 {
         let names = names(p, n);
         let on = p(&names.kind).is_some_and(|k| k != 0.0);
-        let mut s: Vec<Setting> = setting(p, &names.kind, "Receiver type", "").into_iter().collect();
+        let mut s: Vec<Setting> = setting(p, &names.kind, crate::t!("gps-receiver-type"), "").into_iter().collect();
         if on {
-            s.extend(setting(p, &names.gnss, "Satellite systems", ""));
-            s.extend(setting(p, &names.rate, "Update rate", ""));
-            for (name, axis) in names.pos.iter().zip(["Antenna offset forward", "Antenna offset right", "Antenna offset down"]) {
+            s.extend(setting(p, &names.gnss, crate::t!("gps-satellite-systems"), ""));
+            s.extend(setting(p, &names.rate, crate::t!("gps-update-rate"), ""));
+            for (name, axis) in
+                names.pos.iter().zip([crate::t!("gps-antenna-offset-forward"), crate::t!("gps-antenna-offset-right"), crate::t!("gps-antenna-offset-down")])
+            {
                 s.extend(setting(p, name, axis, "m"));
             }
         }
@@ -419,14 +407,14 @@ fn settings(p: Param) -> Vec<Group> {
     }
     let two = p(&names(p, 2).kind).is_some_and(|k| k != 0.0);
     let mut general: Vec<Setting> = Vec::new();
-    general.extend(setting(p, "GPS_AUTO_CONFIG", "ArduPilot configures the receiver", ""));
-    general.extend(setting(p, "GPS_HDOP_GOOD", "HDOP to arm in position modes", "×100 (140 = 1.4)"));
+    general.extend(setting(p, "GPS_AUTO_CONFIG", crate::t!("gps-ardupilot-configures-receiver"), ""));
+    general.extend(setting(p, "GPS_HDOP_GOOD", crate::t!("gps-hdop-arm-position-modes"), "×100 (140 = 1.4)"));
     if two {
-        general.extend(setting(p, "GPS_AUTO_SWITCH", "With two GPS", ""));
-        general.extend(setting(p, "GPS_PRIMARY", "Main GPS", ""));
+        general.extend(setting(p, "GPS_AUTO_SWITCH", crate::t!("gps-two-gps"), ""));
+        general.extend(setting(p, "GPS_PRIMARY", crate::t!("gps-main-gps"), ""));
     }
     if !general.is_empty() {
-        groups.push(Group { title: "General".to_owned(), settings: general });
+        groups.push(Group { title: crate::t!("gps-group-general"), settings: general });
     }
     groups
 }
@@ -480,7 +468,7 @@ mod tests {
         assert!(pg.checks.is_empty(), "{:?}", pg.checks);
         assert!(pg.trusted);
         let u = &pg.units[0];
-        assert_eq!((u.port.as_deref(), u.kind.as_deref(), u.fix, u.rate_hz), (Some("SERIAL3"), Some("AUTO"), "3D fix", Some(5.0)));
+        assert_eq!((u.port.as_deref(), u.kind.as_deref(), u.fix.as_str(), u.rate_hz), (Some("SERIAL3"), Some("AUTO"), "3D fix", Some(5.0)));
         assert_eq!(u.constellations, ["receiver default"]);
         assert!(pg.ekf.unwrap().using_gps);
         assert_eq!(pg.units.len(), 1, "GPS 2 is off");

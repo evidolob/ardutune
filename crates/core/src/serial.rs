@@ -60,8 +60,8 @@ pub struct Port {
 #[derive(Debug, Clone, Serialize)]
 pub struct Setup {
     pub id: &'static str,
-    pub name: &'static str,
-    pub detail: &'static str,
+    pub name: String,
+    pub detail: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -92,7 +92,7 @@ pub struct View {
 /// the receiver has signal.
 #[derive(Debug, Clone, Default)]
 pub struct Live {
-    pub gps_fix: Vec<(u8, &'static str)>,
+    pub gps_fix: Vec<(u8, String)>,
     pub rc_signal: Option<bool>,
 }
 
@@ -104,16 +104,20 @@ const RCIN: f64 = 23.0;
 const DJI_FPV: f64 = 33.0;
 const DISPLAYPORT: f64 = 42.0;
 
-pub const SETUPS: [Setup; 8] = [
-    Setup { id: "gps", name: "GPS", detail: "GPS receiver (ArduPilot finds its baud rate itself)" },
-    Setup { id: "elrs", name: "ExpressLRS receiver", detail: "CRSF at 420 kbaud, link quality as RSSI, no flight-mode messages to the radio" },
-    Setup { id: "crsf", name: "TBS Crossfire / Tracer receiver", detail: "CRSF, link quality as RSSI" },
-    Setup { id: "osd", name: "Digital video OSD", detail: "DJI O3/O4, Walksnail or HDZero: MSP DisplayPort OSD" },
-    Setup { id: "esc", name: "ESC telemetry", detail: "BLHeli/AM32 telemetry wire: RPM, current, temperature" },
-    Setup { id: "radio", name: "Telemetry radio", detail: "SiK or RFD900 radio: MAVLink at 57600" },
-    Setup { id: "mavlink", name: "MAVLink 115200", detail: "WiFi bridge, ELRS backpack or companion computer" },
-    Setup { id: "off", name: "Nothing", detail: "Turn the port off" },
-];
+/// The one-step setups, in the chosen language.
+pub fn setups() -> Vec<Setup> {
+    let s = |id, name: String, detail: String| Setup { id, name, detail };
+    vec![
+        s("gps", "GPS".to_owned(), crate::t!("serial-gps-receiver-ardupilot-finds")),
+        s("elrs", crate::t!("serial-expresslrs-receiver"), crate::t!("serial-crsf-kbaud-link-quality")),
+        s("crsf", crate::t!("serial-tbs-crossfire-tracer-receiver"), crate::t!("serial-crsf-link-quality-rssi")),
+        s("osd", crate::t!("serial-digital-video-osd"), crate::t!("serial-dji-o-o-walksnail")),
+        s("esc", crate::t!("serial-esc-telemetry"), crate::t!("serial-blheli-am-telemetry-wire")),
+        s("radio", crate::t!("serial-telemetry-radio"), crate::t!("serial-sik-rfd-radio-mavlink")),
+        s("mavlink", crate::t!("serial-mavlink"), crate::t!("serial-wifi-bridge-elrs-backpack")),
+        s("off", crate::t!("serial-nothing"), crate::t!("serial-turn-port-off")),
+    ]
+}
 
 /// Protocol and baud each setup sets, to recognise a port's setup.
 fn setup_of(protocol: f64, baud: Option<f64>) -> Option<&'static str> {
@@ -161,18 +165,21 @@ pub fn view(param: impl Fn(&str) -> Option<f64>, uarts: &[Uart], live: &Live) ->
                     gps_seen += 1;
                     live.gps_fix.get(i).map(|(_, fix)| format!("GPS {}: {fix}", i + 1))
                 }
-                RCIN => live.rc_signal.map(|s| if s { "receiver: signal".to_owned() } else { "receiver: no signal".to_owned() }),
+                RCIN => live.rc_signal.map(|s| if s { crate::t!("serial-receiver-signal") } else { crate::t!("serial-receiver-no-signal") }),
                 _ => None,
             }
-            .or_else(|| uart.filter(|u| u.rx_bps > 0 || u.tx_bps > 0).map(|u| format!("receiving {}, sending {}", rate(u.rx_bps), rate(u.tx_bps))));
+            .or_else(|| {
+                uart.filter(|u| u.rx_bps > 0 || u.tx_bps > 0)
+                    .map(|u| crate::t!("serial-receiving-sending", v1 = (rate(u.rx_bps)).to_string(), v2 = (rate(u.tx_bps)).to_string()))
+            });
             Some(Port {
                 n,
                 hw: uart.map(|u| u.hw.clone()),
                 usb: n == 0 || uart.is_some_and(|u| u.hw.starts_with("OTG")),
                 protocol,
                 protocol_name: match protocol {
-                    NONE => "Nothing".to_owned(),
-                    RCIN => "Receiver (RC input)".to_owned(),
+                    NONE => crate::t!("serial-nothing"),
+                    RCIN => crate::t!("serial-receiver-rc-input"),
                     _ => name("SERIAL1_PROTOCOL", protocol),
                 },
                 baud,
@@ -193,13 +200,13 @@ pub fn view(param: impl Fn(&str) -> Option<f64>, uarts: &[Uart], live: &Live) ->
         .collect();
 
     let mut checks = Vec::new();
-    for (protocol, what) in [(RCIN, "RC input"), (DISPLAYPORT, "DisplayPort OSD"), (DJI_FPV, "DJI FPV")] {
+    for (protocol, what) in [(RCIN, crate::t!("serial-rc-input")), (DISPLAYPORT, crate::t!("serial-displayport-osd")), (DJI_FPV, crate::t!("serial-dji-fpv"))] {
         let on: Vec<String> = ports.iter().filter(|x| x.protocol == protocol).map(|x| format!("SERIAL{}", x.n)).collect();
         if on.len() > 1 {
             checks.push(Check {
                 status: Status::Warn,
-                title: format!("{what} is set on {}", on.join(" and ")),
-                detail: "Only one port can have it. Turn it off on the ports where nothing like it is connected.".to_owned(),
+                title: crate::t!("serial-set", what = what.to_string(), v1 = (on.join(" and ")).to_string()),
+                detail: crate::t!("serial-only-one-port-can"),
                 port: None,
                 setup: None,
             });
@@ -209,8 +216,8 @@ pub fn view(param: impl Fn(&str) -> Option<f64>, uarts: &[Uart], live: &Live) ->
     if gps1.is_some_and(|k| k != 0.0 && serial_gps(k)) && !ports.iter().any(|x| x.protocol == GPS) {
         checks.push(Check {
             status: Status::Fail,
-            title: "No port is set for the GPS".to_owned(),
-            detail: "The GPS is turned on but no serial port listens to it. Choose the port it's wired to and set it up as GPS.".to_owned(),
+            title: crate::t!("serial-no-port-set-gps"),
+            detail: crate::t!("serial-gps-turned-but-no"),
             port: None,
             setup: Some("gps"),
         });
@@ -219,18 +226,19 @@ pub fn view(param: impl Fn(&str) -> Option<f64>, uarts: &[Uart], live: &Live) ->
         for x in ports.iter().filter(|x| !x.usb) {
             let rx = x.rx_bps.unwrap_or(0);
             let quiet_what = match x.protocol {
-                GPS => Some("the GPS"),
-                RCIN => Some("the receiver"),
+                GPS => Some(crate::t!("serial-gps")),
+                RCIN => Some(crate::t!("serial-receiver")),
                 _ => None,
             };
             if let (Some(what), 0) = (quiet_what, rx) {
                 checks.push(Check {
                     status: Status::Warn,
-                    title: format!("Nothing arrives on SERIAL{} ({what})", x.n),
-                    detail: format!(
-                        "SERIAL{}{} receives no data. Check {what} has power and its TX wire goes to the flight controller's RX pad of this port (TX to RX, RX to TX), or that it isn't wired to another port.",
-                        x.n,
-                        x.hw.as_ref().map(|h| format!(" ({h})")).unwrap_or_default()
+                    title: crate::t!("serial-nothing-arrives-serial", v1 = (x.n).to_string(), what = what.to_string()),
+                    detail: crate::t!(
+                        "serial-serial-receives-no-data",
+                        v1 = (x.n).to_string(),
+                        v2 = (x.hw.as_ref().map(|h| format!(" ({h})")).unwrap_or_default()).to_string(),
+                        what = what.to_string()
                     ),
                     port: Some(x.n),
                     setup: None,
@@ -239,8 +247,8 @@ pub fn view(param: impl Fn(&str) -> Option<f64>, uarts: &[Uart], live: &Live) ->
             if x.protocol == NONE && rx > 0 {
                 checks.push(Check {
                     status: Status::Info,
-                    title: format!("Data arrives on SERIAL{}, which is off", x.n),
-                    detail: format!("Something sends {} to it. If you connected a device there, set the port up for it.", rate(rx)),
+                    title: crate::t!("serial-data-arrives-serial-which", v1 = (x.n).to_string()),
+                    detail: crate::t!("serial-something-sends-if-you", v1 = (rate(rx)).to_string()),
                     port: Some(x.n),
                     setup: None,
                 });
@@ -256,7 +264,7 @@ pub fn view(param: impl Fn(&str) -> Option<f64>, uarts: &[Uart], live: &Live) ->
     View {
         ports,
         checks,
-        setups: SETUPS.to_vec(),
+        setups: setups(),
         traffic: !uarts.is_empty(),
         protocols: doc("SERIAL1_PROTOCOL").map(|d| d.values.clone()).unwrap_or_default(),
         bauds: doc("SERIAL1_BAUD").map(|d| d.values.clone()).unwrap_or_default(),
@@ -269,50 +277,51 @@ pub fn setup(param: impl Fn(&str) -> Option<f64>, n: u8, id: &str) -> Result<Vec
     let p: Param = &param;
     let proto = format!("SERIAL{n}_PROTOCOL");
     if p(&proto).is_none() {
-        return Err(format!("This board has no SERIAL{n}."));
+        return Err(crate::t!("serial-board-has-no-serial", n = n.to_string()));
     }
     if n == 0 {
-        return Err("SERIAL0 is the USB port: it only does MAVLink.".to_owned());
+        return Err(crate::t!("serial-serial-usb-port-only"));
     }
     let (protocol, baud, what) = match id {
-        "gps" => (GPS, Some(230.0), "GPS"),
-        "elrs" | "crsf" => (RCIN, Some(115.0), "RC input from the receiver"),
-        "osd" => (DISPLAYPORT, Some(115.0), "DisplayPort OSD"),
-        "esc" => (ESC_TELEMETRY, Some(115.0), "ESC telemetry"),
-        "radio" => (MAVLINK2, Some(57.0), "MAVLink for the telemetry radio"),
-        "mavlink" => (MAVLINK2, Some(115.0), "MAVLink"),
-        "off" => (NONE, None, "nothing"),
-        _ => return Err(format!("Unknown setup \"{id}\".")),
+        "gps" => (GPS, Some(230.0), "GPS".to_owned()),
+        "elrs" | "crsf" => (RCIN, Some(115.0), crate::t!("serial-rc-input-from-receiver")),
+        "osd" => (DISPLAYPORT, Some(115.0), crate::t!("serial-displayport-osd-2")),
+        "esc" => (ESC_TELEMETRY, Some(115.0), crate::t!("serial-esc-telemetry-2")),
+        "radio" => (MAVLINK2, Some(57.0), crate::t!("serial-mavlink-telemetry-radio")),
+        "mavlink" => (MAVLINK2, Some(115.0), "MAVLink".to_owned()),
+        "off" => (NONE, None, crate::t!("serial-nothing-lower")),
+        _ => return Err(crate::t!("serial-unknown-setup", id = id.to_string())),
     };
     // One receiver and one OSD: refuse a second port.
     if matches!(protocol, RCIN | DISPLAYPORT) {
         if let Some(other) = (0..=9u8).find(|m| *m != n && p(&format!("SERIAL{m}_PROTOCOL")) == Some(protocol)) {
-            return Err(format!("SERIAL{other} already has it: set that port to something else (or Nothing) first."));
+            return Err(crate::t!("serial-serial-already-has-set", other = other.to_string()));
         }
     }
-    let mut out: Vec<ParamChange> = change(p, &proto, protocol, format!("SERIAL{n} does {what}")).into_iter().collect();
+    let mut out: Vec<ParamChange> =
+        change(p, &proto, protocol, crate::t!("serial-serial-does", n = n.to_string(), what = what.to_string())).into_iter().collect();
     if let Some(b) = baud {
-        out.extend(change(p, &format!("SERIAL{n}_BAUD"), b, format!("SERIAL{n} at {}", name("SERIAL1_BAUD", b))));
+        out.extend(change(p, &format!("SERIAL{n}_BAUD"), b, crate::t!("serial-serial", n = n.to_string(), v1 = (name("SERIAL1_BAUD", b)).to_string())));
     }
     if protocol != NONE {
-        out.extend(change(p, &format!("SERIAL{n}_OPTIONS"), 0.0, "Standard wiring: not inverted, TX and RX not swapped"));
+        out.extend(change(p, &format!("SERIAL{n}_OPTIONS"), 0.0, crate::t!("serial-standard-wiring-inverted-tx")));
     }
     match id {
         "gps" => {
             let kind = if p("GPS1_TYPE").is_some() { "GPS1_TYPE" } else { "GPS_TYPE" };
             if p(kind) == Some(0.0) {
-                out.extend(change(p, kind, 1.0, "Turn the GPS on, type detected automatically"));
+                out.extend(change(p, kind, 1.0, crate::t!("serial-turn-gps-type-detected")));
             }
         }
         "elrs" | "crsf" => {
-            out.extend(change(p, "RSSI_TYPE", 3.0, "Signal strength from the receiver's link quality"));
+            out.extend(change(p, "RSSI_TYPE", 3.0, crate::t!("serial-signal-strength-from-receiver")));
             if id == "elrs" {
                 let now = p("RC_OPTIONS").unwrap_or(0.0) as u32;
                 // Bit 9: no flight-mode messages to the radio; bit 13: 420 kbaud.
-                out.extend(change(p, "RC_OPTIONS", f64::from(now | (1 << 9) | (1 << 13)), "ExpressLRS: 420 kbaud, no CRSF mode messages"));
+                out.extend(change(p, "RC_OPTIONS", f64::from(now | (1 << 9) | (1 << 13)), crate::t!("serial-expresslrs-kbaud-no-crsf")));
             }
         }
-        "osd" => out.extend(change(p, "OSD_TYPE", 5.0, "OSD drawn by the video system (MSP DisplayPort)")),
+        "osd" => out.extend(change(p, "OSD_TYPE", 5.0, crate::t!("serial-osd-drawn-video-system"))),
         _ => {}
     }
     Ok(out)
@@ -349,7 +358,7 @@ mod tests {
     #[test]
     fn ports_live_and_checks() {
         let m = params();
-        let live = Live { gps_fix: vec![(0, "3D fix")], rc_signal: Some(false) };
+        let live = Live { gps_fix: vec![(0, "3D fix".to_owned())], rc_signal: Some(false) };
         let v = view(|n| m.get(n).copied(), &parse_uarts(UARTS), &live);
         let row = |n: u8| v.ports.iter().find(|p| p.n == n).unwrap();
         assert!(row(0).usb && row(0).setup.is_none());

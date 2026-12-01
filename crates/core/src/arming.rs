@@ -68,7 +68,8 @@ pub struct Problem {
 #[derive(Debug, Clone, Serialize)]
 pub struct GpsView {
     pub instance: u8,
-    pub fix: &'static str,
+    pub fix: String,
+    pub fix_type: u8,
     pub satellites: Option<u8>,
     pub hdop: Option<f32>,
     pub speed: Option<f32>,
@@ -83,21 +84,22 @@ const STILL_MAX_SPEED: f32 = 3.0;
 
 /// Copter modes that need a position estimate (GPS) to arm in.
 const POSITION_MODES: [u32; 14] = [3, 4, 5, 6, 7, 11, 16, 17, 18, 19, 21, 23, 24, 27];
+/// Message ids of the sensors in SYS_STATUS, by bit.
 const SENSOR_NAMES: [(u32, &str); 14] = [
-    (1, "gyro"),
-    (1 << 1, "accelerometer"),
-    (1 << 2, "compass"),
-    (1 << 3, "barometer"),
-    (1 << 5, "GPS"),
-    (1 << 15, "motor outputs"),
-    (1 << 16, "RC receiver"),
-    (1 << 17, "second gyro"),
-    (1 << 18, "second accelerometer"),
-    (1 << 19, "second compass"),
-    (1 << 21, "attitude estimate (AHRS)"),
-    (1 << 24, "logging"),
-    (1 << 25, "battery"),
-    (1 << 26, "proximity sensor"),
+    (1, "arming-sensor-gyro"),
+    (1 << 1, "arming-sensor-accelerometer"),
+    (1 << 2, "arming-sensor-compass"),
+    (1 << 3, "arming-sensor-barometer"),
+    (1 << 5, "arming-sensor-gps"),
+    (1 << 15, "arming-sensor-motors"),
+    (1 << 16, "arming-sensor-rc"),
+    (1 << 17, "arming-sensor-gyro2"),
+    (1 << 18, "arming-sensor-accel2"),
+    (1 << 19, "arming-sensor-compass2"),
+    (1 << 21, "arming-sensor-ahrs"),
+    (1 << 24, "arming-sensor-logging"),
+    (1 << 25, "arming-sensor-battery"),
+    (1 << 26, "arming-sensor-proximity"),
 ];
 const ARM_SWITCH_OPTIONS: [f64; 3] = [41.0, 153.0, 154.0];
 
@@ -128,7 +130,15 @@ pub fn assess(s: &Snapshot, param: impl Fn(&str) -> Option<f64>) -> Report {
     let gps = s
         .gps
         .iter()
-        .map(|g| GpsView { instance: g.instance, fix: fix_name(g.fix_type), satellites: g.satellites, hdop: g.hdop, speed: g.speed, position: g.position })
+        .map(|g| GpsView {
+            instance: g.instance,
+            fix: fix_name(g.fix_type),
+            fix_type: g.fix_type,
+            satellites: g.satellites,
+            hdop: g.hdop,
+            speed: g.speed,
+            position: g.position,
+        })
         .collect();
     let mode_needs_gps = s.mode.is_some_and(|m| POSITION_MODES.contains(&m));
     if let Some(p) = gps_problem(s, &param, mode_needs_gps, problems.iter().any(|p| p.area == "GPS")) {
@@ -145,9 +155,9 @@ pub fn assess(s: &Snapshot, param: impl Fn(&str) -> Option<f64>) -> Report {
             problems.push(Problem {
                 status: Status::Warn,
                 area: "Mode",
-                title: format!("Arming in {}, which needs a GPS position", mode_name(mode)),
+                title: crate::t!("arming-arming-which-needs-gps", v1 = (mode_name(mode)).to_string()),
                 messages: vec![],
-                advice: "Switch to Stabilize or AltHold to arm without a GPS fix.".to_owned(),
+                advice: crate::t!("arming-switch-stabilize-althold-arm"),
                 changes: Vec::new(),
             });
         }
@@ -157,10 +167,7 @@ pub fn assess(s: &Snapshot, param: impl Fn(&str) -> Option<f64>) -> Report {
     if let Some(p) = spoofing(s, &param) {
         for q in problems.iter_mut().filter(|q| q.area == "Compass" || q.area == "Attitude") {
             q.status = Status::Warn;
-            q.advice = format!(
-                "Most likely caused by the false GPS data (see above): don't recalibrate anything for this. Once the GPS is right (or turned off) and the vehicle rebooted, check again. {}",
-                q.advice
-            );
+            q.advice = crate::t!("arming-most-likely-caused-false", v1 = (q.advice).to_string());
         }
         problems.insert(0, p);
     }
@@ -235,18 +242,18 @@ fn area_of(reason: &str) -> &'static str {
 fn title_for(area: &str, msgs: &[String]) -> String {
     let any = |w: &str| msgs.iter().any(|m| m.to_ascii_lowercase().contains(w));
     match area {
-        "Compass" => "The compass reading doesn't match the Earth's field here".to_owned(),
-        "Attitude" if any("inconsistent") && any("dcm") => "The two attitude estimates disagree".to_owned(),
-        "Attitude" => "Accelerometer or gyro check failed".to_owned(),
-        "Radio" if any("not found") => "No RC receiver signal".to_owned(),
-        "Radio" if any("calibrating") => "The flight controller thinks a radio calibration is running".to_owned(),
-        "Radio" => "Radio check failed".to_owned(),
-        "Logging" => "Logging to the SD card failed".to_owned(),
-        "GPS" => "No usable GPS position".to_owned(),
-        "Battery" => "Battery check failed".to_owned(),
-        "Safety switch" => "The safety switch is on".to_owned(),
-        "Motors" => "Motor or frame setup check failed".to_owned(),
-        "Throttle" => "Throttle check failed".to_owned(),
+        "Compass" => crate::t!("arming-compass-reading-doesn-t"),
+        "Attitude" if any("inconsistent") && any("dcm") => crate::t!("arming-two-attitude-estimates-disagree"),
+        "Attitude" => crate::t!("arming-accelerometer-gyro-check-failed"),
+        "Radio" if any("not found") => crate::t!("arming-no-rc-receiver-signal"),
+        "Radio" if any("calibrating") => crate::t!("arming-flight-controller-thinks-radio"),
+        "Radio" => crate::t!("arming-radio-check-failed"),
+        "Logging" => crate::t!("arming-logging-sd-card-failed"),
+        "GPS" => crate::t!("arming-no-usable-gps-position"),
+        "Battery" => crate::t!("arming-battery-check-failed"),
+        "Safety switch" => crate::t!("arming-safety-switch-4"),
+        "Motors" => crate::t!("arming-motor-frame-setup-check"),
+        "Throttle" => crate::t!("arming-throttle-check-failed"),
         _ => msgs.first().cloned().unwrap_or_default(),
     }
 }
@@ -257,9 +264,9 @@ fn advice_for(area: &str, msgs: &[String], param: &impl Fn(&str) -> Option<f64>)
         "Compass" => {
             let orient = param("COMPASS_ORIENT").map_or(String::new(), |o| {
                 if o == 0.0 {
-                    " COMPASS_ORIENT is 0, so the GPS/compass arrow must point forward.".to_owned()
+                    crate::t!("arming-compass-orient-so-gps")
                 } else {
-                    format!(" COMPASS_ORIENT is {o}; check it matches how the compass is mounted.")
+                    crate::t!("arming-compass-orient-check-matches", o = o.to_string())
                 }
             });
             format!(
@@ -268,51 +275,23 @@ fn advice_for(area: &str, msgs: &[String], param: &impl Fn(&str) -> Option<f64>)
                  still fails, the compass is too close to power wiring: raise or move it."
             )
         }
-        "Attitude" if any("dcm") || any("ahrs") => "Reboot with the vehicle level and still. A bad compass can also tilt \
-            the EKF's attitude, so fix any compass problem first. If it persists, calibrate the accelerometers."
-            .to_owned(),
-        "Attitude" => "Calibrate the accelerometers (with the vehicle level for the level step) and reboot. \
-            \"Inconsistent\" errors that remain after that point to a faulty IMU or heavy vibration on the bench."
-            .to_owned(),
-        "Radio" if any("not found") => "Power the receiver (many boards only power it from the battery), check it's \
-            bound (solid LED) and that its TX wire goes to the RX pad of the serial port set to RC input \
-            (SERIALn_PROTOCOL = 23)."
-            .to_owned(),
-        "Radio" if any("calibrating") => "Close any ground station radio calibration page (Mission Planner, \
-            QGroundControl), then reboot the flight controller."
-            .to_owned(),
-        "Radio" => "Calibrate the radio in a ground station and check the throttle failsafe value (FS_THR_VALUE) is \
-            below the lowest throttle your transmitter sends."
-            .to_owned(),
-        "Logging" => "Insert an SD card formatted FAT32 (32 GB or smaller is safest) and reboot: the card is only \
-            detected at power-up. If it still fails, try another card."
-            .to_owned(),
+        "Attitude" if any("dcm") || any("ahrs") => crate::t!("arming-reboot-vehicle-level-still"),
+        "Attitude" => crate::t!("arming-calibrate-accelerometers-vehicle-level"),
+        "Radio" if any("not found") => crate::t!("arming-power-receiver-many-boards"),
+        "Radio" if any("calibrating") => crate::t!("arming-close-any-ground-station"),
+        "Radio" => crate::t!("arming-calibrate-radio-ground-station"),
+        "Logging" => crate::t!("arming-insert-sd-card-formatted"),
         "GPS" => "".to_owned(),
-        "Battery" => "Connect the flight battery. If it is connected and charged, check the battery monitor \
-            (BATT_MONITOR, voltage calibration) and the arming voltage (BATT_ARM_VOLT)."
-            .to_owned(),
-        "Safety switch" => "Press the safety switch on the GPS until its LED is solid, or turn the switch off with \
-            BRD_SAFETY_DEFLT = 0 if there is none."
-            .to_owned(),
-        "Motors" => "Check FRAME_CLASS and FRAME_TYPE, the motor outputs (SERVOn_FUNCTION) and the ESC protocol \
-            (MOT_PWM_TYPE)."
-            .to_owned(),
-        "Throttle" => "Put the throttle stick all the way down before arming.".to_owned(),
-        _ => "See ArduPilot's pre-arm check documentation for this message.".to_owned(),
+        "Battery" => crate::t!("arming-connect-flight-battery-if"),
+        "Safety switch" => crate::t!("arming-press-safety-switch-gps"),
+        "Motors" => crate::t!("arming-check-frame-class-frame"),
+        "Throttle" => crate::t!("arming-put-throttle-stick-all"),
+        _ => crate::t!("arming-see-ardupilot-s-pre"),
     }
 }
 
-fn fix_name(fix: u8) -> &'static str {
-    match fix {
-        0 => "no GPS",
-        1 => "no fix",
-        2 => "2D fix",
-        3 => "3D fix",
-        4 => "DGPS",
-        5 => "RTK float",
-        6 => "RTK fixed",
-        _ => "fix",
-    }
+fn fix_name(fix: u8) -> String {
+    crate::gps::fix_label(fix)
 }
 
 fn gps_type(param: &impl Fn(&str) -> Option<f64>) -> Option<f64> {
@@ -329,7 +308,7 @@ fn gps_ports(param: &impl Fn(&str) -> Option<f64>) -> Vec<String> {
     (0..10)
         .filter(|n| param(&format!("SERIAL{n}_PROTOCOL")) == Some(5.0))
         .map(|n| match param(&format!("SERIAL{n}_BAUD")) {
-            Some(b) => format!("SERIAL{n} ({} baud)", baud(b)),
+            Some(b) => crate::t!("arming-serial-baud", n = n.to_string(), v1 = (baud(b)).to_string()),
             None => format!("SERIAL{n}"),
         })
         .collect()
@@ -364,13 +343,15 @@ fn spoofing(s: &Snapshot, param: &impl Fn(&str) -> Option<f64>) -> Option<Proble
     }
     let g = s.gps.iter().filter(|g| g.fix_type >= 3).find(|g| g.speed.is_some_and(|v| v > STILL_MAX_SPEED))?;
     let speed = g.speed.unwrap_or(0.0);
-    let heading = g.course.map_or(String::new(), |c| format!(" towards {c:.0}°"));
-    let at = g.position.map_or(String::new(), |(lat, lon, alt)| format!(" and puts it at {lat:.5}, {lon:.5}, {alt:.0} m altitude"));
+    let heading = g.course.map_or(String::new(), |c| crate::t!("arming-towards", c = crate::i18n::num(f64::from(c), 0)));
+    let at = g.position.map_or(String::new(), |(lat, lon, alt)| {
+        crate::t!("arming-puts-m-altitude", lat = format!("{lat:.5}"), lon = format!("{lon:.5}"), alt = crate::i18n::num(f64::from(alt), 0))
+    });
     let glitch: Vec<String> = s.messages.iter().filter(|m| m.contains("GPS Glitch") || m.contains("EKF variance")).cloned().collect();
     Some(Problem {
         status: Status::Fail,
         area: "GPS",
-        title: format!("The GPS says the vehicle is moving at {speed:.0} m/s while it stands still: spoofed or faulty GPS"),
+        title: crate::t!("arming-gps-says-vehicle-moving", speed = crate::i18n::num(f64::from(speed), 0)),
         messages: glitch,
         advice: format!(
             "The GPS reports {speed:.1} m/s{heading}{at}. If that isn't where the vehicle is, the receiver is getting \
@@ -393,15 +374,15 @@ pub(crate) fn spoofing_changes(param: &impl Fn(&str) -> Option<f64>) -> Vec<Para
     let mut out = Vec::new();
     // GPS_TYPE before ArduPilot 4.6.
     let gps = if param("GPS1_TYPE").is_some() { "GPS1_TYPE" } else { "GPS_TYPE" };
-    out.extend(change(p, gps, 0.0, "Turn the GPS off: the EKF stops using its false position and speed (after a reboot)"));
+    out.extend(change(p, gps, 0.0, crate::t!("arming-turn-gps-off-ekf")));
     // 1 RTL, 4 SmartRTL or RTL, 5 SmartRTL or land, 6 DO_LAND_START or RTL.
     if param("FS_THR_ENABLE").is_some_and(|v| [1.0, 4.0, 5.0, 6.0].contains(&v)) {
-        out.extend(change(p, "FS_THR_ENABLE", 3.0, "Land when the radio link is lost (return home needs GPS)"));
+        out.extend(change(p, "FS_THR_ENABLE", 3.0, crate::t!("arming-land-when-radio-link")));
     }
     // 2 RTL, 3 SmartRTL or RTL, 4 SmartRTL or land, 6 DO_LAND_START or RTL.
-    for (name, what) in [("BATT_FS_LOW_ACT", "low"), ("BATT_FS_CRT_ACT", "critical")] {
+    for (name, what) in [("BATT_FS_LOW_ACT", "setup-level-low"), ("BATT_FS_CRT_ACT", "setup-level-critical")] {
         if param(name).is_some_and(|v| [2.0, 3.0, 4.0, 6.0].contains(&v)) {
-            out.extend(change(p, name, 1.0, format!("Land at {what} battery (return home needs GPS)")));
+            out.extend(change(p, name, 1.0, crate::t!("arming-land-battery-return-home", what = crate::t!(what))));
         }
     }
     out
@@ -416,33 +397,21 @@ fn gps_problem(s: &Snapshot, param: &impl Fn(&str) -> Option<f64>, mode_needs_gp
     let problem = |status, title: String, advice: String| Some(Problem { status, area: "GPS", title, messages: vec![], advice, changes: Vec::new() });
 
     if kind == Some(0.0) {
-        return problem(
-            if needed { Status::Fail } else { Status::Info },
-            "The GPS is turned off (GPS1_TYPE = 0)".to_owned(),
-            "Set GPS1_TYPE (GPS_TYPE before 4.6) to 1 (auto) and reboot.".to_owned(),
-        );
+        return problem(if needed { Status::Fail } else { Status::Info }, crate::t!("arming-gps-turned-off-gps"), crate::t!("arming-set-gps-type-gps"));
     }
     // DroneCAN, MAVLink, MSP and external AHRS GPS don't use a GPS serial port.
     let serial_gps = kind.is_none_or(|t| ![9.0, 14.0, 19.0, 21.0, 22.0, 23.0].contains(&t));
     let ports = gps_ports(param);
     if serial_gps && ports.is_empty() {
-        return problem(
-            status,
-            "No serial port is set up for a GPS".to_owned(),
-            "Find which SERIALn your GPS is wired to (the board's documentation maps UART pads to SERIAL numbers), \
-             set SERIALn_PROTOCOL = 5 and reboot."
-                .to_owned(),
-        );
+        return problem(status, crate::t!("arming-no-serial-port-set"), crate::t!("arming-find-which-serialn-your"));
     }
     let gps = s.gps.iter().find(|g| g.instance == 0);
     // Fix type 0 (or no GPS message at all) means no GPS is talking.
     let detected = gps.is_some_and(|g| g.fix_type >= 1);
-    let on = if ports.is_empty() { String::new() } else { format!(" on {}", ports.join(", ")) };
+    let on = if ports.is_empty() { String::new() } else { crate::t!("arming-on-ports", ports = ports.join(", ")) };
     if !detected {
         let advice = if kind == Some(9.0) {
-            "Check the CAN wiring and that the CAN port is enabled for DroneCAN (CAN_P1_DRIVER = 1, \
-             CAN_D1_PROTOCOL = 1), then reboot."
-                .to_owned()
+            crate::t!("arming-check-can-wiring-can")
         } else {
             format!(
                 "Check, in this order: the GPS has power (LED on; many boards power it only from the battery); its TX \
@@ -450,38 +419,27 @@ fn gps_problem(s: &Snapshot, param: &impl Fn(&str) -> Option<f64>, mode_needs_gp
                  GPS1_TYPE = 1 the baud rate is found automatically."
             )
         };
-        return problem(status, format!("No GPS detected{on}"), advice);
+        return problem(status, crate::t!("arming-no-gps-detected", on = on.to_string()), advice);
     }
     let g = gps.expect("detected");
     let sats = g.satellites.unwrap_or(0);
-    let interference = "Common causes: indoors or under a roof, the module just powered up (the first fix can take \
-        several minutes, longer after storage or a long trip), or interference from a video transmitter, USB 3 \
-        devices or the flight controller itself: try with the VTX off and the GPS raised away from other electronics.";
+    let interference = crate::t!("arming-common-causes-indoors-under");
     match g.fix_type {
-        1 if sats == 0 => problem(
-            status,
-            "The GPS is connected but sees no satellites".to_owned(),
-            format!("Go outside with a clear view of the sky and wait a few minutes. {interference}"),
-        ),
+        1 if sats == 0 => {
+            problem(status, crate::t!("arming-gps-connected-but-sees"), crate::t!("arming-go-outside-clear-view", interference = interference.to_string()))
+        }
         1 => problem(
             status,
-            format!("The GPS sees {sats} satellite{} but has no fix yet", if sats == 1 { "" } else { "s" }),
-            format!("Wait with a clear view of the sky. {interference}"),
+            crate::t!("arming-gps-sees-satellite-but", sats = sats),
+            crate::t!("arming-wait-clear-view-sky", interference = interference.to_string()),
         ),
-        2 => problem(status, "Only a 2D fix".to_owned(), format!("A 3D fix needs more satellites. {interference}")),
+        2 => problem(status, crate::t!("arming-only-d-fix"), crate::t!("arming-d-fix-needs-more", interference = interference.to_string())),
         _ if !gps_good(s, param) => problem(
             status,
-            format!("The fix is not accurate enough yet (HDOP {:.1})", g.hdop.unwrap_or(99.0)),
-            format!(
-                "ArduPilot wants HDOP below {:.1} (GPS_HDOP_GOOD). Wait a little longer with a clear sky view.",
-                param("GPS_HDOP_GOOD").unwrap_or(140.0) / 100.0
-            ),
+            crate::t!("arming-fix-accurate-enough-yet", v1 = crate::i18n::num(f64::from(g.hdop.unwrap_or(99.0)), 1)),
+            crate::t!("arming-ardupilot-wants-hdop-below", v1 = crate::i18n::num(param("GPS_HDOP_GOOD").unwrap_or(140.0) / 100.0, 1)),
         ),
-        _ if blocking => problem(
-            Status::Fail,
-            "The GPS has a fix but the position estimate isn't ready".to_owned(),
-            "Wait a minute for the EKF to settle. If a compass problem is listed, fix it first.".to_owned(),
-        ),
+        _ if blocking => problem(Status::Fail, crate::t!("arming-gps-has-fix-but"), crate::t!("arming-wait-minute-ekf-settle")),
         _ => None,
     }
 }
@@ -500,18 +458,18 @@ fn rc_problems(s: &Snapshot, param: &impl Fn(&str) -> Option<f64>) -> Vec<Proble
         out.push(Problem {
             status: Status::Fail,
             area: "Radio",
-            title: format!("Throttle input ({thr:.0} µs) is below the failsafe value"),
+            title: crate::t!("arming-throttle-input-s-below", thr = crate::i18n::num(thr, 0)),
             messages: vec![],
-            advice: "Recalibrate the radio, or lower FS_THR_VALUE below your transmitter's lowest throttle.".to_owned(),
+            advice: crate::t!("arming-recalibrate-radio-lower-fs"),
             changes: Vec::new(),
         });
     } else if thr > min + 50.0 {
         out.push(Problem {
             status: Status::Warn,
             area: "Throttle",
-            title: format!("The throttle isn't at the bottom ({thr:.0} µs, minimum {min:.0})"),
+            title: crate::t!("arming-throttle-isn-t-bottom", thr = crate::i18n::num(thr, 0), min = crate::i18n::num(min, 0)),
             messages: vec![],
-            advice: "Put the throttle stick all the way down to arm. If it is down, recalibrate the radio.".to_owned(),
+            advice: crate::t!("arming-put-throttle-stick-all-2"),
             changes: Vec::new(),
         });
     }
@@ -521,16 +479,16 @@ fn rc_problems(s: &Snapshot, param: &impl Fn(&str) -> Option<f64>) -> Vec<Proble
 /// Sensors the vehicle uses that it reports as unhealthy.
 fn unhealthy(s: &Snapshot) -> Option<Problem> {
     let (_, enabled, healthy) = s.sensors?;
-    let bad: Vec<&str> = SENSOR_NAMES.iter().filter(|(bit, _)| enabled & bit != 0 && healthy & bit == 0).map(|(_, n)| *n).collect();
+    let bad: Vec<String> = SENSOR_NAMES.iter().filter(|(bit, _)| enabled & bit != 0 && healthy & bit == 0).map(|(_, id)| crate::t!(id)).collect();
     if bad.is_empty() {
         return None;
     }
     Some(Problem {
         status: Status::Info,
         area: "Sensors",
-        title: format!("Reported unhealthy: {}", bad.join(", ")),
+        title: crate::t!("arming-reported-unhealthy", v1 = (bad.join(", ")).to_string()),
         messages: vec![],
-        advice: "These usually match the problems above; fixing those clears them.".to_owned(),
+        advice: crate::t!("arming-these-usually-match-problems"),
         changes: Vec::new(),
     })
 }
@@ -544,19 +502,19 @@ fn how_to_arm(s: &Snapshot, param: &impl Fn(&str) -> Option<f64>) -> Vec<String>
         }
         let now = s.rc.and_then(|rc| rc.get(ch - 1).copied()).filter(|v| *v > 0);
         let position = match now {
-            Some(v) if v > 1800 => " It is on now: switch it off and on again, because arming needs the change.",
-            Some(v) if v < 1200 => " It is off now.",
-            _ => "",
+            Some(v) if v > 1800 => crate::t!("arming-now-switch-off-again"),
+            Some(v) if v < 1200 => crate::t!("arming-off-now"),
+            _ => String::new(),
         };
-        out.push(format!("Arm switch on channel {ch}: flip it from low to high.{position}"));
+        out.push(crate::t!("arming-arm-switch-channel-flip", ch = ch.to_string(), position = position.to_string()));
     }
     match param("ARMING_RUDDER").unwrap_or(2.0) as i64 {
-        1 => out.push("Sticks: throttle down and yaw right for 2 s (disarm by switch or ground station).".to_owned()),
-        2 => out.push("Sticks: throttle down and yaw right for 2 s to arm, yaw left to disarm.".to_owned()),
+        1 => out.push(crate::t!("arming-sticks-throttle-down-yaw")),
+        2 => out.push(crate::t!("arming-sticks-throttle-down-yaw-2")),
         _ => {}
     }
     if out.is_empty() {
-        out.push("No arm switch or stick arming is set up: arm from a ground station.".to_owned());
+        out.push(crate::t!("arming-no-arm-switch-stick"));
     }
     out
 }

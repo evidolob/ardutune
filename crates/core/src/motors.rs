@@ -21,10 +21,10 @@ pub enum Spin {
 }
 
 impl Spin {
-    pub fn name(self) -> &'static str {
+    pub fn name(self) -> String {
         match self {
-            Spin::Cw => "clockwise",
-            Spin::Ccw => "counter-clockwise",
+            Spin::Cw => crate::t!("motors-spin-cw"),
+            Spin::Ccw => crate::t!("motors-spin-ccw"),
         }
     }
 
@@ -89,12 +89,12 @@ const Y4: i64 = 19;
 /// Switching to another FRAME_TYPE of the same class.
 pub fn frame_change(param: impl Fn(&str) -> Option<f64>, frame_type: i64) -> Result<Vec<ParamChange>, String> {
     let p: Param = &param;
-    let now = int(p, "FRAME_TYPE").ok_or("This vehicle has no FRAME_TYPE.")?;
+    let now = int(p, "FRAME_TYPE").ok_or(crate::t!("motors-vehicle-has-no-frame"))?;
     let target = if now == Y4 { Some((18, "BetaFlight X reversed (props out)")) } else { reversed_frame(now) };
     let Some((to, name)) = target.filter(|(t, _)| *t == frame_type) else {
-        return Err(format!("ArduTune only switches between a layout and its reversed version (FRAME_TYPE {now} has none as {frame_type})."));
+        return Err(crate::t!("motors-ardutune-only-switches-between", now = now.to_string(), frame_type = frame_type.to_string()));
     };
-    Ok(change(p, "FRAME_TYPE", to as f64, format!("{name}: matches motors that turn the other way (takes effect after a reboot)")).into_iter().collect())
+    Ok(change(p, "FRAME_TYPE", to as f64, crate::t!("motors-matches-motors-turn-other", name = name.to_string())).into_iter().collect())
 }
 
 /// One quad layout: (motor, degrees from the nose, spin), in test order.
@@ -123,18 +123,19 @@ fn quad(frame_type: i64) -> Option<Quad> {
     })
 }
 
-fn place(angle: f64) -> &'static str {
-    match angle as i64 {
-        0 => "front",
-        45 => "front right",
-        90 => "right",
-        135 => "back right",
-        180 => "back",
-        -135 => "back left",
-        -90 => "left",
-        -45 => "front left",
-        _ => "",
-    }
+fn place(angle: f64) -> String {
+    let id = match angle as i64 {
+        0 => "motors-front",
+        45 => "motors-front-right",
+        90 => "motors-right",
+        135 => "motors-back-right",
+        180 => "motors-back",
+        -135 => "motors-back-left",
+        -90 => "motors-left",
+        -45 => "motors-front-left",
+        _ => return String::new(),
+    };
+    crate::t!(id)
 }
 
 fn output_of(p: Param, motor: u8) -> Option<u8> {
@@ -148,7 +149,7 @@ fn letter(i: usize) -> String {
 pub fn layout(param: impl Fn(&str) -> Option<f64>) -> Result<Layout, String> {
     let p: Param = &param;
     let class = int(p, "FRAME_CLASS").unwrap_or(0);
-    let count = motor_count(class).ok_or("Set FRAME_CLASS (1 = quad) and FRAME_TYPE first, then reboot.")?;
+    let count = motor_count(class).ok_or(crate::t!("motors-set-frame-class-quad"))?;
     let frame_type = int(p, "FRAME_TYPE").unwrap_or(-1);
     let dshot = matches!(int(p, "MOT_PWM_TYPE"), Some(4..=7));
     let expected = if class == 1 { quad(frame_type) } else { None };
@@ -159,7 +160,7 @@ pub fn layout(param: impl Fn(&str) -> Option<f64>) -> Result<Layout, String> {
             .map(|(i, &(motor, angle, spin))| Position {
                 letter: letter(i),
                 motor,
-                name: place(angle).to_owned(),
+                name: place(angle),
                 angle: Some(angle),
                 spin: Some(spin),
                 output: output_of(p, motor),
@@ -178,12 +179,7 @@ pub fn layout(param: impl Fn(&str) -> Option<f64>) -> Result<Layout, String> {
     } else {
         None
     };
-    let warning = y4.then(|| {
-        "FRAME_TYPE 19 is Y4: two motors at the front and two stacked at the back, mixed differently from an X. A quad with four arms flown \
-         like this can flip or spin on take-off. Earlier ArduTune versions offered 19 as \"BetaFlight X reversed\" by mistake: that is 18. \
-         Switch to the frame type that matches your quad, reboot, and run the motor test again."
-            .to_owned()
-    });
+    let warning = y4.then(|| crate::t!("motors-frame-type-y-two").to_owned());
     Ok(Layout { frame: format!("{class_name} {}", frame_type_name(frame_type)), positions, known: expected.is_some(), dshot, frame_type, reversed, warning })
 }
 
@@ -194,14 +190,7 @@ pub fn preview(class: i64, frame_type: i64) -> Option<Vec<Position>> {
     Some(
         q.iter()
             .enumerate()
-            .map(|(i, &(motor, angle, spin))| Position {
-                letter: letter(i),
-                motor,
-                name: place(angle).to_owned(),
-                angle: Some(angle),
-                spin: Some(spin),
-                output: None,
-            })
+            .map(|(i, &(motor, angle, spin))| Position { letter: letter(i), motor, name: place(angle), angle: Some(angle), spin: Some(spin), output: None })
             .collect(),
     )
 }
@@ -229,11 +218,11 @@ pub fn check(param: impl Fn(&str) -> Option<f64>, observations: &[Observation]) 
     let p: Param = &param;
     let l = layout(p)?;
     if !l.known {
-        return Err("ArduTune knows the expected motor layout for quads only.".to_owned());
+        return Err(crate::t!("motors-ardutune-knows-expected-motor"));
     }
     let n = l.positions.len();
     if observations.len() != n {
-        return Err(format!("Expected results for {n} motor tests."));
+        return Err(crate::t!("motors-expected-results-motor-tests", n = n.to_string()));
     }
     let mut items = Vec::new();
     let mut changes = Vec::new();
@@ -242,19 +231,19 @@ pub fn check(param: impl Fn(&str) -> Option<f64>, observations: &[Observation]) 
     if !silent.is_empty() {
         items.push(item(
             Status::Fail,
-            format!("Nothing spun for test {}", silent.join(", ")),
-            "Check the battery is connected (ESCs need it), the ESC's signal wire and that the output has a motor function (SERVOn_FUNCTION). Then test again.",
+            crate::t!("motors-nothing-spun-test", v1 = (silent.join(", ")).to_string()),
+            crate::t!("motors-check-battery-connected-escs"),
         ));
         return Ok(Verdict { ok: false, items, changes, needs_reboot: false });
     }
     let mut seen = vec![false; n];
     for o in observations {
-        let q = o.spun.filter(|q| *q < n).ok_or("A result names a motor position that doesn't exist.")?;
+        let q = o.spun.filter(|q| *q < n).ok_or(crate::t!("motors-result-names-motor-position"))?;
         if std::mem::replace(&mut seen[q], true) {
             items.push(item(
                 Status::Fail,
-                format!("Two tests spun the {} motor", l.positions[q].name),
-                "Each test spins one motor, so one of the answers is wrong. Run the tests again and watch closely.",
+                crate::t!("motors-two-tests-spun-motor", v1 = (l.positions[q].name).to_string()),
+                crate::t!("motors-each-test-spins-one"),
             ));
             return Ok(Verdict { ok: false, items, changes, needs_reboot: false });
         }
@@ -269,17 +258,18 @@ pub fn check(param: impl Fn(&str) -> Option<f64>, observations: &[Observation]) 
         let q = o.spun.unwrap_or(k);
         let actual = &l.positions[q];
         let Some(output) = tested.output else {
-            return Err(format!("Motor {} has no output assigned (SERVOn_FUNCTION {}).", tested.motor, 32 + tested.motor));
+            return Err(crate::t!("motors-motor-has-no-output", v1 = (tested.motor).to_string(), v2 = (32 + tested.motor).to_string()));
         };
         if q != k {
             items.push(item(
                 Status::Fail,
-                format!("Test {} spun the {} motor instead of the {} one", tested.letter, actual.name, tested.name),
-                format!(
-                    "Output {output} is wired to the {} motor: it should drive motor {} (SERVO{output}_FUNCTION = {}).",
-                    actual.name,
-                    actual.motor,
-                    32 + actual.motor
+                crate::t!("motors-test-spun-motor-instead", v1 = (tested.letter).to_string(), v2 = (actual.name).to_string(), v3 = (tested.name).to_string()),
+                crate::t!(
+                    "motors-output-wired-motor-should",
+                    output = output.to_string(),
+                    v1 = (actual.name).to_string(),
+                    v2 = (actual.motor).to_string(),
+                    v3 = (32 + actual.motor).to_string()
                 ),
             ));
             remap.push((output, actual.motor));
@@ -289,17 +279,17 @@ pub fn check(param: impl Fn(&str) -> Option<f64>, observations: &[Observation]) 
             Some(s) if s != want => {
                 items.push(item(
                     Status::Fail,
-                    format!("The {} motor spins {}; it should spin {}", actual.name, s.name(), want.name()),
+                    crate::t!("motors-motor-spins-should-spin", v1 = (actual.name).to_string(), v2 = (s.name()).to_string(), v3 = (want.name()).to_string()),
                     if l.dshot {
-                        format!("Reverse it in software (output {output} in SERVO_BLH_RVMASK), or swap any two of its three motor wires.")
+                        crate::t!("motors-reverse-software-output-servo", output = output.to_string())
                     } else {
-                        "Swap any two of its three motor wires, or reverse it in the ESC configurator.".to_owned()
+                        crate::t!("motors-swap-any-two-three")
                     },
                 ));
                 reverse.push(output);
             }
             Some(_) => {}
-            None => items.push(item(Status::Warn, format!("Direction of the {} motor not recorded", actual.name), "")),
+            None => items.push(item(Status::Warn, crate::t!("motors-direction-motor-recorded", v1 = (actual.name).to_string()), "")),
         }
     }
 
@@ -308,7 +298,7 @@ pub fn check(param: impl Fn(&str) -> Option<f64>, observations: &[Observation]) 
             p,
             &format!("SERVO{output}_FUNCTION"),
             32.0 + f64::from(*motor),
-            format!("Output {output} drives the motor at the motor {motor} position"),
+            crate::t!("motors-output-drives-motor-motor", output = output.to_string(), motor = motor.to_string()),
         ));
     }
     let mut needs_reboot = false;
@@ -320,36 +310,26 @@ pub fn check(param: impl Fn(&str) -> Option<f64>, observations: &[Observation]) 
         items.retain(|i| i.status != Status::Fail);
         items.push(item(
             Status::Fail,
-            format!("Every motor turns the other way: this build is {name}"),
-            format!(
-                "FRAME_TYPE is {} ({}), so ArduPilot would steer yaw backwards and the vehicle would spin on take-off. \
-                 Set FRAME_TYPE = {to} and reboot. If you meant the other direction, reverse all four motors instead \
-                 and turn the propellers over.",
-                l.frame_type,
-                frame_type_name(l.frame_type)
-            ),
+            crate::t!("motors-every-motor-turns-other", name = name.to_string()),
+            crate::t!("motors-frame-type-so-ardupilot", v1 = (l.frame_type).to_string(), v2 = (frame_type_name(l.frame_type)).to_string(), to = to.to_string()),
         ));
-        changes.extend(change(p, "FRAME_TYPE", to as f64, format!("{name}: matches the way the motors turn (takes effect after a reboot)")));
+        changes.extend(change(p, "FRAME_TYPE", to as f64, crate::t!("motors-matches-way-motors-turn", name = name.to_string())));
         return Ok(Verdict { ok: false, items, changes, needs_reboot: true });
     }
     if !reverse.is_empty() && l.dshot {
         if let Some(mask) = int(p, "SERVO_BLH_RVMASK") {
             let new = reverse.iter().fold(mask, |m, o| m ^ (1 << (o - 1)));
             let list = reverse.iter().map(|o| o.to_string()).collect::<Vec<_>>().join(", ");
-            changes.extend(change(p, "SERVO_BLH_RVMASK", new as f64, format!("Reverse the motor on output {list} (takes effect after a reboot)")));
+            changes.extend(change(p, "SERVO_BLH_RVMASK", new as f64, crate::t!("motors-reverse-motor-output-takes", list = list.to_string())));
             needs_reboot = true;
         }
     }
     let ok = remap.is_empty() && reverse.is_empty() && observations.iter().all(|o| o.spin.is_some());
     if ok {
-        items.push(item(
-            Status::Pass,
-            "Every motor is in the right place and spins the right way",
-            "Fit the propellers to match: each prop's leading edge (the higher side) leads in its motor's direction. A wrong prop pushes air up.",
-        ));
+        items.push(item(Status::Pass, crate::t!("motors-every-motor-right-place"), crate::t!("motors-fit-propellers-match-each")));
     } else if !changes.is_empty() {
         let names = changes.iter().map(|c| format!("{} = {}", c.name, format_value(c.value))).collect::<Vec<_>>().join(", ");
-        items.push(item(Status::Info, "ArduTune can fix this in software", format!("{names}. Run the motor test again afterwards to confirm.")));
+        items.push(item(Status::Info, crate::t!("motors-ardutune-can-fix-software"), crate::t!("motors-run-motor-test-again", names = names.to_string())));
     }
     Ok(Verdict { ok, items, changes, needs_reboot })
 }

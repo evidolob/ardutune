@@ -27,7 +27,7 @@ pub struct Channel {
     /// Switch position: "low", "middle" or "high".
     pub position: Option<&'static str>,
     /// What the function does at low, middle and high, when known.
-    pub positions: Option<[&'static str; 3]>,
+    pub positions: Option<[String; 3]>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -76,26 +76,31 @@ pub fn mode_label(mode: f64) -> String {
 /// What a switch function does with the switch low, in the middle and high,
 /// for the functions whose behaviour is well known. Mode functions go back to
 /// the flight mode switch's mode when low; most ignore the middle.
-pub fn meaning(option: f64) -> Option<[&'static str; 3]> {
-    const KEEP: &str = "no change";
-    Some(match option as i64 {
-        4 => ["mode switch's mode", KEEP, "RTL"],
-        16 => ["mode switch's mode", KEEP, "Auto"],
-        18 => ["mode switch's mode", KEEP, "Land"],
-        17 => ["off", KEEP, "AutoTune"],
-        41 | 153 => ["disarm", KEEP, "arm"],
-        154 => ["disarm", KEEP, "arm, AirMode on"],
-        31 => ["motors allowed", KEEP, "motors stopped"],
-        32 => ["motors stopped", KEEP, "motors allowed"],
-        65 => ["GPS on", "GPS on", "GPS off"],
-        11 => ["fence off", KEEP, "fence on"],
-        19 => ["release", KEEP, "grab"],
-        9 => ["", "", "take a photo"],
-        23 => ["parachute off", "parachute armed", "release parachute"],
-        81 => ["", KEEP, "disarm"],
-        90 => ["sources set 1", "sources set 2", "sources set 3"],
+pub fn meaning(option: f64) -> Option<[String; 3]> {
+    // Message ids ("" for nothing shown); proper names stay as they are.
+    let ids: [&str; 3] = match option as i64 {
+        4 => ["rc-pos-mode-switch", "rc-pos-keep", "=RTL"],
+        16 => ["rc-pos-mode-switch", "rc-pos-keep", "=Auto"],
+        18 => ["rc-pos-mode-switch", "rc-pos-keep", "=Land"],
+        17 => ["rc-pos-off", "rc-pos-keep", "=AutoTune"],
+        41 | 153 => ["rc-pos-disarm", "rc-pos-keep", "rc-pos-arm"],
+        154 => ["rc-pos-disarm", "rc-pos-keep", "rc-pos-arm-airmode"],
+        31 => ["rc-pos-motors-allowed", "rc-pos-keep", "rc-pos-motors-stopped"],
+        32 => ["rc-pos-motors-stopped", "rc-pos-keep", "rc-pos-motors-allowed"],
+        65 => ["rc-pos-gps-on", "rc-pos-gps-on", "rc-pos-gps-off"],
+        11 => ["rc-pos-fence-off", "rc-pos-keep", "rc-pos-fence-on"],
+        19 => ["rc-pos-release", "rc-pos-keep", "rc-pos-grab"],
+        9 => ["", "", "rc-pos-photo"],
+        23 => ["rc-pos-parachute-off", "rc-pos-parachute-armed", "rc-pos-parachute-release"],
+        81 => ["", "rc-pos-keep", "rc-pos-disarm"],
+        90 => ["rc-pos-sources-1", "rc-pos-sources-2", "rc-pos-sources-3"],
         _ => return None,
-    })
+    };
+    Some(ids.map(|id| match id.strip_prefix('=') {
+        Some(name) => name.to_owned(),
+        None if id.is_empty() => String::new(),
+        None => crate::t!(id),
+    }))
 }
 
 /// Functions that follow a knob or slider through its whole range rather than
@@ -128,19 +133,19 @@ pub fn tune_target(tune: f64) -> Option<&'static str> {
 pub fn tuning_knob(param: impl Fn(&str) -> Option<f64>, ch: u8, tune: f64, min: f64, max: f64) -> Result<Vec<ParamChange>, String> {
     let p: Param = &param;
     if min.partial_cmp(&max) != Some(std::cmp::Ordering::Less) {
-        return Err("The knob's lowest value has to be below its highest.".to_owned());
+        return Err(crate::t!("rc-knob-s-lowest-value"));
     }
     if p("TUNE").is_none() {
-        return Err("This firmware has no transmitter tuning (TUNE).".to_owned());
+        return Err(crate::t!("rc-firmware-has-no-transmitter"));
     }
     if let Some(other) = (1..=16u8).find(|c| *c != ch && p(&format!("RC{c}_OPTION")) == Some(TX_TUNING)) {
-        return Err(format!("Channel {other} is already the tuning knob: remove it there first."));
+        return Err(crate::t!("rc-channel-already-tuning-knob", other = other.to_string()));
     }
     let name = paramdoc::doc("TUNE").and_then(|d| d.values.iter().find(|(v, _)| *v == tune).map(|(_, n)| n.clone())).unwrap_or_else(|| format!("TUNE {tune}"));
     let mut out = crate::switch::assign(p, ch, TX_TUNING)?;
-    out.extend(change(p, "TUNE", tune, format!("The knob tunes {name}")));
-    out.extend(change(p, "TUNE_MIN", min, "Value with the knob all the way down"));
-    out.extend(change(p, "TUNE_MAX", max, "Value with the knob all the way up"));
+    out.extend(change(p, "TUNE", tune, crate::t!("rc-knob-tunes", name = name.to_string())));
+    out.extend(change(p, "TUNE_MIN", min, crate::t!("rc-value-knob-all-way")));
+    out.extend(change(p, "TUNE_MAX", max, crate::t!("rc-value-knob-all-way-2")));
     Ok(out)
 }
 
@@ -167,7 +172,7 @@ pub fn view(param: impl Fn(&str) -> Option<f64>, live: &[u16]) -> RcView {
             let option = num("OPTION").filter(|o| *o != 0.0);
             let (kind, role) = match (stick, option) {
                 (Some((_, name, _)), _) => ("stick", (*name).to_owned()),
-                _ if ch == mode_channel => ("mode", "Flight mode".to_owned()),
+                _ if ch == mode_channel => ("mode", crate::t!("rc-flight-mode")),
                 (None, Some(o)) => ("switch", option_name(o)),
                 (None, None) => ("free", String::new()),
             };
@@ -211,14 +216,14 @@ fn notes(p: Param) -> Vec<Item> {
         if on > 0.0 && fs > min - 10.0 {
             out.push(item(
                 Status::Fail,
-                format!("The radio failsafe value ({fs:.0} µs) is not below the lowest throttle ({min:.0} µs)"),
-                "The failsafe would trigger with the throttle down. Set FS_THR_VALUE about 10 µs below RC throttle minimum, or recalibrate.",
+                crate::t!("rc-radio-failsafe-value-s", fs = crate::i18n::num(fs, 0), min = crate::i18n::num(min, 0)),
+                crate::t!("rc-failsafe-would-trigger-throttle"),
             ));
         }
     }
     let default = (1..=4).all(|ch| p(&format!("RC{ch}_MIN")) == Some(1100.0) && p(&format!("RC{ch}_MAX")) == Some(1900.0));
     if default && p("RC1_MIN").is_some() {
-        out.push(item(Status::Warn, "The radio isn't calibrated", "The sticks still have the default 1100-1900 µs range: calibrate the radio below."));
+        out.push(item(Status::Warn, crate::t!("rc-radio-isn-t-calibrated"), crate::t!("rc-sticks-still-have-default")));
     }
     out
 }
@@ -233,13 +238,13 @@ pub fn calibration(param: impl Fn(&str) -> Option<f64>, captured: &[(u8, u16, u1
     let moved: Vec<&(u8, u16, u16, u16)> = captured.iter().filter(|(_, lo, hi, _)| *lo > 0 && hi.saturating_sub(*lo) >= 400).collect();
     let missing: Vec<String> = sticks.iter().filter(|s| !moved.iter().any(|m| m.0 == **s)).map(|s| s.to_string()).collect();
     if !missing.is_empty() {
-        return Err(format!("Channel {} didn't move through its range: move every stick to all its ends, then try again.", missing.join(", ")));
+        return Err(crate::t!("rc-channel-didn-t-move", v1 = (missing.join(", ")).to_string()));
     }
     let mut out = Vec::new();
     for &&(ch, lo, hi, centre) in &moved {
         let name = |what: &str| format!("RC{ch}_{what}");
-        out.extend(change(p, &name("MIN"), f64::from(lo), format!("Channel {ch} lowest")));
-        out.extend(change(p, &name("MAX"), f64::from(hi), format!("Channel {ch} highest")));
+        out.extend(change(p, &name("MIN"), f64::from(lo), crate::t!("rc-channel-lowest", ch = ch.to_string())));
+        out.extend(change(p, &name("MAX"), f64::from(hi), crate::t!("rc-channel-highest", ch = ch.to_string())));
         // Throttle trim sits at the bottom; the other sticks centre.
         let trim = if ch == thr {
             lo
@@ -248,11 +253,11 @@ pub fn calibration(param: impl Fn(&str) -> Option<f64>, captured: &[(u8, u16, u1
         } else {
             lo + (hi - lo) / 2
         };
-        out.extend(change(p, &name("TRIM"), f64::from(trim), format!("Channel {ch} centre")));
+        out.extend(change(p, &name("TRIM"), f64::from(trim), crate::t!("rc-channel-centre", ch = ch.to_string())));
     }
     if let (Some(fs), Some(&&(_, lo, _, _))) = (p("FS_THR_VALUE"), moved.iter().find(|m| m.0 == thr)) {
         if fs > f64::from(lo) - 10.0 {
-            out.extend(change(p, "FS_THR_VALUE", f64::from(lo) - 30.0, "Radio failsafe below the new lowest throttle"));
+            out.extend(change(p, "FS_THR_VALUE", f64::from(lo) - 30.0, crate::t!("rc-radio-failsafe-below-new")));
         }
     }
     Ok(out)
@@ -291,7 +296,7 @@ mod tests {
         assert_eq!(v.channels[4].position, Some("high"));
         assert_eq!((v.channels[5].kind, v.channels[5].role.as_str()), ("mode", "Flight mode"));
         assert_eq!((v.channels[6].role.as_str(), v.channels[6].position), ("GPS Disable", Some("low")));
-        assert_eq!(v.channels[4].positions.map(|p| p[2]), Some("arm"));
+        assert_eq!(v.channels[4].positions.clone().map(|p| p[2].clone()).as_deref(), Some("arm"));
         assert_eq!(v.channels[8].value, None, "not received");
         // 1550 µs is position 4: AltHold.
         let active: Vec<&str> = v.modes.iter().filter(|m| m.active).map(|m| m.name.as_str()).collect();

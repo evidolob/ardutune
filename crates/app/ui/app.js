@@ -289,7 +289,7 @@ async function connect() {
   try {
     const vehicle = await invoke("connect", { address: state.address });
     set({ vehicle, connecting: false, vehicleLogs: null, arming: null, setup: null, compass: { cal: null, running: false }, motors: { ...state.motors, layout: null, seen: [], verdict: null, propsOff: false }, tune: { ...state.tune, pack: null, result: null, cells: null, chemistry: null }, ptable: null, staged: {}, popen: null, fw: null, releases: null, autotune: { ...state.autotune, view: null }, logging: null, profile: null, build: { draft: null, calc: {}, showCalc: false } });
-    toast(`Connected: ${vehicle.kind}, ${vehicle.params} parameters read.`, "info");
+    toast(t("toast-connected", { kind: vehicle.kind, n: vehicle.params }), "info");
     refreshSummary();
     // A flight controller ArduTune hasn't seen set up: start the guided setup.
     if (!vehicle.name && !readWizard(vehicle.uid)) openWizard();
@@ -329,12 +329,12 @@ async function vehicleTask(text, fn) {
 }
 
 async function refreshVehicleLogs() {
-  const logs = await vehicleTask("Reading the log list…", () => invoke("list_vehicle_logs"));
+  const logs = await vehicleTask(t("task-log-list"), () => invoke("list_vehicle_logs"));
   if (logs) set({ vehicleLogs: logs });
 }
 
 async function downloadLog(id) {
-  const path = await vehicleTask(`Downloading log ${id}…`, () => invoke("download_vehicle_log", { id: Number(id) }));
+  const path = await vehicleTask(t("task-download-log", { id }), () => invoke("download_vehicle_log", { id: Number(id) }));
   if (path) {
     if (!WEB) set({ vehicleLogs: state.vehicleLogs?.map((l) => (String(l.id) === String(id) ? { ...l, downloaded: path } : l)) ?? null });
     toast(WEB ? `Downloaded ${path.split("/").pop()} (in your browser's downloads). Opening it…` : `Saved to ${path}`, "info");
@@ -380,14 +380,14 @@ async function detectSwitch() {
 
 async function armingCheck() {
   const listen = 8;
-  const report = await vehicleTask(`Running pre-arm checks and listening for ${listen} s — try arming now (props off) to see why it refuses…`, () =>
+  const report = await vehicleTask(t("task-prearm", { s: listen }), () =>
     invoke("arming_check", { listenS: listen }),
   );
   if (report) set({ arming: report });
 }
 
 async function setupGuide() {
-  const guide = await vehicleTask("Checking the setup…", () => invoke("setup_guide"));
+  const guide = await vehicleTask(t("task-setup"), () => invoke("setup_guide"));
   if (guide) set({ setup: guide });
 }
 
@@ -483,7 +483,7 @@ async function finishCompassCal(accept) {
   try {
     await invoke("compass_cal_finish", { accept });
     set({ compass: accept ? { ...state.compass, accepted: true } : { cal: null, running: false } });
-    if (accept) toast("Calibration saved. Reboot to use it.", "info");
+    if (accept) toast(t("compass-saved-toast"), "info");
   } catch (e) {
     toast(e);
   }
@@ -502,7 +502,7 @@ const MOTOR_SECONDS = 2;
 
 async function spinMotor(i) {
   const m = state.motors;
-  if (!m.propsOff) return toast("Confirm the propellers are off first.");
+  if (!m.propsOff) return toast(t("motors-confirm-props"));
   set({ motors: { ...m, spinning: i, verdict: null } });
   try {
     await invoke("motor_test", { seq: i + 1, throttle: m.throttle, seconds: MOTOR_SECONDS });
@@ -519,7 +519,7 @@ function observations() {
 }
 
 async function checkMotors() {
-  const verdict = await vehicleTask("Checking…", () => invoke("motor_check", { observations: observations() }));
+  const verdict = await vehicleTask(t("task-checking"), () => invoke("motor_check", { observations: observations() }));
   if (verdict) set({ motors: { ...state.motors, verdict } });
 }
 
@@ -549,7 +549,7 @@ async function calculateTune() {
 }
 
 async function loadParams() {
-  const ptable = await vehicleTask("Reading all parameters with their defaults…", () => invoke("param_table"));
+  const ptable = await vehicleTask(t("task-param-table"), () => invoke("param_table"));
   if (ptable) set({ ptable });
 }
 
@@ -563,8 +563,8 @@ function editorValue() {
 
 function stageParam(name, value) {
   const row = state.ptable?.rows.find((r) => r.name === name);
-  if (!row || !Number.isFinite(value)) return toast("Enter a number.");
-  if (row.integer && !Number.isInteger(value)) return toast(`${name} takes whole numbers only.`);
+  if (!row || !Number.isFinite(value)) return toast(t("toast-enter-number"));
+  if (row.integer && !Number.isInteger(value)) return toast(t("toast-whole-numbers", { name }));
   const staged = { ...state.staged };
   if (value === row.value) delete staged[name];
   else staged[name] = value;
@@ -572,12 +572,12 @@ function stageParam(name, value) {
 }
 
 async function loadFirmware() {
-  const fw = await vehicleTask("Reading the firmware version…", () => invoke("firmware_info"));
+  const fw = await vehicleTask(t("task-firmware"), () => invoke("firmware_info"));
   if (fw) set({ fw });
 }
 
 async function checkReleases() {
-  if (!state.fw?.board) return toast("The vehicle didn't report its board name.");
+  if (!state.fw?.board) return toast(t("fw-no-board"));
   set({ releases: "loading" });
   try {
     set({ releases: await invoke("firmware_releases", { board: state.fw.board, current: state.fw.version }) });
@@ -589,10 +589,10 @@ async function checkReleases() {
 
 async function prepareFirmware(source, path = null) {
   const release = Array.isArray(state.releases) ? state.releases.find((r) => r.channel === source) : null;
-  set({ modal: { stage: "fw-loading", title: source === "file" ? "Checking the firmware file" : `Downloading ${source} firmware` } });
+  set({ modal: { stage: "fw-loading", title: source === "file" ? t("fw-title-checking-file") : t("fw-title-downloading", { channel: source }) } });
   try {
     const prep = await invoke("firmware_prepare", { source, path });
-    set({ modal: { stage: "fw-confirm", title: `Flash ${prep.label}`, prep, release, backup: true } });
+    set({ modal: { stage: "fw-confirm", title: t("fw-title-flash", { label: prep.label }), prep, release, backup: true } });
   } catch (e) {
     set({ modal: null });
     toast(e);
@@ -805,7 +805,7 @@ function quietChannels() {
 
 function startSplit() {
   const [a, b] = quietChannels();
-  set({ modal: { stage: "rcSplit", title: "Two functions on a 3-position switch", up: "", down: "", a: a ?? "", b: b ?? "", sw: "SA", checked: {}, error: null } });
+  set({ modal: { stage: "rcSplit", title: t("rc-split"), up: "", down: "", a: a ?? "", b: b ?? "", sw: "SA", checked: {}, error: null } });
 }
 
 /** Knob defaults: half to one and a half times the gain it tunes. */
@@ -821,7 +821,7 @@ function knobRange(tune) {
 function startKnob(d) {
   const tune = state.rc.choices?.tune.find(([v]) => v === 4)?.[0] ?? state.rc.choices?.tune[0]?.[0] ?? 4;
   const r = knobRange(tune);
-  set({ modal: { stage: "rcKnob", title: "Set up a knob", ch: d.ch ? Number(d.ch) : null, func: "219", tune: String(tune), min: String(r.min), max: String(r.max), error: null } });
+  set({ modal: { stage: "rcKnob", title: t("rc-knob"), ch: d.ch ? Number(d.ch) : null, func: "219", tune: String(tune), min: String(r.min), max: String(r.max), error: null } });
 }
 
 async function detectKnob() {
@@ -857,7 +857,7 @@ function finishRcCalibration() {
 /** Shows what writing a set of recommendations would change, then writes on confirmation. */
 async function writeChanges(source, title, path = null, extra = {}) {
   if (!state.vehicle) {
-    set({ modal: { stage: "connect", title: `Write ${title}` } });
+    set({ modal: { stage: "connect", title: t("modal-title-write", { what: title }) } });
     return;
   }
   set({ modal: { stage: "planning", title, source } });
@@ -941,10 +941,10 @@ async function refreshBackups() {
 
 async function backupNow() {
   const note = document.getElementById("note")?.value ?? "";
-  const vehicle = await vehicleTask("Reading parameters for the backup…", () => invoke("backup_params", { note }));
+  const vehicle = await vehicleTask(t("task-backup"), () => invoke("backup_params", { note }));
   if (vehicle) {
     set({ vehicle });
-    toast(`Backed up ${vehicle.params} parameters.`, "info");
+    toast(t("toast-backed-up", { n: vehicle.params }), "info");
     refreshBackups();
   }
 }
@@ -1020,7 +1020,7 @@ const actions = {
     set({ modal: { stage: "nameDrone", title: d.name ? `Rename ${d.name}` : "Name this vehicle", uid: d.uid, name: d.name ?? "", fromLog: d.fromLog === "true", board: d.board ?? null } }),
   refreshHistory,
   rcAssign: (d) =>
-    set({ modal: { stage: "rcAssign", title: d.option ? `Put "${d.oname}" on a switch` : "Put a function on a switch", ch: d.ch ? Number(d.ch) : null, option: d.option ? [Number(d.option), d.oname] : null, query: "", error: null } }),
+    set({ modal: { stage: "rcAssign", title: d.option ? t("rc-put-on-switch", { name: d.oname }) : t("rc-assign-title"), ch: d.ch ? Number(d.ch) : null, option: d.option ? [Number(d.option), d.oname] : null, query: "", error: null } }),
   rcPick: (d) => set({ modal: { ...state.modal, option: [Number(d.value), d.name], error: null } }),
   rcUnpick: () => set({ modal: { ...state.modal, option: null } }),
   rcAssignChannel: (d) => {
@@ -1034,9 +1034,9 @@ const actions = {
   rcShowAll: () => set({ rc: { ...state.rc, showAll: !state.rc.showAll } }),
   portEdit: (d) => {
     const p = state.serial.view?.ports.find((x) => x.n === Number(d.n));
-    set({ modal: { stage: "portEdit", title: `Set up SERIAL${d.n}`, n: Number(d.n), custom: false, protocol: p?.protocol ?? -1, baud: p?.baud ?? 115, options: 0 } });
+    set({ modal: { stage: "portEdit", title: t("ports-set-up", { port: `SERIAL${d.n}` }), n: Number(d.n), custom: false, protocol: p?.protocol ?? -1, baud: p?.baud ?? 115, options: 0 } });
   },
-  portPick: (d) => set({ modal: { stage: "portPick", title: `Which port is the ${state.serial.view?.setups.find((s) => s.id === d.setup)?.name ?? "device"} wired to?`, setup: d.setup } }),
+  portPick: (d) => set({ modal: { stage: "portPick", title: t("ports-which", { device: state.serial.view?.setups.find((s) => s.id === d.setup)?.name ?? t("ports-device") }), setup: d.setup } }),
   portSetup: (d) => {
     const n = Number(d.n ?? document.getElementById("portn")?.value);
     const name = state.serial.view?.setups.find((s) => s.id === d.setup)?.name ?? d.setup;
@@ -1105,11 +1105,11 @@ const actions = {
     writeValues("flight modes", Object.entries(state.rc.modes).map(([n, v]) => [n, Number(v)]));
     set({ rc: { ...state.rc, modes: {} } });
   },
-  rcCal: () => set({ modal: { stage: "rcCalStart", title: "Calibrate the radio" } }),
+  rcCal: () => set({ modal: { stage: "rcCalStart", title: t("rc-calibrate") } }),
   rcCalMove: () => set({ modal: { ...state.modal, stage: "rcCalMove", captured: {} } }),
   rcCalCentre: () => set({ modal: { ...state.modal, stage: "rcCalCentre" } }),
   finishRcCalibration,
-  askGpsSwitch: () => set({ modal: { stage: "switchLearn", title: "Put the GPS on a switch", option: 65, error: null } }),
+  askGpsSwitch: () => set({ modal: { stage: "switchLearn", title: t("gps-switch-title"), option: 65, error: null } }),
   detectSwitch,
   importLog,
   openHistoryLog: (d) => openLog(d.path),
@@ -1383,16 +1383,16 @@ function nav() {
 function badge(id) {
   if (id === "overview" && state.log) {
     const r = state.log.readiness;
-    return r.filter_ready && r.pid_ready ? chip("pass", "ready") : chip("warn", "check");
+    return r.filter_ready && r.pid_ready ? chip("pass", t("badge-ready")) : chip("warn", t("badge-check"));
   }
   if (id === "build" && state.vehicle && state.profile?.missing.length) return chip("warn", state.profile.missing.length);
   if (id === "autotune" && state.vehicle && state.autotune.view) {
     const r = state.autotune.view.readiness;
-    return r === "ready" ? chip("pass", "ready") : r === "check" ? chip("warn", "check") : chip("fail", "not ready");
+    return r === "ready" ? chip("pass", t("badge-ready")) : r === "check" ? chip("warn", t("badge-check")) : chip("fail", t("badge-not-ready"));
   }
   if (id === "vlogs" && state.vehicle && state.logging) {
     const m = state.logging.mode;
-    return m === "tuning" ? chip("info", "tuning") : m === "normal" ? chip("info", "normal") : chip("warn", "mixed");
+    return m === "tuning" ? chip("info", t("badge-tuning")) : m === "normal" ? chip("info", t("badge-normal")) : chip("warn", t("badge-mixed"));
   }
   if (id === "diagnose") {
     const d = state.analyses.diagnose?.data?.report;
@@ -2035,38 +2035,39 @@ function allParamsView() {
 }
 
 function firmwareView() {
-  const head = `<h1>Firmware</h1><p class="lead">What the flight controller runs, newer ArduPilot releases for its board, and installing firmware over USB.</p>`;
+  const head = `<h1>${esc(navLabel("firmware"))}</h1><p class="lead">${esc(t("fw-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-firmware"));
   const fw = state.fw;
-  if (!fw) return head + (state.vehicleBusy ? busy(state.vehicleBusy) : `<button class="btn primary" data-action="loadFirmware">Read firmware version</button>`);
+  if (!fw) return head + (state.vehicleBusy ? busy(state.vehicleBusy) : `<button class="btn primary" data-action="loadFirmware">${esc(t("fw-read"))}</button>`);
   const r = state.releases;
   const releases =
     r === "loading"
-      ? busy("Checking firmware.ardupilot.org…")
+      ? busy(t("fw-checking-site"))
       : Array.isArray(r)
-        ? `<table><tr><th>Channel</th><th>Version</th><th></th><th></th></tr>${r
+        ? `<table><tr><th>${esc(t("fw-channel"))}</th><th>${esc(t("fw-version"))}</th><th></th><th></th></tr>${r
             .map((x) => {
-              const what = { stable: "Stable: recommended", beta: "Beta: release candidate", latest: "Latest: development build" }[x.channel];
-              const ver = x.error ? `<span class="muted">couldn't check: ${esc(x.error)}</span>` : x.version ? esc(x.version) : `<span class="muted">no build for this board</span>`;
-              return `<tr><td>${esc(what)}</td><td>${ver}</td><td>${x.newer ? chip("pass", "newer") : x.version && x.version === fw.version ? chip("info", "installed") : ""}</td>
-                <td class="num">${x.version ? `<button class="btn ${x.channel === "stable" && x.newer ? "primary" : ""}" data-action="installRelease" data-channel="${x.channel}" ${state.vehicleBusy ? "disabled" : ""}>Install…</button>` : ""}</td></tr>`;
+              const what = ["stable", "beta", "latest"].includes(x.channel) ? t(`fw-channel-${x.channel}`) : x.channel;
+              const ver = x.error ? `<span class="muted">${esc(t("fw-couldnt-check", { error: x.error }))}</span>` : x.version ? esc(x.version) : `<span class="muted">${esc(t("fw-no-build"))}</span>`;
+              return `<tr><td>${esc(what)}</td><td>${ver}</td><td>${x.newer ? chip("pass", t("fw-newer")) : x.version && x.version === fw.version ? chip("info", t("fw-installed")) : ""}</td>
+                <td class="num">${x.version ? `<button class="btn ${x.channel === "stable" && x.newer ? "primary" : ""}" data-action="installRelease" data-channel="${x.channel}" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("fw-install"))}</button>` : ""}</td></tr>`;
             })
             .join("")}</table>`
-        : `<p class="muted" style="margin:0">ArduTune works offline; checking for releases contacts firmware.ardupilot.org.</p>`;
+        : `<p class="muted" style="margin:0">${esc(t("fw-offline"))}</p>`;
+  const build = fw.version?.includes("dev") ? t("fw-build-dev") : fw.version?.includes("beta") ? "beta" : t("fw-build-release");
   return `${head}
     <div class="stats">
-      ${stat("Firmware", esc(fw.version ?? "unknown"), esc(fw.description ?? ""))}
-      ${stat("Board", esc(fw.board ?? "unknown"), fw.board_id ? `board ID ${fw.board_id}` : "")}
-      ${stat("Build", esc(fw.git_hash ?? "–"), fw.version?.includes("dev") ? "development build" : fw.version?.includes("beta") ? "beta" : "release")}
+      ${stat(t("fw-firmware"), esc(fw.version ?? t("unknown")), esc(fw.description ?? ""))}
+      ${stat(t("fw-board"), esc(fw.board ?? t("unknown")), fw.board_id ? esc(t("fw-board-id", { id: fw.board_id })) : "")}
+      ${stat(t("fw-build"), esc(fw.git_hash ?? "–"), esc(build))}
     </div>
-    <div class="card"><h2>Releases for ${esc(fw.board ?? "this board")}</h2>${releases}
+    <div class="card"><h2>${esc(fw.board ? t("fw-releases-for", { board: fw.board }) : t("fw-releases-this"))}</h2>${releases}
       <div class="actions">
-        ${Array.isArray(r) ? "" : `<button class="btn primary" data-action="checkReleases" ${!fw.board ? "disabled" : ""}>Check for updates</button>`}
-        <button class="btn" data-action="pickFirmware" ${state.vehicleBusy ? "disabled" : ""}>Install from file…</button>
-        <span class="hint">A firmware file (.apj) must be built for this board; ArduTune checks the board ID before writing anything.</span>
+        ${Array.isArray(r) ? "" : `<button class="btn primary" data-action="checkReleases" ${!fw.board ? "disabled" : ""}>${esc(t("fw-check-updates"))}</button>`}
+        <button class="btn" data-action="pickFirmware" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("fw-from-file"))}</button>
+        <span class="hint">${esc(t("fw-file-hint"))}</span>
       </div>
     </div>
-    ${fw.banner?.length ? `<div class="card"><h2>Startup banner</h2>${list(fw.banner)}</div>` : ""}`;
+    ${fw.banner?.length ? `<div class="card"><h2>${esc(t("fw-banner"))}</h2>${list(fw.banner)}</div>` : ""}`;
 }
 
 function setupView() {
@@ -2144,15 +2145,19 @@ function stickAxis(c) {
 }
 
 /** One gimbal: x right, y up, both -1..1. */
+/** One gimbal: x right, y up, both -1..1. */
 function gimbal(id, x, y, xs, ys) {
   const left = 50 + x * 44;
   const top = 50 - y * 44;
-  const label = (c) => (c ? `${esc(c.role)} <span class="mono">${c.value ?? "–"}</span>` : "");
+  const label = (c) => (c ? `${esc(stickRole(c.role))} <span class="mono">${c.value ?? "–"}</span>` : "");
   return `<div class="gimbalbox">
     <div class="gimbal"><div class="gx"></div><div class="gy"></div><div class="dot" data-anim="${id}" style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%"></div></div>
     <div class="glabel">${label(ys)}<br>${label(xs)}</div>
   </div>`;
 }
+
+/** A stick's role (the core names them in English: Roll, Pitch, Throttle, Yaw) in the chosen language. */
+const stickRole = (role) => (["Roll", "Pitch", "Throttle", "Yaw"].includes(role) ? t(`rc-role-${role.toLowerCase()}`) : role);
 
 function sticksCard(v) {
   const by = (role) => v.channels.find((c) => c.kind === "stick" && c.role === role);
@@ -2166,26 +2171,27 @@ function sticksCard(v) {
   const rows = [roll, pitch, thr, yaw]
     .filter(Boolean)
     .map(
-      (c) => `<tr><td class="muted">CH ${c.ch}</td><td>${esc(c.role)}${c.reversed ? ` <span class="muted">· reversed</span>` : ""}</td><td class="num mono">${c.value ? `${c.value} µs` : "–"}</td>
-        <td class="num"><button class="btn small" data-action="rcReverse" data-ch="${c.ch}" data-rev="${c.reversed}">${c.reversed ? "Un-reverse" : "Reverse"}</button></td></tr>`,
+      (c) => `<tr><td class="muted">CH ${c.ch}</td><td>${esc(stickRole(c.role))}${c.reversed ? ` <span class="muted">· ${esc(t("rc-reversed"))}</span>` : ""}</td><td class="num mono">${c.value ? `${c.value} µs` : "–"}</td>
+        <td class="num"><button class="btn small" data-action="rcReverse" data-ch="${c.ch}" data-rev="${c.reversed}">${esc(t(c.reversed ? "rc-unreverse" : "rc-reverse"))}</button></td></tr>`,
     )
     .join("");
   return `<div class="card">
-    <h2>Sticks <span class="seg">${[2, 1].map((n) => `<button class="${(state.rc.stickMode ?? 2) === n ? "on" : ""}" data-action="rcStickMode" data-mode="${n}">Mode ${n}</button>`).join("")}</span></h2>
+    <h2>${esc(t("rc-sticks"))} <span class="seg">${[2, 1].map((n) => `<button class="${(state.rc.stickMode ?? 2) === n ? "on" : ""}" data-action="rcStickMode" data-mode="${n}">${esc(t("rc-mode-n", { n }))}</button>`).join("")}</span></h2>
     <div class="sticks">
       <div class="gimbals">${leftG}${rightG}</div>
       <div>
         <table class="sticktable">${rows}</table>
-        <p class="muted">Move each stick: the dot should follow it. If it goes the other way, reverse that channel. Throttle down should put the dot at the bottom.</p>
+        <p class="muted">${esc(t("rc-sticks-note"))}</p>
       </div>
     </div>
   </div>`;
 }
 
 /** A switch's position as three segments, the active one lit. */
+/** A switch's position as three segments, the active one lit. */
 function switchSegs(c) {
   const at = c.value ? (c.value < 1200 ? 0 : c.value > 1800 ? 2 : 1) : -1;
-  return `<div class="segs">${["low", "mid", "high"].map((n, i) => `<span class="${i === at ? "on" : ""}">${n}</span>`).join("")}</div>`;
+  return `<div class="segs">${["low", "mid", "high"].map((n, i) => `<span class="${i === at ? "on" : ""}">${esc(t(`rc-seg-${n}`))}</span>`).join("")}</div>`;
 }
 
 function otherRow(c) {
@@ -2197,22 +2203,22 @@ function otherRow(c) {
   if (c.kind === "mode") {
     const active = v.modes.find((m) => m.active);
     indicator = `<div class="segs six">${v.modes.map((m) => `<span class="${m.active ? "on" : ""}" title="${esc(m.name)}">${m.position}</span>`).join("")}</div>`;
-    role = `${chip("info", "modes")} Flight mode <span class="muted">· ${esc(active?.name ?? "–")}</span>`;
+    role = `${chip("info", t("rc-chip-modes"))} ${esc(t("rc-flight-mode"))} <span class="muted">· ${esc(active?.name ?? "–")}</span>`;
   } else if (c.kind === "switch") {
     indicator = knob ? rcBar(c) : switchSegs(c);
     const at = c.position === "low" ? 0 : c.position === "middle" ? 1 : c.position === "high" ? 2 : -1;
     const meaning = c.positions
-      ? `<div class="posmeaning">${["Low", "Middle", "High"]
-          .map((n, i) => (c.positions[i] ? `<span class="${i === at ? "now" : ""}">${n}: ${esc(c.positions[i])}</span>` : ""))
+      ? `<div class="posmeaning">${["low", "middle", "high"]
+          .map((n, i) => (c.positions[i] ? `<span class="${i === at ? "now" : ""}">${esc(t(`rc-pos-${n}`))}: ${esc(c.positions[i])}</span>` : ""))
           .filter(Boolean)
           .join("")}</div>`
       : "";
-    role = `${chip(knob ? "info" : "pass", knob ? "knob" : "switch")} ${esc(c.role)}${meaning}`;
-    actions = `<button class="btn small" data-action="${knob ? "rcKnob" : "rcAssign"}" data-ch="${c.ch}">Change</button><button class="btn small" data-action="rcRemove" data-ch="${c.ch}" data-role="${esc(c.role)}">Remove</button>`;
+    role = `${chip(knob ? "info" : "pass", t(knob ? "rc-chip-knob" : "rc-chip-switch"))} ${esc(c.role)}${meaning}`;
+    actions = `<button class="btn small" data-action="${knob ? "rcKnob" : "rcAssign"}" data-ch="${c.ch}">${esc(t("change"))}</button><button class="btn small" data-action="rcRemove" data-ch="${c.ch}" data-role="${esc(c.role)}">${esc(t("rc-remove"))}</button>`;
   } else {
     indicator = knob ? rcBar(c) : switchSegs(c);
-    role = `<span class="muted">${c.value ? (knob ? "Knob, no function" : "No function") : "Not received"}</span>`;
-    actions = c.value ? `<button class="btn small" data-action="${knob ? "rcKnob" : "rcAssign"}" data-ch="${c.ch}">Set function</button>` : "";
+    role = `<span class="muted">${esc(t(c.value ? (knob ? "rc-knob-no-function" : "rc-no-function") : "rc-not-received"))}</span>`;
+    actions = c.value ? `<button class="btn small" data-action="${knob ? "rcKnob" : "rcAssign"}" data-ch="${c.ch}">${esc(t("rc-set-function"))}</button>` : "";
   }
   return `<div class="swrow ${c.value ? "" : "nosignal"}">
     <div class="rcch">CH ${c.ch}</div>
@@ -2376,10 +2382,10 @@ function assistantView() {
 }
 
 function configView() {
-  const head = `<h1>Frame and hardware</h1><p class="lead">The settings every build needs: frame and motor layout, ESC protocol and motors, how the flight controller is mounted, and the battery monitor. Change what doesn't match your build, then write it all at once.</p>`;
+  const head = `<h1>${esc(navLabel("config"))}</h1><p class="lead">${esc(t("cfg-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-config"));
   const v = state.config.view;
-  if (!v) return head + busy("Reading the configuration…");
+  if (!v) return head + busy(t("cfg-reading"));
   const kind = (st) => (st === "fail" ? "fail" : st === "warn" ? "warn" : "info");
   const staged = state.config.staged;
   const n = Object.keys(staged).length;
@@ -2394,87 +2400,97 @@ function configView() {
     .map((g) => `<div class="card"><h2>${esc(g.title)}</h2><div class="form gpsform">${g.settings.map((s) => `<label>${esc(s.label)}</label><div>${formSetting(s, "config")}</div>`).join("")}</div></div>`)
     .join("");
   const diagram = preview
-    ? `<div class="card"><h2>${esc(typeName ?? "Layout")}</h2>${motorDiagram({ positions: preview }, null)}
-        <p class="muted">Seen from above. Letters are the motor test order, M1-M4 the motor numbers, arrows the spin direction.${frameChanged ? " Run the motor test after writing and rebooting." : ""}</p>
-        <div class="actions"><button class="btn" data-action="go" data-view="motors">Motor test</button></div></div>`
+    ? `<div class="card"><h2>${esc(typeName ?? t("cfg-layout"))}</h2>${motorDiagram({ positions: preview }, null)}
+        <p class="muted">${esc(t("cfg-diagram-note"))}${frameChanged ? " " + esc(t("cfg-diagram-test")) : ""}</p>
+        <div class="actions"><button class="btn" data-action="go" data-view="motors">${esc(navLabel("motors"))}</button></div></div>`
     : cls && cls !== 1
-      ? `<div class="card"><h2>Layout</h2><p class="muted">ArduTune draws quad layouts only: compare with the motor order diagram for this frame in the ArduPilot documentation, then run the motor test.</p></div>`
+      ? `<div class="card"><h2>${esc(t("cfg-layout"))}</h2><p class="muted">${esc(t("cfg-quads-only"))}</p></div>`
       : "";
   return `${head}
     ${v.checks.map((c) => `<div class="banner ${kind(c.status)}"><b>${esc(c.title)}</b> ${esc(c.detail)}</div>`).join("")}
     <div class="configgrid">
       <div>${groups}</div>
       <div>${diagram}
-        <div class="card"><h2>Configure the ESCs</h2>
-          <p class="muted">AM32, Bluejay and BLHeli_32 ESCs have their own settings (direction, timing, startup power, RPM telemetry), set with their own tool through the flight controller.</p>
+        <div class="card"><h2>${esc(t("cfg-esc-title"))}</h2>
+          <p class="muted">${esc(t("cfg-esc-lead"))}</p>
           ${escToolHint()}
           <ol class="fieldlist">
-            <li>ESC passthrough on, ESC protocol DShot (left), written; remove the propellers.</li>
-            <li>Connect the flight battery so the ESCs have power.</li>
-            <li>Disconnect ArduTune: only one program can use the USB port.</li>
-            <li>In the tool, choose the flight controller's port and connect:
-              <ul class="plain"><li><b>AM32:</b> AM32 Configurator (am32.ca)</li><li><b>Bluejay, BLHeli_S:</b> esc-configurator.com (Chrome, needs ArduPilot 4.5+)</li><li><b>BLHeli_32:</b> BLHeliSuite32, interface "BLHeli32/AM32 Bootloader (Betaflight/Cleanflight)"</li></ul></li>
-            <li>Close the tool and reconnect ArduTune; run the motor test if you changed directions.</li>
+            <li>${esc(t("cfg-esc-1"))}</li>
+            <li>${esc(t("cfg-esc-2"))}</li>
+            <li>${esc(t("cfg-esc-3"))}</li>
+            <li>${esc(t("cfg-esc-4"))}
+              <ul class="plain"><li><b>AM32:</b> AM32 Configurator (am32.ca)</li><li><b>Bluejay, BLHeli_S:</b> ${esc(t("cfg-tool-bluejay"))}</li><li><b>BLHeli_32:</b> ${esc(t("cfg-tool-blheli32"))}</li></ul></li>
+            <li>${esc(t("cfg-esc-5"))}</li>
           </ol>
-          <p class="muted">A board with a safety switch needs it pressed (or BRD_SAFETY_DEFLT = 0). Outputs on an IOMCU (the MAIN outputs of Pixhawk-style boards) can't pass through.</p>
-          <div class="actions"><button class="btn" data-action="disconnect">Disconnect ArduTune</button></div></div>
-        <div class="card"><h2>Battery</h2><p class="muted">The pack comes from the drone build; its low and critical levels, the capacity and the monitor's calibration are on Battery and failsafes.</p>
-          <div class="actions"><button class="btn" data-action="go" data-view="battery">Battery and failsafes</button></div></div>
+          <p class="muted">${esc(t("cfg-esc-safety"))}</p>
+          <div class="actions"><button class="btn" data-action="disconnect">${esc(t("cfg-disconnect"))}</button></div></div>
+        <div class="card"><h2>${esc(t("cfg-battery"))}</h2><p class="muted">${esc(t("cfg-battery-note"))}</p>
+          <div class="actions"><button class="btn" data-action="go" data-view="battery">${esc(navLabel("battery"))}</button></div></div>
       </div>
     </div>
     <div class="savebar">
-      <span class="muted">${n ? `${n} change${n === 1 ? "" : "s"} staged${reboot ? "; some take effect after a reboot" : ""}` : "No changes"}</span>
-      <button class="btn primary" data-action="configWrite" ${n && !state.vehicleBusy ? "" : "disabled"}>Write ${n || ""} change${n === 1 ? "" : "s"}…</button>
-      ${n ? `<button class="link" data-action="configDiscard">discard</button>` : ""}
+      <span class="muted">${n ? esc(t(reboot ? "staged-reboot" : "staged", { n })) : esc(t("no-changes"))}</span>
+      <button class="btn primary" data-action="configWrite" ${n && !state.vehicleBusy ? "" : "disabled"}>${esc(t("write-n-changes", { n }))}</button>
+      ${n ? `<button class="link" data-action="configDiscard">${esc(t("discard"))}</button>` : ""}
     </div>`;
 }
 
 /** The configurator for the ESC firmware in the drone build. */
+/** The configurator for the ESC firmware in the drone build. */
 function escToolHint() {
   const esc_ = state.profile?.profile?.esc;
   const tool = {
-    blheli_s: ["Bluejay / BLHeli_S", "esc-configurator.com, in Chrome (needs ArduPilot 4.5+)"],
+    blheli_s: ["Bluejay / BLHeli_S", t("cfg-tool-bluejay")],
     am32: ["AM32", "AM32 Configurator (am32.ca)"],
-    blheli32: ["BLHeli_32", "BLHeliSuite32, interface \"BLHeli32/AM32 Bootloader (Betaflight/Cleanflight)\""],
+    blheli32: ["BLHeli_32", t("cfg-tool-blheli32")],
   }[esc_];
   return tool
-    ? `<div class="banner info">Your build has <b>${esc(tool[0])}</b> ESCs: use ${esc(tool[1])}.</div>`
-    : `<p class="muted">Set the ESC firmware on <button class="link" data-action="go" data-view="build">Drone build</button> and ArduTune points to the right tool.</p>`;
+    ? `<div class="banner info">${t("cfg-your-esc-html", { esc: esc(tool[0]), tool: esc(tool[1]) })}</div>`
+    : `<p class="muted">${t("cfg-set-esc-html", { link: `<button class="link" data-action="go" data-view="build">${esc(navLabel("build"))}</button>` })}</p>`;
 }
 
 function portsView() {
-  const head = `<h1>Serial ports</h1><p class="lead">What each of the flight controller's serial ports does and what's arriving on it. Set a port up for a GPS, receiver, OSD, ESC telemetry or telemetry radio in one step. Changes take effect after a reboot.</p>`;
+  const head = `<h1>${esc(navLabel("ports"))}</h1><p class="lead">${esc(t("ports-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-ports"));
   const v = state.serial.view;
-  if (!v) return head + busy("Reading the serial ports…");
+  if (!v) return head + busy(t("ports-reading"));
   const kind = (st) => (st === "fail" ? "fail" : st === "warn" ? "warn" : "info");
   const checks = v.checks
     .map((c) => {
-      const btn = c.setup && c.port === null ? `<div class="actions"><button class="btn primary" data-action="portPick" data-setup="${c.setup}">Choose the port…</button></div>` : c.port !== null ? `<div class="actions"><button class="btn" data-action="portEdit" data-n="${c.port}">Change SERIAL${c.port}…</button></div>` : "";
+      const btn =
+        c.setup && c.port === null
+          ? `<div class="actions"><button class="btn primary" data-action="portPick" data-setup="${c.setup}">${esc(t("ports-choose"))}</button></div>`
+          : c.port !== null
+            ? `<div class="actions"><button class="btn" data-action="portEdit" data-n="${c.port}">${esc(t("ports-change-n", { port: `SERIAL${c.port}` }))}</button></div>`
+            : "";
       return `<div class="banner ${kind(c.status)}"><b>${esc(c.title)}</b> ${esc(c.detail)}${btn}</div>`;
     })
     .join("");
   const setupName = (id) => v.setups.find((s) => s.id === id)?.name;
   const rows = v.ports
     .map((p) => {
-      const what = p.usb ? `USB <span class="muted">· ${esc(p.protocol_name)}</span>` : p.protocol === -1 ? `<span class="muted">Nothing</span>` : `${esc(setupName(p.setup) && p.setup !== "off" ? setupName(p.setup) : p.protocol_name)}${p.setup && setupName(p.setup) !== p.protocol_name && p.setup !== "off" ? ` <span class="muted">· ${esc(p.protocol_name)}</span>` : ""}`;
+      const what = p.usb
+        ? `USB <span class="muted">· ${esc(p.protocol_name)}</span>`
+        : p.protocol === -1
+          ? `<span class="muted">${esc(t("ports-nothing"))}</span>`
+          : `${esc(setupName(p.setup) && p.setup !== "off" ? setupName(p.setup) : p.protocol_name)}${p.setup && setupName(p.setup) !== p.protocol_name && p.setup !== "off" ? ` <span class="muted">· ${esc(p.protocol_name)}</span>` : ""}`;
       const opts = p.options.length ? ` <span class="muted">· ${esc(p.options.join(", "))}</span>` : "";
-      const live = p.live ? esc(p.live) : p.rx_bps === null ? "" : `<span class="muted">quiet</span>`;
+      const live = p.live ? esc(p.live) : p.rx_bps === null ? "" : `<span class="muted">${esc(t("ports-quiet"))}</span>`;
       return `<tr class="${p.protocol === -1 ? "dim" : ""}">
         <td><b>SERIAL${p.n}</b>${p.hw ? ` <span class="muted">${esc(p.usb ? "USB" : p.hw)}</span>` : ""}</td>
         <td>${what}${opts}</td>
         <td class="muted">${p.usb || p.protocol === -1 ? "" : esc(p.baud_name ?? "")}</td>
         <td>${live}</td>
-        <td class="num">${p.usb ? "" : `<button class="btn small" data-action="portEdit" data-n="${p.n}">Change</button>`}</td>
+        <td class="num">${p.usb ? "" : `<button class="btn small" data-action="portEdit" data-n="${p.n}">${esc(t("change"))}</button>`}</td>
       </tr>`;
     })
     .join("");
   return `${head}
     ${checks}
     <div class="card">
-      <table class="ports"><tr><th>Port</th><th>Does</th><th>Baud</th><th>Live</th><th></th></tr>${rows}</table>
-      ${v.traffic ? "" : `<p class="muted">This firmware doesn't report port traffic or the hardware names (ArduPilot 4.1 and later do).</p>`}
-      <p class="muted">The board's wiring diagram shows which pads belong to which SERIAL port${v.traffic ? " (the UART name next to each port helps match them)" : ""}.</p>
+      <table class="ports"><tr><th>${esc(t("ports-port"))}</th><th>${esc(t("ports-does"))}</th><th>${esc(t("ports-baud"))}</th><th>${esc(t("ports-live"))}</th><th></th></tr>${rows}</table>
+      ${v.traffic ? "" : `<p class="muted">${esc(t("ports-no-traffic"))}</p>`}
+      <p class="muted">${esc(t(v.traffic ? "ports-wiring-uart" : "ports-wiring"))}</p>
     </div>`;
 }
 
@@ -2482,17 +2498,18 @@ function portsView() {
 const formSettings = (scope) => (scope === "gps" ? state.gps.page?.settings : state.config.view?.groups)?.flatMap((g) => g.settings) ?? [];
 
 /** A setting as a form control: a list, ticks for a bitmask, or a number; edits are staged on state[scope]. */
+/** A setting as a form control: a list, ticks for a bitmask, or a number; edits are staged on state[scope]. */
 function formSetting(s, scope) {
   const staged = state[scope].staged[s.name];
   const value = staged !== undefined ? staged : s.value;
   const attrs = `data-scope="${scope}" data-sname="${esc(s.name)}"`;
   const help = s.help ? `<div class="muted fhelp">${esc(s.help)}</div>` : "";
-  const reboot = s.reboot && staged !== undefined ? ` <span class="chip info">reboot</span>` : "";
+  const reboot = s.reboot && staged !== undefined ? ` <span class="chip info">${esc(t("form-reboot"))}</span>` : "";
   if (s.kind === "bits") {
     const ticks = s.options
       .map(([bit, name]) => `<label class="tick"><input type="checkbox" ${attrs} data-bit="${bit}" ${(value & (1 << bit)) !== 0 ? "checked" : ""}> ${esc(name)}</label>`)
       .join("");
-    return `<div class="ticksrow">${ticks}</div>${scope === "gps" ? `<div class="muted fhelp">None ticked: the receiver's own default.</div>` : ""}${help}`;
+    return `<div class="ticksrow">${ticks}</div>${scope === "gps" ? `<div class="muted fhelp">${esc(t("form-none-ticked"))}</div>` : ""}${help}`;
   }
   if (s.kind === "select") {
     const known = s.options.some(([v]) => v === value);
@@ -2506,41 +2523,44 @@ function formSetting(s, scope) {
 }
 
 function gpsUnit(u) {
-  const row = (label, value) => `<tr><td class="muted">${label}</td><td>${value}</td></tr>`;
+  const row = (label, value) => `<tr><td class="muted">${esc(label)}</td><td>${value}</td></tr>`;
   const fixKind = u.fix_type >= 3 ? "pass" : u.fix_type >= 1 ? "warn" : "fail";
-  const pos = u.position ? `<span class="mono">${u.position[0].toFixed(6)}, ${u.position[1].toFixed(6)}</span> · ${u.position[2].toFixed(0)} m` : "–";
+  const pos = u.position ? `<span class="mono">${u.position[0].toFixed(6)}, ${u.position[1].toFixed(6)}</span> · ${esc(t("unit-m", { v: num(u.position[2], 0) }))}` : "–";
+  const acc = u.h_acc !== null ? esc(t(u.v_acc !== null ? "gps-accuracy-hv" : "gps-accuracy-h", { h: num(u.h_acc, 1), v: u.v_acc !== null ? num(u.v_acc, 1) : "" })) : "–";
+  const speed = u.speed !== null ? esc(t(u.course !== null && u.speed > 0.5 ? "gps-speed-course" : "gps-speed", { v: num(u.speed, 1), course: u.course !== null ? num(u.course, 0) : "" })) : "–";
   return `<div class="card">
     <h2>GPS ${u.number} ${chip(fixKind, u.fix)}</h2>
     <table class="kv">
-      ${row("Receiver", `${esc(u.kind ?? "off")}${u.port ? ` <span class="muted">on ${esc(u.port)}</span>` : ""}`)}
-      ${row("Satellites", u.satellites ?? "–")}
-      ${row("Accuracy", u.h_acc !== null ? `${u.h_acc.toFixed(1)} m across${u.v_acc !== null ? `, ${u.v_acc.toFixed(1)} m up and down` : ""}` : "–")}
-      ${row("HDOP", u.hdop !== null ? u.hdop.toFixed(2) : "–")}
-      ${row("Position", pos)}
-      ${row("Speed", u.speed !== null ? `${u.speed.toFixed(1)} m/s${u.course !== null && u.speed > 0.5 ? ` towards ${u.course.toFixed(0)}°` : ""}` : "–")}
-      ${row("Satellite systems", esc(u.constellations.join(", ")))}
-      ${row("Update rate", u.rate_hz ? `${u.rate_hz} Hz` : "–")}
-      ${u.first_fix_s !== null ? row("First fix", `${u.first_fix_s.toFixed(0)} s after power-up`) : ""}
+      ${row(t("gps-receiver"), `${esc(u.kind ?? t("gps-off-short"))}${u.port ? ` <span class="muted">${esc(t("gps-on-port", { port: u.port }))}</span>` : ""}`)}
+      ${row(t("gps-satellites"), u.satellites ?? "–")}
+      ${row(t("gps-accuracy"), acc)}
+      ${row("HDOP", u.hdop !== null ? num(u.hdop, 2) : "–")}
+      ${row(t("gps-position"), pos)}
+      ${row(t("gps-speed-label"), speed)}
+      ${row(t("gps-systems"), esc(u.constellations.join(", ")))}
+      ${row(t("gps-rate"), u.rate_hz ? esc(t("unit-hz", { v: u.rate_hz })) : "–")}
+      ${u.first_fix_s !== null ? row(t("gps-first-fix"), esc(t("gps-first-fix-value", { s: num(u.first_fix_s, 0) }))) : ""}
     </table>
   </div>`;
 }
 
 function gpsView(embedded = false) {
-  const head = embedded
-    ? `<h2 class="pagesection">GPS</h2><p class="muted">What the GPS sees now, whether it can be trusted, and its settings.</p>`
-    : `<h1>GPS</h1><p class="lead">What the GPS sees now, whether it can be trusted, and its settings.</p>`;
+  const head = embedded ? `<h2 class="pagesection">GPS</h2><p class="muted">${esc(t("gps-lead"))}</p>` : `<h1>GPS</h1><p class="lead">${esc(t("gps-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-gps"));
   const pg = state.gps.page;
-  if (!pg) return head + busy("Listening to the GPS…");
+  if (!pg) return head + busy(t("gps-listening"));
   const u1 = pg.units[0];
   const kind = (st) => (st === "fail" ? "fail" : st === "warn" ? "warn" : "info");
   const checks = pg.checks
     .map((c, i) => {
+      const off = c.changes.some((x) => /GPS\d?_TYPE2?$/.test(x.name) && x.value === 0);
       const buttons = [
-        c.changes.length ? `<button class="btn ${c.status === "fail" ? "primary" : ""}" data-action="write" data-source="gps:${i}" data-title="${esc(c.changes.length > 1 ? "GPS fixes" : "GPS fix")}" ${state.vehicleBusy ? "disabled" : ""}>${c.changes.some((x) => /GPS\d?_TYPE2?$/.test(x.name) && x.value === 0) ? "Turn the GPS off…" : "Fix it…"}</button>` : "",
-        c.gps_switch ? `<button class="btn" data-action="askGpsSwitch" ${state.vehicleBusy ? "disabled" : ""}>Put GPS on a switch…</button>` : "",
-        c.accept_position ? `<button class="btn" data-action="gpsAccept">The vehicle really is here</button>` : "",
-        c.ports_link ? `<button class="btn primary" data-action="goPorts">Serial ports…</button>` : "",
+        c.changes.length
+          ? `<button class="btn ${c.status === "fail" ? "primary" : ""}" data-action="write" data-source="gps:${i}" data-title="${esc(t("gps-fix-title", { n: c.changes.length }))}" ${state.vehicleBusy ? "disabled" : ""}>${esc(t(off ? "gps-turn-off" : "fix-it"))}</button>`
+          : "",
+        c.gps_switch ? `<button class="btn" data-action="askGpsSwitch" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("gps-put-on-switch"))}</button>` : "",
+        c.accept_position ? `<button class="btn" data-action="gpsAccept">${esc(t("gps-really-here"))}</button>` : "",
+        c.ports_link ? `<button class="btn primary" data-action="goPorts">${esc(navLabel("ports"))}…</button>` : "",
       ].join("");
       return `<div class="banner ${kind(c.status)}"><b>${esc(c.title)}</b> ${esc(c.detail)}${buttons ? `<div class="actions">${buttons}</div>` : ""}</div>`;
     })
@@ -2549,7 +2569,7 @@ function gpsView(embedded = false) {
   const ratio = ([name, r]) => {
     const pct = Math.min(100, (r / 1.2) * 100);
     const cls = r >= 1 ? "fail" : r >= 0.5 ? "warn" : "pass";
-    return `<div class="ratio"><span>${esc(name)}</span><div class="ratiobar"><div class="${cls}" style="width:${pct}%"></div><div class="limit"></div></div><span class="mono">${r.toFixed(2)}</span></div>`;
+    return `<div class="ratio"><span>${esc(name)}</span><div class="ratiobar"><div class="${cls}" style="width:${pct}%"></div><div class="limit"></div></div><span class="mono">${num(r, 2)}</span></div>`;
   };
   const staged = Object.keys(state.gps.staged).length;
   const settings = pg.settings
@@ -2557,40 +2577,40 @@ function gpsView(embedded = false) {
     .join("");
   return `${head}
     <div class="stats">
-      ${stat("Fix", u1 ? chip(u1.fix_type >= 3 ? "pass" : u1.fix_type >= 1 ? "warn" : "fail", u1.fix) : chip("info", "GPS off"))}
-      ${stat("Satellites", u1?.satellites ?? "–", u1?.hdop !== null && u1 ? `HDOP ${u1.hdop.toFixed(1)}` : "")}
-      ${stat("Accuracy", u1?.h_acc != null ? `${u1.h_acc.toFixed(1)} m` : "–")}
-      ${stat("EKF", e ? (e.using_gps ? chip("pass", "uses GPS") : chip("warn", "no GPS position")) : "–", e?.glitching ? "GPS glitch" : "")}
+      ${stat(t("gps-fix"), u1 ? chip(u1.fix_type >= 3 ? "pass" : u1.fix_type >= 1 ? "warn" : "fail", u1.fix) : chip("info", t("gps-off")))}
+      ${stat(t("gps-satellites"), u1?.satellites ?? "–", u1?.hdop !== null && u1 ? `HDOP ${num(u1.hdop, 1)}` : "")}
+      ${stat(t("gps-accuracy"), u1?.h_acc != null ? esc(t("unit-m", { v: num(u1.h_acc, 1) })) : "–")}
+      ${stat("EKF", e ? (e.using_gps ? chip("pass", t("gps-ekf-uses")) : chip("warn", t("gps-ekf-no-position"))) : "–", e?.glitching ? esc(t("gps-glitch")) : "")}
     </div>
     ${checks}
     <div class="gpsgrid">
       ${pg.units.map(gpsUnit).join("")}
       ${
         e
-          ? `<div class="card"><h2>EKF's view</h2>
-              <p class="muted" style="margin-top:-4px">How far each sensor is from what the EKF expects. Above 1 (the line) it stops trusting that sensor.</p>
+          ? `<div class="card"><h2>${esc(t("gps-ekf-view"))}</h2>
+              <p class="muted" style="margin-top:-4px">${esc(t("gps-ekf-note"))}</p>
               ${e.ratios.map(ratio).join("")}
-              ${pg.messages.length ? `<h3>Vehicle says</h3><ul class="plain">${pg.messages.slice(-6).map((m) => `<li><code>${esc(m)}</code></li>`).join("")}</ul>` : ""}
+              ${pg.messages.length ? `<h3>${esc(t("vehicle-says"))}</h3><ul class="plain">${pg.messages.slice(-6).map((m) => `<li><code>${esc(m)}</code></li>`).join("")}</ul>` : ""}
             </div>`
           : ""
       }
     </div>
     <div class="card">
-      <h2>Settings <button class="link" data-action="gpsSettings">${state.gps.showSettings ? "hide" : "show"}</button></h2>
+      <h2>${esc(t("gps-settings"))} <button class="link" data-action="gpsSettings">${esc(t(state.gps.showSettings ? "hide" : "show"))}</button></h2>
       ${
         state.gps.showSettings
-          ? `${settings}<p class="muted">Receiver type and satellite system changes apply after a reboot.</p>
-            <div class="actions"><button class="btn primary" data-action="gpsWrite" ${staged && !state.vehicleBusy ? "" : "disabled"}>Write ${staged || ""} change${staged === 1 ? "" : "s"}…</button>${staged ? `<button class="link" data-action="gpsDiscard">discard</button>` : ""}</div>`
+          ? `${settings}<p class="muted">${esc(t("gps-settings-reboot"))}</p>
+            <div class="actions"><button class="btn primary" data-action="gpsWrite" ${staged && !state.vehicleBusy ? "" : "disabled"}>${esc(t("write-n-changes", { n: staged }))}</button>${staged ? `<button class="link" data-action="gpsDiscard">${esc(t("discard"))}</button>` : ""}</div>`
           : ""
       }
     </div>`;
 }
 
 function rcView() {
-  const head = `<h1>RC channels</h1><p class="lead">Your sticks, switches and knobs live, and what each one does. Put functions on switches and knobs, set the flight mode for each switch position, and calibrate the radio.</p>`;
+  const head = `<h1>${esc(navLabel("rc"))}</h1><p class="lead">${esc(t("rc-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-rc"));
   const st = state.rc.status;
-  if (!st) return head + busy("Reading the radio…");
+  if (!st) return head + busy(t("rc-reading"));
   const v = st.view;
   const choices = state.rc.choices;
   const others = v.channels.filter((c) => c.kind !== "stick");
@@ -2604,52 +2624,48 @@ function rcView() {
       const staged = state.rc.modes[name];
       const value = staged !== undefined ? Number(staged) : m.mode;
       const options = (choices?.modes ?? [[m.mode, m.name]]).map(([val, label]) => `<option value="${val}" ${val === value ? "selected" : ""}>${esc(label)}</option>`).join("");
-      return `<tr class="${m.active ? "activerow" : ""}"><td>${m.position}</td><td class="muted">${m.band[0] === 0 ? `up to ${m.band[1]}` : m.band[1] >= 2200 ? `${m.band[0]} and up` : `${m.band[0]}–${m.band[1]}`} µs</td><td><select data-fltmode="${name}">${options}</select></td><td>${m.active ? chip("pass", "now") : ""}</td></tr>`;
+      const band = m.band[0] === 0 ? t("rc-band-up-to", { v: m.band[1] }) : m.band[1] >= 2200 ? t("rc-band-and-up", { v: m.band[0] }) : `${m.band[0]}–${m.band[1]}`;
+      return `<tr class="${m.active ? "activerow" : ""}"><td>${m.position}</td><td class="muted">${esc(band)} µs</td><td><select data-fltmode="${name}">${options}</select></td><td>${m.active ? chip("pass", t("rc-now")) : ""}</td></tr>`;
     })
     .join("");
   const staged = Object.keys(state.rc.modes).length;
   const hidden = unused.length
-    ? `<p class="muted">${state.rc.showAll ? "" : `${unused.length} more channel${unused.length === 1 ? " hasn't" : "s haven't"} moved since this page opened: flip a switch or turn a knob to bring its channel up here. `}<button class="link" data-action="rcShowAll">${state.rc.showAll ? "Hide channels that haven't moved" : `Show ${unused.length === 1 ? "it" : "them"}`}</button></p>`
+    ? `<p class="muted">${state.rc.showAll ? "" : esc(t("rc-more-channels", { n: unused.length })) + " "}<button class="link" data-action="rcShowAll">${esc(state.rc.showAll ? t("rc-hide-unmoved") : t("rc-show-unmoved", { n: unused.length }))}</button></p>`
     : "";
   return `${head}
     <div class="stats">
-      ${stat("Receiver", v.signal ? chip("pass", "signal") : chip("fail", "no signal"), st.rssi_pct !== null ? `RSSI ${st.rssi_pct}%` : "")}
-      ${stat("Flight mode", esc(active?.name ?? "–"), v.mode_channel ? `switch on channel ${v.mode_channel}` : "no mode switch")}
+      ${stat(t("rc-receiver"), v.signal ? chip("pass", t("rc-signal")) : chip("fail", t("rc-no-signal")), st.rssi_pct !== null ? `RSSI ${st.rssi_pct}%` : "")}
+      ${stat(t("rc-flight-mode"), esc(active?.name ?? "–"), esc(v.mode_channel ? t("rc-switch-on-channel", { ch: v.mode_channel }) : t("rc-no-mode-switch")))}
     </div>
-    ${v.signal ? "" : `<div class="banner warn">No radio input. Turn the transmitter on, and connect the battery if the receiver only gets power from it.</div>`}
+    ${v.signal ? "" : `<div class="banner warn">${esc(t("rc-no-input"))}</div>`}
     ${v.notes.map((n) => `<div class="banner ${n.status === "fail" ? "fail" : "warn"}"><b>${esc(n.title)}</b> ${esc(n.detail)}</div>`).join("")}
     ${sticksCard(v)}
     <div class="card">
-      <h2>Switches and knobs</h2>
-      <div class="rcrows">${shown.map(otherRow).join("") || `<p class="muted">No switch has a function yet and none has moved.</p>`}</div>
+      <h2>${esc(t("rc-switches-knobs"))}</h2>
+      <div class="rcrows">${shown.map(otherRow).join("") || `<p class="muted">${esc(t("rc-none-yet"))}</p>`}</div>
       ${hidden}
       <div class="actions">
-        <button class="btn primary" data-action="rcAssign" ${v.signal ? "" : "disabled"}>Put a function on a switch…</button>
-        <button class="btn" data-action="rcSplit" ${v.signal ? "" : "disabled"}>Two functions on a 3-position switch…</button>
-        <button class="btn" data-action="rcKnob" ${v.signal ? "" : "disabled"}>Set up a knob…</button>
-        <button class="btn" data-action="rcCal" ${v.signal ? "" : "disabled"}>Calibrate the radio…</button>
+        <button class="btn primary" data-action="rcAssign" ${v.signal ? "" : "disabled"}>${esc(t("rc-assign"))}</button>
+        <button class="btn" data-action="rcSplit" ${v.signal ? "" : "disabled"}>${esc(t("rc-split"))}…</button>
+        <button class="btn" data-action="rcKnob" ${v.signal ? "" : "disabled"}>${esc(t("rc-knob"))}…</button>
+        <button class="btn" data-action="rcCal" ${v.signal ? "" : "disabled"}>${esc(t("rc-calibrate"))}…</button>
       </div>
     </div>
     ${
       v.mode_channel
-        ? `<div class="card"><h2>Flight modes on channel ${v.mode_channel}</h2>
-            <p class="muted" style="margin-top:-4px">A two-position switch uses positions 1 and 6; a three-position switch 1, 4 and 6 (with ArduPilot's default end points). Keep a mode that flies without GPS (Stabilize, AltHold) on one position.</p>
-            <table class="modes"><tr><th>Position</th><th>Channel</th><th>Mode</th><th></th></tr>${modeRows}</table>
-            <div class="actions"><button class="btn primary" data-action="rcWriteModes" ${staged ? "" : "disabled"}>Write ${staged || ""} mode change${staged === 1 ? "" : "s"}…</button></div></div>`
+        ? `<div class="card"><h2>${esc(t("rc-modes-on-channel", { ch: v.mode_channel }))}</h2>
+            <p class="muted" style="margin-top:-4px">${esc(t("rc-modes-note"))}</p>
+            <table class="modes"><tr><th>${esc(t("rc-position"))}</th><th>${esc(t("rc-channel"))}</th><th>${esc(t("rc-mode"))}</th><th></th></tr>${modeRows}</table>
+            <div class="actions"><button class="btn primary" data-action="rcWriteModes" ${staged ? "" : "disabled"}>${esc(t("rc-write-modes", { n: staged }))}</button></div></div>`
         : ""
     }`;
 }
 
-const CAL_STATUS = {
-  waiting: ["info", "starting"],
-  running: ["info", "turn the vehicle"],
-  success: ["pass", "calibrated"],
-  failed: ["fail", "failed"],
-  bad_orientation: ["fail", "orientation wrong"],
-  bad_radius: ["fail", "field strength wrong"],
-  bad_offsets: ["fail", "offsets too large"],
-  bad_scaling: ["fail", "scaling wrong"],
-  bad_fit: ["fail", "poor fit"],
+/** A compass calibration status as [chip kind, label]. */
+const calStatus = (s) => {
+  const kind = { waiting: "info", running: "info", success: "pass" }[s] ?? "fail";
+  const known = ["waiting", "running", "success", "failed", "bad_orientation", "bad_radius", "bad_offsets", "bad_scaling", "bad_fit"];
+  return known.includes(s) ? [kind, t(`cal-${s.replace("_", "-")}`)] : ["info", s];
 };
 
 /** The 80 directions the calibration wants to see, filled as they are covered. */
@@ -2659,64 +2675,73 @@ function coverage(mask) {
 }
 
 /** Compass calibration, then the GPS: one setup step, compass first. */
+/** Compass calibration, then the GPS: one setup step, compass first. */
 function compassGpsView() {
-  const head = `<h1>Compass and GPS</h1><p class="lead">Calibrate the compass with everything mounted (battery in place: current and magnets near the compass shift it), then check that the GPS has a good fix.</p>`;
+  const head = `<h1>${esc(navLabel("compass"))}</h1><p class="lead">${esc(t("compass-gps-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-compass-gps"));
   return head + compassView(true) + gpsView(true);
 }
 
 function compassView(embedded = false) {
-  const why = `The flight controller calibrates every compass while you turn the vehicle through all directions. A good calibration gives a steady heading; a bad one causes "toilet-bowling" and fly-aways in GPS modes.`;
-  const head = embedded ? `<h2 class="pagesection">Compass</h2><p class="muted">${why}</p>` : `<h1>Compass calibration</h1><p class="lead">${why}</p>`;
+  const why = esc(t("compass-why"));
+  const head = embedded ? `<h2 class="pagesection">${esc(t("compass"))}</h2><p class="muted">${why}</p>` : `<h1>${esc(t("compass-title"))}</h1><p class="lead">${why}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-compass"));
   const { cal, running, accepted } = state.compass;
-  const how = `<div class="card"><h2>How</h2><ul class="plain">
-      <li>Go outdoors or at least away from steel: desks, cars, rebar floors, speakers, phones. Take off any metal watch.</li>
-      <li>USB power is enough. Fit everything that flies with the vehicle (battery, GPS mast, camera) in its flight position, so the calibration includes it.</li>
-      <li>Hold the vehicle and turn it slowly so each side points down in turn (nose, tail, left, right, top, bottom), then roll it through the in-between angles until the bar is full.</li>
+  const how = `<div class="card"><h2>${esc(t("compass-how"))}</h2><ul class="plain">
+      <li>${esc(t("compass-how-1"))}</li>
+      <li>${esc(t("compass-how-2"))}</li>
+      <li>${esc(t("compass-how-3"))}</li>
     </ul></div>`;
-  const start = (label) => `<div class="actions"><button class="btn primary" data-action="startCompassCal" ${state.vehicleBusy || state.vehicle.armed ? "disabled" : ""}>${label}</button></div>`;
-  if (!cal) return head + how + start("Start calibration");
+  const start = (label) => `<div class="actions"><button class="btn primary" data-action="startCompassCal" ${state.vehicleBusy || state.vehicle.armed ? "disabled" : ""}>${esc(label)}</button></div>`;
+  if (!cal) return head + how + start(t("compass-start"));
   const all = cal.compasses;
   const finished = all.length > 0 && all.every((c) => c.done);
   const ok = finished && all.every((c) => c.ok);
   const saved = ok && (all.every((c) => c.autosaved) || accepted);
   const cards = all
     .map((c) => {
-      const [kind, text] = CAL_STATUS[c.status] ?? ["info", c.status];
+      const [kind, text] = calStatus(c.status);
       const ofs = c.offsets ? c.offsets.map((v) => num(v)).join(", ") : null;
+      const details = [
+        `${c.percent}%`,
+        c.attempt > 1 ? t("compass-attempt", { n: c.attempt }) : "",
+        c.fitness !== null ? t("compass-fitness", { v: num(c.fitness, 1) }) : "",
+        ofs ? t("compass-offsets", { v: ofs }) : "",
+      ].filter(Boolean);
       return `<div class="card">
-        <h2>Compass ${c.id + 1} ${chip(kind, text)}</h2>
+        <h2>${esc(t("compass-n", { n: c.id + 1 }))} ${chip(kind, text)}</h2>
         <div class="bar big"><div style="width:${c.percent}%"></div></div>
-        <div class="muted" style="margin:6px 0">${c.percent}%${c.attempt > 1 ? ` · attempt ${c.attempt}` : ""}${c.fitness !== null ? ` · fitness ${num(c.fitness, 1)} (lower is better; over 16 is rejected)` : ""}${ofs ? ` · offsets ${ofs}` : ""}</div>
+        <div class="muted" style="margin:6px 0">${esc(details.join(" · "))}</div>
         ${c.done ? "" : coverage(c.coverage)}
-        ${c.advice ? `<div class="advice"><b>What it means:</b> ${esc(c.advice)}</div>` : ""}
+        ${c.advice ? `<div class="advice"><b>${esc(t("what-it-means"))}</b> ${esc(c.advice)}</div>` : ""}
       </div>`;
     })
     .join("");
   const banner = !finished
     ? running
-      ? `<div class="banner info">Keep turning the vehicle slowly through every direction.${all.length ? "" : " Waiting for the flight controller…"}</div>`
-      : `<div class="banner warn">Calibration stopped.</div>`
+      ? `<div class="banner info">${esc(t("compass-keep-turning"))}${all.length ? "" : " " + esc(t("compass-waiting"))}</div>`
+      : `<div class="banner warn">${esc(t("compass-stopped"))}</div>`
     : saved
-      ? `<div class="banner pass"><b>Calibration saved.</b> Reboot the flight controller to use it, then check the heading in a ground station matches the vehicle's nose.</div>`
+      ? `<div class="banner pass"><b>${esc(t("compass-saved"))}</b> ${esc(t("compass-saved-next"))}</div>`
       : ok
-        ? `<div class="banner warn">Every compass calibrated, but the result wasn't saved automatically.</div>`
-        : `<div class="banner fail">The calibration failed and nothing was saved. Read the advice below, then try again.</div>`;
+        ? `<div class="banner warn">${esc(t("compass-not-autosaved"))}</div>`
+        : `<div class="banner fail">${esc(t("compass-failed"))}</div>`;
   const buttons = running
-    ? `<button class="btn" data-action="cancelCompassCal">Cancel</button>`
+    ? `<button class="btn" data-action="cancelCompassCal">${esc(t("cancel"))}</button>`
     : saved
-      ? `<button class="btn primary" data-action="reboot" ${state.vehicleBusy ? "disabled" : ""}>Reboot now</button>`
+      ? `<button class="btn primary" data-action="reboot" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("modal-reboot-now"))}</button>`
       : ok
-        ? `<button class="btn primary" data-action="acceptCompassCal">Save the calibration</button>`
-        : `<button class="btn primary" data-action="startCompassCal" ${state.vehicleBusy ? "disabled" : ""}>Try again</button>`;
+        ? `<button class="btn primary" data-action="acceptCompassCal">${esc(t("compass-save"))}</button>`
+        : `<button class="btn primary" data-action="startCompassCal" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("try-again"))}</button>`;
   return `${head}${banner}${cards}<div class="actions">${buttons}</div>
-    ${cal.messages.length ? `<div class="card"><h2>What the vehicle said</h2>${list(cal.messages)}</div>` : ""}
+    ${cal.messages.length ? `<div class="card"><h2>${esc(t("vehicle-said"))}</h2>${list(cal.messages)}</div>` : ""}
     ${finished ? "" : how}`;
 }
 
-const SPIN = { cw: "clockwise ↻", ccw: "counter-clockwise ↺" };
+const SPIN = ["cw", "ccw"];
+const spinName = (d) => t(`spin-${d}`);
 
+/** Top view of the expected layout: nose up, each motor with its test letter, number and direction. */
 /** Top view of the expected layout: nose up, each motor with its test letter, number and direction. */
 function motorDiagram(l, spinning) {
   const c = 120;
@@ -2731,8 +2756,8 @@ function motorDiagram(l, spinning) {
         <text x="${x}" y="${y - 3}" class="letter">${esc(p.letter)}</text>
         <text x="${x}" y="${y + 14}" class="sub">M${p.motor} ${p.spin === "cw" ? "↻" : "↺"}</text>`;
   });
-  return `<svg viewBox="0 0 240 250" class="quad" role="img" aria-label="Expected motor layout, seen from above">
-    <text x="${c}" y="12" class="sub">FRONT</text>
+  return `<svg viewBox="0 0 240 250" class="quad" role="img" aria-label="${esc(t("motors-diagram-label"))}">
+    <text x="${c}" y="12" class="sub">${esc(t("motors-front"))}</text>
     ${arms.join("")}
     <rect x="${c - 18}" y="${c - 8}" width="36" height="36" rx="7" class="body"/>
     <path d="M${c - 8} ${c + 4} L${c} ${c - 6} L${c + 8} ${c + 4} Z" class="nose"/>
@@ -2741,72 +2766,75 @@ function motorDiagram(l, spinning) {
 }
 
 function motorsView() {
-  const head = `<h1>Motor test</h1><p class="lead">Checks every motor is wired to the right output and spins the right way. ArduTune spins one motor at a time; you say which one turned and in which direction, and it works out the fix.</p>`;
+  const head = `<h1>${esc(navLabel("motors"))}</h1><p class="lead">${esc(t("motors-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-motors"));
   const m = state.motors;
   const l = m.layout;
-  if (!l) return head + busy("Reading the frame layout…");
+  if (!l) return head + busy(t("motors-reading"));
   if (l.error) return head + `<div class="banner warn">${esc(l.error)}</div>`;
   const off = !m.propsOff || state.vehicleBusy || m.spinning !== null || state.vehicle.armed;
-  const safety = `<div class="banner fail"><b>Remove all propellers.</b> The motors really spin. Connect the flight battery (ESCs need it) and keep clear of the motors.
-      <label class="check"><input type="checkbox" id="propsOff" ${m.propsOff ? "checked" : ""}> The propellers are off</label></div>`;
-  const throttle = `<label>Throttle <select id="mthrottle">${[5, 7, 10, 15].map((pct) => `<option value="${pct}" ${pct === m.throttle ? "selected" : ""}>${pct}%</option>`).join("")}</select></label>
-    <span class="muted">for ${MOTOR_SECONDS} s. Raise it if a motor only twitches.</span>`;
+  const safety = `<div class="banner fail"><b>${esc(t("motors-remove-props"))}</b> ${esc(t("motors-remove-props-why"))}
+      <label class="check"><input type="checkbox" id="propsOff" ${m.propsOff ? "checked" : ""}> ${esc(t("motors-props-off"))}</label></div>`;
+  const throttle = `<label>${esc(t("motors-throttle"))} <select id="mthrottle">${[5, 7, 10, 15].map((pct) => `<option value="${pct}" ${pct === m.throttle ? "selected" : ""}>${pct}%</option>`).join("")}</select></label>
+    <span class="muted">${esc(t("motors-throttle-for", { s: MOTOR_SECONDS }))}</span>`;
   const options = (i) =>
-    `<option value="" ${m.seen[i].spun === null ? "selected" : ""}>Which motor spun?</option>${l.positions
+    `<option value="" ${m.seen[i].spun === null ? "selected" : ""}>${esc(t("motors-which-spun"))}</option>${l.positions
       .map((p, j) => `<option value="${j}" ${m.seen[i].spun === j ? "selected" : ""}>${esc(p.name)}</option>`)
-      .join("")}<option value="none" ${m.seen[i].spun === "none" ? "selected" : ""}>Nothing spun</option>`;
+      .join("")}<option value="none" ${m.seen[i].spun === "none" ? "selected" : ""}>${esc(t("motors-nothing-spun"))}</option>`;
   const dirs = (i) =>
-    `<option value="" ${!m.seen[i].spin ? "selected" : ""}>Direction?</option>${Object.entries(SPIN)
-      .map(([v, label]) => `<option value="${v}" ${m.seen[i].spin === v ? "selected" : ""}>${label}</option>`)
-      .join("")}`;
+    `<option value="" ${!m.seen[i].spin ? "selected" : ""}>${esc(t("motors-direction"))}</option>${SPIN.map((v) => `<option value="${v}" ${m.seen[i].spin === v ? "selected" : ""}>${esc(spinName(v))}</option>`).join("")}`;
   const rows = l.positions
     .map(
       (p, i) => `<div class="mrow">
-        <button class="btn ${m.spinning === i ? "primary" : ""}" data-action="spinMotor" data-index="${i}" ${off ? "disabled" : ""}>${m.spinning === i ? "Spinning…" : `Spin ${esc(p.letter)}`}</button>
-        <div class="mwhat">${l.known ? `<b>${esc(p.name)}</b>, ${SPIN[p.spin]}<div class="muted">motor ${p.motor}${p.output ? ` on output ${p.output}` : ", no output"}</div>` : `<span class="muted">test ${esc(p.letter)}</span>`}</div>
+        <button class="btn ${m.spinning === i ? "primary" : ""}" data-action="spinMotor" data-index="${i}" ${off ? "disabled" : ""}>${esc(m.spinning === i ? t("motors-spinning") : t("motors-spin", { letter: p.letter }))}</button>
+        <div class="mwhat">${
+          l.known
+            ? `<b>${esc(p.name)}</b>, ${esc(spinName(p.spin))}<div class="muted">${esc(p.output ? t("motors-motor-on-output", { motor: p.motor, output: p.output }) : t("motors-motor-no-output", { motor: p.motor }))}</div>`
+            : `<span class="muted">${esc(t("motors-test-letter", { letter: p.letter }))}</span>`
+        }</div>
         ${l.known ? `<div class="mseen"><select data-mspun="${i}">${options(i)}</select><select data-mspin="${i}" ${m.seen[i].spun === "none" ? "disabled" : ""}>${dirs(i)}</select></div>` : ""}
       </div>`,
     )
     .join("");
   const complete = m.seen.every((o) => o.spun !== null && (o.spun === "none" || o.spin));
   const v = m.verdict;
+  const switchButton = (cls) =>
+    `<button class="${cls}" data-action="write" data-source="frame:${l.reversed[0]}" data-title="${esc(t("motors-frame-type-title", { name: l.reversed[1] }))}">${esc(t("motors-switch-to", { name: l.reversed[1] }))}</button>`;
   const verdict = v
-    ? `<div class="card"><h2>Result ${v.ok ? chip("pass", "OK") : chip("fail", "fix")}</h2>
+    ? `<div class="card"><h2>${esc(t("motors-result"))} ${v.ok ? chip("pass", "OK") : chip("fail", t("motors-fix"))}</h2>
         <ul class="checks">${v.items
           .map((it) => `<li><div>${chip(it.status)}</div><div><div class="title">${esc(it.title)}</div>${it.detail ? `<div class="detail">${esc(it.detail)}</div>` : ""}</div></li>`)
           .join("")}</ul>
         ${
           v.changes.length
             ? `${changesTable(v.changes, true)}
-              ${v.needs_reboot ? `<p class="muted">Motor direction changes take effect after a reboot (Connection → Reboot). Then test again.</p>` : `<p class="muted">Then test again.</p>`}
-              <div class="actions"><button class="btn primary" data-action="writeMotors" ${state.vehicleBusy ? "disabled" : ""}>Write to vehicle…</button></div>`
+              <p class="muted">${esc(t(v.needs_reboot ? "motors-reboot-then-test" : "motors-then-test"))}</p>
+              <div class="actions"><button class="btn primary" data-action="writeMotors" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("write-to-vehicle"))}</button></div>`
             : ""
         }</div>`
     : "";
   return `${head}${safety}
     <div class="card">
       <h2>${esc(l.frame)}</h2>
-      ${
-        l.reversed && !l.warning
-          ? `<p class="muted">The diagram shows FRAME_TYPE ${l.frame_type} (${esc(l.frame)}). If your motors turn the other way (props in vs props out), the frame type must match, or ArduPilot steers yaw backwards and the vehicle spins on take-off.
-              <button class="link" data-action="write" data-source="frame:${l.reversed[0]}" data-title="frame type ${esc(l.reversed[1])}">Switch to ${esc(l.reversed[1])}…</button></p>`
-          : ""
-      }
+      ${l.reversed && !l.warning ? `<p class="muted">${esc(t("motors-reversed-note", { type: l.frame_type, frame: l.frame }))} ${switchButton("link")}</p>` : ""}
       ${
         l.warning
-          ? `<div class="banner fail"><b>Wrong frame type.</b> ${esc(l.warning)}
-              ${l.reversed ? `<div class="actions"><button class="btn primary" data-action="write" data-source="frame:${l.reversed[0]}" data-title="frame type ${esc(l.reversed[1])}">Switch to ${esc(l.reversed[1])}…</button></div>` : ""}</div>`
+          ? `<div class="banner fail"><b>${esc(t("motors-wrong-frame"))}</b> ${esc(l.warning)}
+              ${l.reversed ? `<div class="actions">${switchButton("btn primary")}</div>` : ""}</div>`
           : ""
       }
-      ${l.known || l.warning ? "" : `<p class="muted">ArduTune knows the expected layout for quads only. Tests still go clockwise from the front: compare with the motor order diagram for your frame in the ArduPilot documentation.</p>`}
+      ${l.known || l.warning ? "" : `<p class="muted">${esc(t("motors-quads-only"))}</p>`}
       <div class="motors">
         ${l.known ? motorDiagram(l, m.spinning) : ""}
         <div>
           <div class="form-inline">${throttle}</div>
           <div class="mrows">${rows}</div>
-          ${l.known ? `<p class="muted">Watch the motor bell from above; a strip of tape on it makes the direction easy to see.</p>
-            <div class="actions"><button class="btn primary" data-action="checkMotors" ${complete && !state.vehicleBusy ? "" : "disabled"}>Check the results</button></div>` : ""}
+          ${
+            l.known
+              ? `<p class="muted">${esc(t("motors-watch"))}</p>
+            <div class="actions"><button class="btn primary" data-action="checkMotors" ${complete && !state.vehicleBusy ? "" : "disabled"}>${esc(t("motors-check"))}</button></div>`
+              : ""
+          }
         </div>
       </div>
     </div>
@@ -3405,55 +3433,68 @@ function tuneView() {
     <div class="card"><h2>${esc(t("tune-after-hover"))}</h2>${list(r.after)}</div>`;
 }
 
+/** A pre-arm problem area (an English id from the core) in the chosen language. */
+const areaName = (area) => {
+  const id = `prearm-area-${area.toLowerCase().replace(" ", "-")}`;
+  const name = t(id);
+  return name === id ? area : name;
+};
+
 function prearmView() {
-  const head = `<h1>Pre-arm check</h1><p class="lead">Why won't it arm? ArduTune asks the flight controller to run its pre-arm checks, listens to what it says and explains each problem. Start a check and try to arm while it listens to catch the reason it refuses.</p>`;
+  const head = `<h1>${esc(navLabel("prearm"))}</h1><p class="lead">${esc(t("prearm-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-prearm"));
   const r = state.arming;
-  const props = `<div class="banner warn"><b>Remove the propellers</b> before you try arming indoors or on the bench. If arming succeeds, the motors start spinning straight away.</div>`;
-  const run = `${props}<div class="actions"><button class="btn primary" data-action="armingCheck" ${state.vehicleBusy ? "disabled" : ""}>${r ? "Check again" : "Run the check"}</button></div>`;
+  const props = `<div class="banner warn"><b>${esc(t("prearm-props"))}</b> ${esc(t("prearm-props-why"))}</div>`;
+  const run = `${props}<div class="actions"><button class="btn primary" data-action="armingCheck" ${state.vehicleBusy ? "disabled" : ""}>${esc(t(r ? "prearm-again" : "prearm-run"))}</button></div>`;
   if (!r) return head + (state.vehicleBusy ? busy(state.vehicleBusy) : run);
   const gps = r.gps.length
     ? r.gps
-        .map(
-          (g) =>
-            `${esc(g.fix)}${g.satellites !== null ? `, ${g.satellites} sats` : ""}${g.hdop !== null && g.fix !== "no GPS" ? `, HDOP ${num(g.hdop, 2)}` : ""}${g.speed > 0.5 ? `, moving ${num(g.speed, 1)} m/s` : ""}`,
+        .map((g) =>
+          [
+            g.fix,
+            g.satellites !== null ? t("prearm-sats", { n: g.satellites }) : "",
+            g.hdop !== null && g.fix_type > 0 ? `HDOP ${num(g.hdop, 2)}` : "",
+            g.speed > 0.5 ? t("prearm-moving", { v: num(g.speed, 1) }) : "",
+          ]
+            .filter(Boolean)
+            .join(", "),
         )
         .join("; ")
-    : "no data";
+    : t("prearm-no-data");
   const banner = r.armed
-    ? `<div class="banner info">The vehicle is armed.</div>`
+    ? `<div class="banner info">${esc(t("prearm-armed"))}</div>`
     : r.ready
-      ? `<div class="banner pass">No pre-arm problems reported: it should arm. If it still refuses, run the check again and try arming while it listens.</div>`
-      : `<div class="banner fail">It won't arm until the problems marked FAIL are fixed. Fix them in the order shown.</div>`;
+      ? `<div class="banner pass">${esc(t("prearm-ready"))}</div>`
+      : `<div class="banner fail">${esc(t("prearm-not-ready"))}</div>`;
   const kind = (st) => (st === "fail" ? "fail" : st === "warn" ? "warn" : "info");
   return `${head}
     <div class="stats">
-      ${stat("Flight mode", esc(r.mode ?? "unknown"))}
+      ${stat(t("rc-flight-mode"), esc(r.mode ?? t("unknown")))}
       ${stat("GPS", esc(gps))}
-      ${stat("Ready to arm", r.armed ? chip("info", "armed") : r.ready ? chip("pass", "yes") : chip("fail", "no"))}
+      ${stat(t("prearm-ready-label"), r.armed ? chip("info", t("prearm-armed-chip")) : r.ready ? chip("pass", t("yes")) : chip("fail", t("no")))}
     </div>
     ${banner}
     ${state.vehicleBusy ? busy(state.vehicleBusy) : ""}
     ${r.problems
       .map(
         (p) => `<div class="card">
-        <h2>${chip(kind(p.status), p.status)} <span class="muted">${esc(p.area)}:</span> ${esc(p.title)}</h2>
-        ${p.messages.length ? `<div class="muted" style="margin-bottom:6px">Vehicle says: ${p.messages.map((m) => `<code>${esc(m)}</code>`).join(" ")}</div>` : ""}
-        ${p.advice ? `<div class="advice"><b>What to do:</b> ${esc(p.advice)}</div>` : ""}
+        <h2>${chip(kind(p.status), p.status)} <span class="muted">${esc(areaName(p.area))}:</span> ${esc(p.title)}</h2>
+        ${p.messages.length ? `<div class="muted" style="margin-bottom:6px">${esc(t("vehicle-says"))}: ${p.messages.map((m) => `<code>${esc(m)}</code>`).join(" ")}</div>` : ""}
+        ${p.advice ? `<div class="advice"><b>${esc(t("what-to-do"))}</b> ${esc(p.advice)}</div>` : ""}
         ${
           p.changes?.length
-            ? `<h2 style="margin-top:14px">Suggested changes</h2>${changesTable(p.changes, true)}
+            ? `<h2 style="margin-top:14px">${esc(t("suggested-changes"))}</h2>${changesTable(p.changes, true)}
               <div class="actions">
-                <button class="btn primary" data-action="write" data-source="prearm:${esc(p.area)}" data-title="${p.area === "GPS" ? "GPS off and landing failsafes" : `${esc(p.area.toLowerCase())} fixes`}" ${state.vehicleBusy ? "disabled" : ""}>Write to vehicle…</button>
-                ${p.area === "GPS" ? `<button class="btn" data-action="askGpsSwitch" ${state.vehicleBusy ? "disabled" : ""}>Put GPS on a switch instead…</button>` : ""}
+                <button class="btn primary" data-action="write" data-source="prearm:${esc(p.area)}" data-title="${esc(p.area === "GPS" ? t("prearm-gps-title") : t("prearm-fixes-title", { area: areaName(p.area).toLowerCase() }))}" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("write-to-vehicle"))}</button>
+                ${p.area === "GPS" ? `<button class="btn" data-action="askGpsSwitch" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("prearm-gps-switch"))}</button>` : ""}
               </div>`
             : ""
         }
       </div>`,
       )
       .join("")}
-    <div class="card"><h2>How to arm this vehicle</h2>${list(r.how_to_arm)}</div>
-    ${r.messages.length ? `<div class="card"><h2>Everything the vehicle said</h2>${list(r.messages)}</div>` : ""}
+    <div class="card"><h2>${esc(t("prearm-how-to-arm"))}</h2>${list(r.how_to_arm)}</div>
+    ${r.messages.length ? `<div class="card"><h2>${esc(t("prearm-everything"))}</h2>${list(r.messages)}</div>` : ""}
     ${run}`;
 }
 
@@ -3558,7 +3599,7 @@ function modal() {
         <button class="btn" data-action="closeModal">Cancel</button></div>`;
       break;
     case "fw-loading":
-      body = busy("Checking the firmware…");
+      body = busy(t("fw-checking"));
       break;
     case "fw-confirm": {
       const p = m.prep;
@@ -3567,47 +3608,47 @@ function modal() {
       const direction = target && cur ? (m.release.newer ? "upgrade" : target === cur ? "reinstall" : "downgrade") : null;
       body = `
         <table>
-          <tr><td>Firmware</td><td><b>${esc(target ?? p.label)}</b>${p.git_identity ? ` <span class="muted">(${esc(p.git_identity)})</span>` : ""}</td></tr>
-          <tr><td>Installed now</td><td>${esc(cur ?? "unknown")}</td></tr>
-          <tr><td>Board</td><td>${p.matches_board ? chip("pass", "matches") : chip("warn", "not checked")} ${esc(p.board_name ?? "")} · board ID ${p.board_id}</td></tr>
-          <tr><td>Size</td><td>${num(p.size / 1e6, 2)} MB</td></tr>
+          <tr><td>${esc(t("fw-firmware"))}</td><td><b>${esc(target ?? p.label)}</b>${p.git_identity ? ` <span class="muted">(${esc(p.git_identity)})</span>` : ""}</td></tr>
+          <tr><td>${esc(t("fw-installed-now"))}</td><td>${esc(cur ?? t("unknown"))}</td></tr>
+          <tr><td>${esc(t("fw-board"))}</td><td>${p.matches_board ? chip("pass", t("fw-matches")) : chip("warn", t("fw-not-checked"))} ${esc(p.board_name ?? "")} · ${esc(t("fw-board-id", { id: p.board_id }))}</td></tr>
+          <tr><td>${esc(t("fw-size"))}</td><td>${esc(t("unit-mb", { v: num(p.size / 1e6, 2) }))}</td></tr>
         </table>
-        ${direction === "downgrade" ? `<div class="banner warn">This is older than what's installed. Downgrading can reset or rename parameters; check them afterwards.</div>` : ""}
-        ${direction === "upgrade" && cur && target && cur.split(".").slice(0, 2).join(".") !== target.split(".").slice(0, 2).join(".") ? `<div class="banner info">A new major version: read the release notes, as some parameters may be renamed or have new defaults.</div>` : ""}
-        <div class="banner warn"><b>Before you start:</b> props off, keep the USB cable connected, don't power off until it says done (about a minute). The flight controller restarts twice.</div>
-        <label class="port"><input type="checkbox" id="fwbackup" ${m.backup ? "checked" : ""}> <span><b>Back up parameters first</b> <span class="muted">(recommended: a new firmware can change parameters)</span></span></label>
+        ${direction === "downgrade" ? `<div class="banner warn">${esc(t("fw-downgrade"))}</div>` : ""}
+        ${direction === "upgrade" && cur && target && cur.split(".").slice(0, 2).join(".") !== target.split(".").slice(0, 2).join(".") ? `<div class="banner info">${esc(t("fw-major"))}</div>` : ""}
+        <div class="banner warn"><b>${esc(t("fw-before"))}</b> ${esc(t("fw-before-detail"))}</div>
+        <label class="port"><input type="checkbox" id="fwbackup" ${m.backup ? "checked" : ""}> <span><b>${esc(t("fw-backup-first"))}</b> <span class="muted">${esc(t("fw-backup-why"))}</span></span></label>
         <div class="actions">
-          <button class="btn destroy" data-action="flashFirmware" ${state.vehicle?.armed ? "disabled" : ""}>Flash firmware</button>
-          <button class="btn" data-action="closeModal">Cancel</button>
+          <button class="btn destroy" data-action="flashFirmware" ${state.vehicle?.armed ? "disabled" : ""}>${esc(t("fw-flash"))}</button>
+          <button class="btn" data-action="closeModal">${esc(t("cancel"))}</button>
         </div>`;
       break;
     }
     case "fw-flashing":
-      body = busy("Flashing: keep USB connected and don't power off…");
+      body = busy(t("fw-flashing"));
       break;
     case "fw-done": {
       const r = m.result;
       body = `
-        <div class="banner pass">Firmware written and verified${r.version ? `: now running <b>${esc(r.version)}</b>` : ""}.</div>
-        ${r.backup ? `<p>Previous parameters saved to <code>${esc(r.backup)}</code>.</p>` : ""}
+        <div class="banner pass">${r.version ? t("fw-done-version-html", { version: esc(r.version) }) : esc(t("fw-done"))}</div>
+        ${r.backup ? `<p>${t("fw-previous-saved-html", { path: `<code>${esc(r.backup)}</code>` })}</p>` : ""}
         ${
           !r.reconnected
-            ? `<div class="banner warn">ArduTune couldn't reconnect. Unplug and replug USB, then connect again and check the parameters.</div>`
+            ? `<div class="banner warn">${esc(t("fw-no-reconnect"))}</div>`
             : r.changed.length
-              ? `<p><b>${r.changed.length} parameter${r.changed.length > 1 ? "s" : ""} changed</b> with the new firmware:</p>
-                 <div class="scroll"><table class="changes"><tr><th>Parameter</th><th class="num">Before</th><th></th><th class="num">After</th></tr>${r.changed
-                   .map((c) => `<tr><td class="mono">${esc(c.name)}</td><td class="num">${c.before === null ? "new" : fmt(c.before)}</td><td class="arrow">→</td><td class="num">${c.after === null ? "removed" : fmt(c.after)}</td></tr>`)
+              ? `<p><b>${esc(t("fw-changed", { n: r.changed.length }))}</b></p>
+                 <div class="scroll"><table class="changes"><tr><th>${esc(t("fw-parameter"))}</th><th class="num">${esc(t("fw-before-col"))}</th><th></th><th class="num">${esc(t("fw-after-col"))}</th></tr>${r.changed
+                   .map((c) => `<tr><td class="mono">${esc(c.name)}</td><td class="num">${c.before === null ? esc(t("fw-new")) : fmt(c.before)}</td><td class="arrow">→</td><td class="num">${c.after === null ? esc(t("fw-removed")) : fmt(c.after)}</td></tr>`)
                    .join("")}</table></div>
-                 <p class="muted">Restore any of them from Backups if needed.</p>`
-              : `<p>All parameters are unchanged.</p>`
+                 <p class="muted">${esc(t("fw-restore-hint"))}</p>`
+              : `<p>${esc(t("fw-unchanged"))}</p>`
         }
-        <div class="actions"><button class="btn primary" data-action="closeModal">Done</button></div>`;
+        <div class="actions"><button class="btn primary" data-action="closeModal">${esc(t("done"))}</button></div>`;
       break;
     }
     case "fw-failed":
       body = `<div class="banner fail">${esc(m.error)}</div>
-        <p>If the flight controller doesn't start, it is waiting in its bootloader: keep USB connected and flash again. If nothing responds at all, hold the board's BOOT button while plugging in USB and flash it with DFU (STM32CubeProgrammer, or ArduPilot's firmware with bootloader).</p>
-        <div class="actions"><button class="btn" data-action="go" data-view="connection">Connection</button><button class="btn" data-action="closeModal">Close</button></div>`;
+        <p>${esc(t("fw-failed-help"))}</p>
+        <div class="actions"><button class="btn" data-action="go" data-view="connection">${esc(t("fw-connection"))}</button><button class="btn" data-action="closeModal">${esc(t("close"))}</button></div>`;
       break;
     case "deleteBackup":
       body = `<p>The backup file is deleted from this computer. This can't be undone.</p>
@@ -3620,18 +3661,18 @@ function modal() {
     case "switchLearn":
     case "switchListening": {
       const listening = m.stage === "switchListening";
-      body = `<p>A switch on your transmitter will turn the GPS off (switch high) or on (low), so you can choose before each flight. ArduPilot's switch function for this is "GPS Disable" (RCn_OPTION = 65).</p>
+      body = `<p>${esc(t("gps-switch-intro"))}</p>
         <ul class="plain">
-          <li>Turn the transmitter on, and connect the battery if the receiver only gets power from it.</li>
-          <li>Pick a free two-position switch: not the arm switch or the flight mode switch.</li>
-          <li>Click Start, then flip that switch from one end to the other a few times within 6 seconds.</li>
+          <li>${esc(t("gps-switch-1"))}</li>
+          <li>${esc(t("gps-switch-2"))}</li>
+          <li>${esc(t("gps-switch-3"))}</li>
         </ul>
-        <p class="muted">With GPS spoofed, put the switch on GPS off before powering up: a false position seen at start-up stays until the next reboot. With the GPS off, fly Stabilize or AltHold only.</p>
+        <p class="muted">${esc(t("gps-switch-spoofed"))}</p>
         ${m.error ? `<div class="banner warn">${esc(m.error)}</div>` : ""}
-        ${listening ? busy("Flip the switch now…") : ""}
+        ${listening ? busy(t("rc-flip-now")) : ""}
         <div class="actions">
-          <button class="btn primary" data-action="detectSwitch" ${listening ? "disabled" : ""}>${m.error ? "Try again" : "Start"}</button>
-          <button class="btn" data-action="closeModal" ${listening ? "disabled" : ""}>Cancel</button>
+          <button class="btn primary" data-action="detectSwitch" ${listening ? "disabled" : ""}>${esc(t(m.error ? "try-again" : "start"))}</button>
+          <button class="btn" data-action="closeModal" ${listening ? "disabled" : ""}>${esc(t("cancel"))}</button>
         </div>`;
       break;
     }
@@ -3644,89 +3685,89 @@ function modal() {
       const list = (q ? opts.filter(([v, n]) => n.toLowerCase().includes(q) || String(v) === q) : opts.filter(([v]) => common.includes(v))).slice(0, 30);
       const free = (state.rc.status?.view.channels ?? []).filter((c) => c.kind === "free" && c.ch > 4);
       body = !m.option
-        ? `<p>Which function?</p>
-          <input type="text" id="rcq" value="${esc(m.query ?? "")}" placeholder="Search, e.g. RTL, AutoTune, camera, arm" spellcheck="false" autocomplete="off" autofocus style="width:100%">
-          <p class="muted">${q ? `${list.length} match${list.length === 1 ? "" : "es"}` : "Common functions; search for any of ArduPilot's switch functions."}</p>
+        ? `<p>${esc(t("rc-which-function"))}</p>
+          <input type="text" id="rcq" value="${esc(m.query ?? "")}" placeholder="${esc(t("rc-search-placeholder"))}" spellcheck="false" autocomplete="off" autofocus style="width:100%">
+          <p class="muted">${esc(q ? t("rc-matches", { n: list.length }) : t("rc-common-functions"))}</p>
           <div class="optlist">${list.map(([val, name]) => `<button class="opt" data-action="rcPick" data-value="${val}" data-name="${esc(name)}">${esc(name)} <span class="muted">${val}</span></button>`).join("")}</div>
-          <div class="actions"><button class="btn" data-action="closeModal">Cancel</button></div>`
-        : `<p><b>${esc(m.option[1])}</b> (RC${m.ch ?? "n"}_OPTION = ${m.option[0]}) <button class="link" data-action="rcUnpick">change</button></p>
+          <div class="actions"><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`
+        : `<p><b>${esc(m.option[1])}</b> (RC${m.ch ?? "n"}_OPTION = ${m.option[0]}) <button class="link" data-action="rcUnpick">${esc(t("change").toLowerCase())}</button></p>
           ${
             m.ch
-              ? `<p>On channel ${m.ch}.</p><div class="actions"><button class="btn primary" data-action="rcAssignChannel" data-ch="${m.ch}">Continue…</button><button class="btn" data-action="closeModal">Cancel</button></div>`
-              : `<p>Flip the switch you want to use from one end to the other a few times within 6 seconds after clicking Start. ArduTune finds its channel, and refuses sticks, the flight mode channel and channels that already do something.</p>
+              ? `<p>${esc(t("rc-on-channel", { ch: m.ch }))}</p><div class="actions"><button class="btn primary" data-action="rcAssignChannel" data-ch="${m.ch}">${esc(t("continue"))}</button><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`
+              : `<p>${esc(t("rc-flip-how"))}</p>
                 ${m.error ? `<div class="banner warn">${esc(m.error)}</div>` : ""}
-                ${listening ? busy("Flip the switch now…") : ""}
+                ${listening ? busy(t("rc-flip-now")) : ""}
                 <div class="actions">
-                  <button class="btn primary" data-action="detectRcSwitch" ${listening ? "disabled" : ""}>${m.error ? "Try again" : "Start"}</button>
-                  ${free.length ? `<span class="muted">or pick</span> <select id="rcch">${free.map((c) => `<option value="${c.ch}">channel ${c.ch}${c.value ? "" : " (no signal)"}</option>`).join("")}</select> <button class="btn" data-action="rcAssignChannel" ${listening ? "disabled" : ""}>Use it</button>` : ""}
-                  <button class="btn" data-action="closeModal" ${listening ? "disabled" : ""}>Cancel</button>
+                  <button class="btn primary" data-action="detectRcSwitch" ${listening ? "disabled" : ""}>${esc(t(m.error ? "try-again" : "start"))}</button>
+                  ${free.length ? `<span class="muted">${esc(t("rc-or-pick"))}</span> <select id="rcch">${free.map((c) => `<option value="${c.ch}">${esc(t(c.value ? "rc-channel-n" : "rc-channel-n-no-signal", { ch: c.ch }))}</option>`).join("")}</select> <button class="btn" data-action="rcAssignChannel" ${listening ? "disabled" : ""}>${esc(t("rc-use-it"))}</button>` : ""}
+                  <button class="btn" data-action="closeModal" ${listening ? "disabled" : ""}>${esc(t("cancel"))}</button>
                 </div>`
           }
-          <p class="muted">Most functions act when the switch goes high (above 1800 µs); some use three positions. Check the function in ArduPilot's documentation before flying.</p>`;
+          <p class="muted">${esc(t("rc-functions-note"))}</p>`;
       break;
     }
     case "portEdit": {
       const v = state.serial.view;
       const port = v?.ports.find((x) => x.n === m.n);
       if (!m.custom) {
-        body = `<p class="muted">Currently: ${esc(port?.protocol_name ?? "–")}${port && port.protocol !== -1 ? ` at ${esc(port.baud_name ?? "")}` : ""}.</p>
+        body = `<p class="muted">${esc(port && port.protocol !== -1 ? t("ports-currently-at", { what: port.protocol_name, baud: port.baud_name ?? "" }) : t("ports-currently", { what: port?.protocol_name ?? "–" }))}</p>
           <div class="optlist setups">${(v?.setups ?? [])
-            .map((s) => `<button class="opt ${port?.setup === s.id ? "current" : ""}" data-action="portSetup" data-n="${m.n}" data-setup="${s.id}"><span><b>${esc(s.name)}</b><br><span class="muted">${esc(s.detail)}</span></span>${port?.setup === s.id ? chip("pass", "now") : ""}</button>`)
+            .map((s) => `<button class="opt ${port?.setup === s.id ? "current" : ""}" data-action="portSetup" data-n="${m.n}" data-setup="${s.id}"><span><b>${esc(s.name)}</b><br><span class="muted">${esc(s.detail)}</span></span>${port?.setup === s.id ? chip("pass", t("rc-now")) : ""}</button>`)
             .join("")}</div>
-          <div class="actions"><button class="link" data-action="portCustom">Something else…</button><button class="btn" data-action="closeModal">Cancel</button></div>`;
+          <div class="actions"><button class="link" data-action="portCustom">${esc(t("ports-something-else"))}</button><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
       } else {
         const sel = (field, list, value) => `<select data-pfield="${field}">${list.map(([x, n]) => `<option value="${x}" ${x === value ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
         body = `<div class="form">
-            <label>Protocol</label><div>${sel("protocol", [[-1, "Nothing"], ...(v?.protocols ?? []).filter(([x]) => x !== -1)], m.protocol)}</div>
-            <label>Baud</label><div>${sel("baud", v?.bauds ?? [], m.baud)}</div>
-            <label>Wiring</label><div class="ticksrow">${(v?.option_bits ?? []).map(([b, n]) => `<label class="tick"><input type="checkbox" data-pbit="${b}" ${(m.options & (1 << b)) !== 0 ? "checked" : ""}> ${esc(n)}</label>`).join("")}</div>
+            <label>${esc(t("ports-protocol"))}</label><div>${sel("protocol", [[-1, t("ports-nothing")], ...(v?.protocols ?? []).filter(([x]) => x !== -1)], m.protocol)}</div>
+            <label>${esc(t("ports-baud"))}</label><div>${sel("baud", v?.bauds ?? [], m.baud)}</div>
+            <label>${esc(t("ports-wiring-label"))}</label><div class="ticksrow">${(v?.option_bits ?? []).map(([b, n]) => `<label class="tick"><input type="checkbox" data-pbit="${b}" ${(m.options & (1 << b)) !== 0 ? "checked" : ""}> ${esc(n)}</label>`).join("")}</div>
           </div>
-          <p class="muted">InvertRX/TX for receivers that need it (SBUS on some boards), HalfDuplex for one-wire devices, SwapTXRX on F7/H7 boards when TX and RX are wired the wrong way round.</p>
-          <div class="actions"><button class="btn primary" data-action="portWriteCustom">Continue…</button><button class="btn" data-action="closeModal">Cancel</button></div>`;
+          <p class="muted">${esc(t("ports-options-note"))}</p>
+          <div class="actions"><button class="btn primary" data-action="portWriteCustom">${esc(t("continue"))}</button><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
       }
       break;
     }
     case "portPick": {
       const v = state.serial.view;
       const free = (v?.ports ?? []).filter((x) => !x.usb);
-      body = `<p>Pick the port from the board's wiring diagram. Ports that already do something are marked; choosing one replaces what it does.</p>
-        <div class="actions"><select id="portn">${free.map((x) => `<option value="${x.n}" ${x.protocol === -1 ? "" : ""}>SERIAL${x.n}${x.hw ? ` (${esc(x.hw)})` : ""} — ${x.protocol === -1 ? "free" : esc(x.protocol_name)}</option>`).join("")}</select>
-        <button class="btn primary" data-action="portSetup" data-setup="${m.setup}">Continue…</button><button class="btn" data-action="closeModal">Cancel</button></div>`;
+      body = `<p>${esc(t("ports-pick-note"))}</p>
+        <div class="actions"><select id="portn">${free.map((x) => `<option value="${x.n}">SERIAL${x.n}${x.hw ? ` (${esc(x.hw)})` : ""} — ${x.protocol === -1 ? esc(t("ports-free")) : esc(x.protocol_name)}</option>`).join("")}</select>
+        <button class="btn primary" data-action="portSetup" data-setup="${m.setup}">${esc(t("continue"))}</button><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
       break;
     }
     case "rcSplit": {
       const opts = state.rc.choices?.options ?? [];
       const free = (state.rc.status?.view.channels ?? []).filter((c) => c.kind === "free" && c.ch > 4);
       const fsel = (field) =>
-        `<select data-mfield="${field}"><option value="">Choose a function…</option>${opts.map(([v, n]) => `<option value="${v}" ${String(v) === String(m[field]) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
-      const csel = (field) => `<select data-mfield="${field}">${free.map((c) => `<option value="${c.ch}" ${String(c.ch) === String(m[field]) ? "selected" : ""}>channel ${c.ch}</option>`).join("")}</select>`;
+        `<select data-mfield="${field}"><option value="">${esc(t("rc-choose-function"))}</option>${opts.map(([v, n]) => `<option value="${v}" ${String(v) === String(m[field]) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
+      const csel = (field) => `<select data-mfield="${field}">${free.map((c) => `<option value="${c.ch}" ${String(c.ch) === String(m[field]) ? "selected" : ""}>${esc(t("rc-channel-n", { ch: c.ch }))}</option>`).join("")}</select>`;
       const chans = state.rc.status?.view.channels ?? [];
       const val = (ch) => chans[Number(ch) - 1]?.value ?? null;
       const tick = (k, label) => `<li class="${m.checked[k] ? "ok" : ""}">${m.checked[k] ? "✓" : "○"} ${label}</li>`;
       const sw = esc(m.sw || "SA");
       const done = m.checked.up && m.checked.mid && m.checked.down;
       const ready = m.up && m.down && m.a && m.b && m.a !== m.b;
-      body = `<p>ArduPilot gives each channel one function. To get a different function at each end of a 3-position switch, the transmitter turns the switch into two channels: one goes high with the switch up, the other with it down. The middle leaves both off.</p>
+      body = `<p>${esc(t("rc-split-intro"))}</p>
         <div class="form">
-          <label>Switch up</label><div>${fsel("up")} on ${csel("a")}</div>
-          <label>Switch down</label><div>${fsel("down")} on ${csel("b")}</div>
-          <label>Transmitter switch</label><div><input type="text" data-mfield="sw" value="${sw}" maxlength="4" style="width:70px" spellcheck="false"> <span class="muted">its name on the radio, e.g. SA, SB, SC</span></div>
+          <label>${esc(t("rc-split-up"))}</label><div>${fsel("up")} ${esc(t("rc-on"))} ${csel("a")}</div>
+          <label>${esc(t("rc-split-down"))}</label><div>${fsel("down")} ${esc(t("rc-on"))} ${csel("b")}</div>
+          <label>${esc(t("rc-split-tx-switch"))}</label><div><input type="text" data-mfield="sw" value="${sw}" maxlength="4" style="width:70px" spellcheck="false"> <span class="muted">${esc(t("rc-split-tx-switch-hint"))}</span></div>
         </div>
-        ${m.a === m.b && m.a ? `<div class="banner warn">Choose two different channels.</div>` : ""}
-        <h3>1. On the transmitter (EdgeTX or OpenTX), model's MIXES page</h3>
+        ${m.a === m.b && m.a ? `<div class="banner warn">${esc(t("rc-split-two-channels"))}</div>` : ""}
+        <h3>${esc(t("rc-split-step1"))}</h3>
         <ol class="recipe">
-          <li><b>CH${esc(m.a)}</b>: Source <b>MAX</b>, Weight <b>−100</b>. Add a second line: Source <b>MAX</b>, Weight <b>+100</b>, Switch <b>${sw}↑</b>, Multiplex <b>REPLACE</b>.</li>
-          <li><b>CH${esc(m.b)}</b>: the same, with Switch <b>${sw}↓</b>.</li>
+          <li>${t("rc-split-mix-a-html", { ch: `<b>CH${esc(m.a)}</b>`, sw })}</li>
+          <li>${t("rc-split-mix-b-html", { ch: `<b>CH${esc(m.b)}</b>`, sw })}</li>
         </ol>
-        <p class="muted">With ExpressLRS, use channels 6–12: channels 13–16 are only sent in a 16-channel switch mode.</p>
-        <h3>2. Check it: move the switch through all three positions</h3>
-        <ul class="ticks">${tick("up", `Up: CH${esc(m.a)} high, CH${esc(m.b)} low`)}${tick("mid", "Middle: both low")}${tick("down", `Down: CH${esc(m.b)} high, CH${esc(m.a)} low`)}</ul>
+        <p class="muted">${esc(t("rc-split-elrs"))}</p>
+        <h3>${esc(t("rc-split-step2"))}</h3>
+        <ul class="ticks">${tick("up", esc(t("rc-split-check-up", { a: m.a, b: m.b })))}${tick("mid", esc(t("rc-split-check-mid")))}${tick("down", esc(t("rc-split-check-down", { a: m.a, b: m.b })))}</ul>
         <p class="muted mono">CH${esc(m.a)} ${val(m.a) ?? "–"} µs · CH${esc(m.b)} ${val(m.b) ?? "–"} µs</p>
         ${m.error ? `<div class="banner warn">${esc(m.error)}</div>` : ""}
         <div class="actions">
-          <button class="btn primary" data-action="writeSplit" ${ready && done ? "" : "disabled"}>Write both functions…</button>
-          ${ready && !done ? `<button class="link" data-action="writeSplit">Write without checking</button>` : ""}
-          <button class="btn" data-action="closeModal">Cancel</button>
+          <button class="btn primary" data-action="writeSplit" ${ready && done ? "" : "disabled"}>${esc(t("rc-split-write"))}</button>
+          ${ready && !done ? `<button class="link" data-action="writeSplit">${esc(t("rc-split-write-unchecked"))}</button>` : ""}
+          <button class="btn" data-action="closeModal">${esc(t("cancel"))}</button>
         </div>`;
       break;
     }
@@ -3735,42 +3776,42 @@ function modal() {
       const listening = m.stage === "rcKnobListening";
       const choices = state.rc.choices;
       const name = (v) => choices?.options.find(([o]) => o === v)?.[1] ?? `option ${v}`;
-      const funcs = (choices?.knob_options ?? [219]).map((v) => [v, v === 219 ? "Tune a gain in flight (Transmitter Tuning)" : `Camera ${name(v)}`]);
+      const funcs = (choices?.knob_options ?? [219]).map((v) => [v, v === 219 ? t("rc-knob-tune") : t("rc-knob-camera", { name: name(v) })]);
       const free = (state.rc.status?.view.channels ?? []).filter((c) => c.kind === "free" && c.ch > 4);
       const r = knobRange(m.tune);
       const valid = m.func !== "219" || (Number(m.min) < Number(m.max) && m.min !== "" && m.max !== "");
       body = `<div class="form">
-          <label>The knob</label><div>${
+          <label>${esc(t("rc-knob-the"))}</label><div>${
             m.ch
-              ? `channel ${m.ch} <button class="link" data-action="rcKnob">change</button>`
-              : `<button class="btn" data-action="detectKnob" ${listening ? "disabled" : ""}>Find it</button> <span class="muted">turn it end to end within 6 s</span>${free.length ? ` <span class="muted">or</span> <select id="rcknobch">${free.map((c) => `<option value="${c.ch}">channel ${c.ch}</option>`).join("")}</select> <button class="btn" data-action="rcKnobChannel" ${listening ? "disabled" : ""}>Use it</button>` : ""}`
+              ? `${esc(t("rc-channel-n", { ch: m.ch }))} <button class="link" data-action="rcKnob">${esc(t("change").toLowerCase())}</button>`
+              : `<button class="btn" data-action="detectKnob" ${listening ? "disabled" : ""}>${esc(t("rc-knob-find"))}</button> <span class="muted">${esc(t("rc-knob-turn-hint"))}</span>${free.length ? ` <span class="muted">${esc(t("rc-or"))}</span> <select id="rcknobch">${free.map((c) => `<option value="${c.ch}">${esc(t("rc-channel-n", { ch: c.ch }))}</option>`).join("")}</select> <button class="btn" data-action="rcKnobChannel" ${listening ? "disabled" : ""}>${esc(t("rc-use-it"))}</button>` : ""}`
           }</div>
-          <label>Does</label><div><select data-mfield="func">${funcs.map(([v, n]) => `<option value="${v}" ${String(v) === m.func ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
+          <label>${esc(t("rc-knob-does"))}</label><div><select data-mfield="func">${funcs.map(([v, n]) => `<option value="${v}" ${String(v) === m.func ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
           ${
             m.func === "219"
-              ? `<label>Tunes</label><div><select data-mfield="tune">${(choices?.tune ?? []).map(([v, n]) => `<option value="${v}" ${String(v) === m.tune ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>${r.target ? ` <span class="muted mono">${esc(r.target)} = ${fmt(r.now)}</span>` : ""}</div>
-                <label>Knob down</label><div><input type="number" step="any" data-mfield="min" value="${esc(m.min)}" style="width:110px"></div>
-                <label>Knob up</label><div><input type="number" step="any" data-mfield="max" value="${esc(m.max)}" style="width:110px"></div>`
+              ? `<label>${esc(t("rc-knob-tunes"))}</label><div><select data-mfield="tune">${(choices?.tune ?? []).map(([v, n]) => `<option value="${v}" ${String(v) === m.tune ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>${r.target ? ` <span class="muted mono">${esc(r.target)} = ${fmt(r.now)}</span>` : ""}</div>
+                <label>${esc(t("rc-knob-down"))}</label><div><input type="number" step="any" data-mfield="min" value="${esc(m.min)}" style="width:110px"></div>
+                <label>${esc(t("rc-knob-up"))}</label><div><input type="number" step="any" data-mfield="max" value="${esc(m.max)}" style="width:110px"></div>`
               : ""
           }
         </div>
-        ${listening ? busy("Turn the knob now…") : ""}
+        ${listening ? busy(t("rc-knob-turn-now")) : ""}
         ${m.error ? `<div class="banner warn">${esc(m.error)}</div>` : ""}
         ${
           m.func === "219"
-            ? `<p class="muted">In flight the knob sets the gain anywhere between these two values, so start with a narrow range around the current value. After landing, read the value it was at on the Parameters page, then remove the knob.</p>`
-            : `<p class="muted">The knob points the camera mount on that axis. The mount needs to be set up first (MNT1_TYPE).</p>`
+            ? `<p class="muted">${esc(t("rc-knob-tune-note"))}</p>`
+            : `<p class="muted">${esc(t("rc-knob-camera-note"))}</p>`
         }
         <div class="actions">
-          <button class="btn primary" data-action="writeKnob" ${m.ch && valid && !listening ? "" : "disabled"}>Continue…</button>
+          <button class="btn primary" data-action="writeKnob" ${m.ch && valid && !listening ? "" : "disabled"}>${esc(t("continue"))}</button>
           <button class="btn" data-action="closeModal" ${listening ? "disabled" : ""}>Cancel</button>
         </div>`;
       break;
     }
     case "rcCalStart":
-      body = `<p>ArduTune records the lowest and highest value of every channel while you move the sticks and switches, then the centre of each stick.</p>
-        <ul class="plain"><li>Remove the propellers or disconnect the motors' battery: nothing arms, but be safe.</li><li>Turn the transmitter on and set its trims to centre.</li></ul>
-        <div class="actions"><button class="btn primary" data-action="rcCalMove">Start</button><button class="btn" data-action="closeModal">Cancel</button></div>`;
+      body = `<p>${esc(t("rc-cal-intro"))}</p>
+        <ul class="plain"><li>${esc(t("rc-cal-1"))}</li><li>${esc(t("rc-cal-2"))}</li></ul>
+        <div class="actions"><button class="btn primary" data-action="rcCalMove">${esc(t("start"))}</button><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
       break;
     case "rcCalMove": {
       const chans = state.rc.status?.view.channels ?? [];
@@ -3778,14 +3819,14 @@ function modal() {
         .filter((c) => c.value || m.captured[c.ch])
         .map((c) => `<div class="rcrow"><div class="rcch">CH ${c.ch}</div>${rcBar(c, m.captured[c.ch])}<div class="rcval">${m.captured[c.ch] ? `${m.captured[c.ch][0]}–${m.captured[c.ch][1]}` : "–"}</div></div>`)
         .join("");
-      body = `<p>Move <b>every stick to all its ends</b> (full circles) and flip every switch to both ends, a few times. The shaded bar is the range recorded so far.</p>
+      body = `<p>${t("rc-cal-move-html")}</p>
         <div class="rcrows">${rows}</div>
-        <div class="actions"><button class="btn primary" data-action="rcCalCentre">Next: centre the sticks</button><button class="btn" data-action="closeModal">Cancel</button></div>`;
+        <div class="actions"><button class="btn primary" data-action="rcCalCentre">${esc(t("rc-cal-next"))}</button><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
       break;
     }
     case "rcCalCentre":
-      body = `<p>Now <b>centre the roll, pitch and yaw sticks and put the throttle all the way down</b>, then click Done. ArduTune shows the new end points and centres for review before writing them.</p>
-        <div class="actions"><button class="btn primary" data-action="finishRcCalibration">Done</button><button class="btn" data-action="closeModal">Cancel</button></div>`;
+      body = `<p>${t("rc-cal-centre-html")}</p>
+        <div class="actions"><button class="btn primary" data-action="finishRcCalibration">${esc(t("done"))}</button><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
       break;
     case "nameDrone":
       body = `<p class="muted">Backups made on this flight controller are listed under this name.</p>

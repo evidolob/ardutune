@@ -1360,7 +1360,7 @@ pub struct CompassProgress {
     pub offsets: Option<[f32; 3]>,
     pub autosaved: bool,
     /// What a failure (or a doubtful result) means and what to do.
-    pub advice: Option<&'static str>,
+    pub advice: Option<String>,
 }
 
 impl CompassProgress {
@@ -1377,21 +1377,22 @@ impl CompassProgress {
             MAG_CAL_FAILED_DIAG_SCALING => ("bad_scaling", true, false),
             MAG_CAL_FAILED_RESIDUALS_HIGH => ("bad_fit", true, false),
         };
-        self.advice = match self.status {
-            "failed" | "bad_fit" => Some("The readings didn't fit a clean sphere: usually metal or current-carrying wires nearby, or the vehicle wasn't turned through every direction. Move away from steel, desks and cars and try again, slowly."),
-            "bad_radius" => Some("The measured field strength is wrong for your location: strong interference (battery leads, motors, steel nearby) or a faulty compass. Calibrate away from metal; if it persists, move the compass away from power wiring."),
-            "bad_orientation" => Some("The compass seems mounted at a different angle than COMPASS_ORIENT says. Check the GPS/compass module's arrow points forward, or let ArduPilot detect it (COMPASS_AUTO_ROT = 2) and calibrate again."),
-            "bad_offsets" => Some("The offsets are too large: something magnetic sits close to the compass. Move the compass away from the battery, power leads and motors."),
-            "bad_scaling" => Some("The axes scale very differently: usually interference during the calibration. Try again away from metal."),
-            _ => None,
+        let id = match self.status {
+            "failed" | "bad_fit" => "compass-advice-fit",
+            "bad_radius" => "compass-advice-radius",
+            "bad_orientation" => "compass-advice-orientation",
+            "bad_offsets" => "compass-advice-offsets",
+            "bad_scaling" => "compass-advice-scaling",
+            _ => "",
         };
+        self.advice = (!id.is_empty()).then(|| ardutune_core::t!(id));
     }
 
     /// Flags large offsets after a successful calibration.
     fn check_offsets(&mut self) {
         if let (true, Some(o)) = (self.ok, self.offsets) {
             if o.iter().any(|v| v.abs() > 600.0) {
-                self.advice = Some("Calibrated, but the offsets are large (over 600): a magnetic part or power wire sits close to the compass and may disturb it in flight as current changes.");
+                self.advice = Some(ardutune_core::t!("compass-advice-large-offsets"));
             }
         }
     }

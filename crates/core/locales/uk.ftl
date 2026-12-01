@@ -104,23 +104,23 @@ setup-y-has-two-motors = У Y4 два мотори спереду і два од
 setup-all-motors-have-output = Усі { $n } мотори мають вихід
 setup-servon-function = SERVOn_FUNCTION 33…
 setup-no-output-assigned = Не призначено виходу для { $list }
-setup-set-servon-function-outputs = Задайте SERVOn_FUNCTION на виходах, до яких під'єднані регулятори: 33 для мотора 1, 34 для мотора 2 і так далі.
-setup-dshot-esc-protocol = Протокол регуляторів DShot{ $v1 }
-setup-no-esc-calibration-needed = Калібрування регуляторів не потрібне, і він дає телеметрію обертів.
-setup-analog-esc-protocol-pwm = Аналоговий протокол регуляторів (PWM/OneShot)
-setup-needs-esc-calibration-if = Потрібне калібрування регуляторів. Якщо ваші регулятори підтримують DShot (більшість BLHeli_32/AM32/Bluejay підтримують), DShot600 (MOT_PWM_TYPE = 6) простіший і дає телеметрію обертів.
-setup-esc-protocol-mot-pwm = Протокол регуляторів MOT_PWM_TYPE = { $v }
+setup-set-servon-function-outputs = Задайте SERVOn_FUNCTION на виходах, до яких під'єднані ESC: 33 для мотора 1, 34 для мотора 2 і так далі.
+setup-dshot-esc-protocol = Протокол ESC DShot{ $v1 }
+setup-no-esc-calibration-needed = Калібрування ESC не потрібне, і він дає телеметрію обертів.
+setup-analog-esc-protocol-pwm = Аналоговий протокол ESC (PWM/OneShot)
+setup-needs-esc-calibration-if = Потрібне калібрування ESC. Якщо ваші ESC підтримують DShot (більшість BLHeli_32/AM32/Bluejay підтримують), DShot600 (MOT_PWM_TYPE = 6) простіший і дає телеметрію обертів.
+setup-esc-protocol-mot-pwm = Протокол ESC MOT_PWM_TYPE = { $v }
 setup-armed-spin-below-minimum = Оберти після армінгу ({ $arm }) не нижчі за мінімальні оберти ({ $min })
 setup-mot-spin-arm-must = MOT_SPIN_ARM має бути нижчим за MOT_SPIN_MIN, щоб після армінгу мотори крутились повільніше, ніж на найменшому польотному газі.
 setup-frame-motors = Рама і мотори
 setup-flight-controller-must-know = Польотний контролер має знати схему рами і який вихід керує кожним мотором.
 setup-bidirectional-dshot-outputs = Двонаправлений DShot на виходах { $v1 }
-setup-each-esc-reports-motor = Кожен регулятор передає оберти свого мотора: найкраще джерело для гармонічного режекторного фільтра. На деяких платах потрібна прошивка «-bdshot».
-setup-serial-esc-telemetry = Послідовна телеметрія регуляторів на { $v1 }
-setup-escs-report-rpm-temperature = Регулятори передають оберти, температуру і струм окремим дротом телеметрії.
-setup-no-esc-rpm-telemetry = Немає телеметрії обертів від регуляторів
-setup-servo-blh-bdmask-set = SERVO_BLH_BDMASK задано, але протокол регуляторів не DShot: двонаправленому DShot потрібен MOT_PWM_TYPE 4-7.
-setup-without-rpm-notch-filter = Без обертів режекторний фільтр стежить за газом, а це менш точно. З DShot-регуляторами двонаправлений DShot (SERVO_BLH_BDMASK) дає оберти тим самим дротом.
+setup-each-esc-reports-motor = Кожен ESC передає оберти свого мотора: найкраще джерело для гармонічного режекторного фільтра. На деяких платах потрібна прошивка «-bdshot».
+setup-serial-esc-telemetry = Послідовна телеметрія ESC на { $v1 }
+setup-escs-report-rpm-temperature = ESC передають оберти, температуру і струм окремим дротом телеметрії.
+setup-no-esc-rpm-telemetry = Немає телеметрії обертів від ESC
+setup-servo-blh-bdmask-set = SERVO_BLH_BDMASK задано, але протокол ESC не DShot: двонаправленому DShot потрібен MOT_PWM_TYPE 4-7.
+setup-without-rpm-notch-filter = Без обертів режекторний фільтр стежить за газом, а це менш точно. З DShot ESC двонаправлений DShot (SERVO_BLH_BDMASK) дає оберти тим самим дротом.
 setup-motor-poles = Полюсів мотора: { $v1 }
 setup-must-match-your-motors = Має відповідати вашим моторам (порахуйте магніти на дзвоні; у 5" моторів зазвичай 14), інакше всі оберти будуть хибні.
 setup-hover-throttle-mot-thst = газ висіння (MOT_THST_HOVER)
@@ -129,12 +129,12 @@ setup-harmonic-notch-doesn-t = Гармонічний режекторний ф�
 setup-ref-turns-tracking-off = REF = 0 вимикає стеження в усіх режимах. Задайте INS_HNTCH_REF як { $how } і перезавантажте.
 setup-let-harmonic-notch-follow = Хай гармонічний режекторний фільтр стежить за обертами моторів (діє після перезавантаження)
 setup-harmonic-notch-follows-although = Гармонічний режекторний фільтр стежить за { $v1 }, хоча телеметрія обертів є
-setup-ins-hntch-mode-makes = INS_HNTCH_MODE = 3 змушує його стежити за обертами регуляторів. Потім перевірте фільтри за логом польоту.
-setup-track-motor-rpm-from = Стежити за обертами моторів із телеметрії регуляторів
+setup-ins-hntch-mode-makes = INS_HNTCH_MODE = 3 змушує його стежити за обертами з ESC. Потім перевірте фільтри за логом польоту.
+setup-track-motor-rpm-from = Стежити за обертами моторів із телеметрії ESC
 setup-harmonic-notch-filter-off = Гармонічний режекторний фільтр вимкнено
 setup-enable-ins-hntch-enable = Увімкніть його (INS_HNTCH_ENABLE = 1, перезавантаження) і налаштуйте за логом висіння в аналізі шуму і фільтрів ArduTune.
-setup-esc-telemetry-rpm = Телеметрія регуляторів і оберти
-setup-motor-rpm-lets-notch = Оберти моторів дозволяють режекторному фільтру точно прибирати шум моторів, а телеметрія регуляторів показує мотори, що виходять з ладу.
+setup-esc-telemetry-rpm = Телеметрія ESC і оберти
+setup-motor-rpm-lets-notch = Оберти моторів дозволяють режекторному фільтру точно прибирати шум моторів, а телеметрія ESC показує мотори, що виходять з ладу.
 setup-receiver-signal-present = Сигнал приймача є
 setup-no-receiver-signal = Немає сигналу приймача
 setup-check-receiver-has-power = { $v1 } Перевірте, що приймач має живлення (часто лише з під'єднаною батареєю), забінджений (світлодіод світить постійно) і його TX іде на RX-пад цього порту.
@@ -165,13 +165,13 @@ setup-receiver-rc-input-pad = Приймач на паді RC-входу (жод
 setup-receiver-serialn-protocol = Приймач на { $v1 } (SERIALn_PROTOCOL = 23).
 setup-from-mot-bat-volt = з MOT_BAT_VOLT_MAX/MIN
 setup-what-vehicle-does-own = Що дрон робить сам, коли відмовляє радіозв'язок, батарея або оцінка позиції.
-setup-radio-failsafe-off = Фейлсейф радіо вимкнено
+setup-radio-failsafe-off = Аварійну дію при втраті зв'язку вимкнено
 setup-if-radio-link-lost = Якщо радіозв'язок втрачено, дрон продовжує робити останнє, що йому сказали. FS_THR_ENABLE = 1 повертає додому (або садить без GPS).
 setup-return-home-land-when = Повертатися додому або сідати, коли радіозв'язок втрачено
-setup-throttle-failsafe-value-below = Значення фейлсейфу газу { $fs } не нижче найменшого газу { $min }
-setup-fs-thr-value-must = FS_THR_VALUE має бути щонайменше на 10 нижче RC3_MIN, інакше фейлсейф спрацьовує при опущеному газі. Перекалібруйте пульт або зменште FS_THR_VALUE.
-setup-radio-failsafe = Фейлсейф радіо увімкнено
-setup-ekf-failsafe-off = Фейлсейф EKF вимкнено
+setup-throttle-failsafe-value-below = Значення аварійної дії за газом { $fs } не нижче найменшого газу { $min }
+setup-fs-thr-value-must = FS_THR_VALUE має бути щонайменше на 10 нижче RC3_MIN, інакше аварійна дія спрацьовує при опущеному газі. Перекалібруйте пульт або зменште FS_THR_VALUE.
+setup-radio-failsafe = Аварійну дію при втраті зв'язку увімкнено
+setup-ekf-failsafe-off = Аварійну дію EKF вимкнено
 setup-fs-ekf-action-lands = FS_EKF_ACTION = 1 садить дрон, якщо оцінка позиції стає хибною.
 setup-crash-check-off = Перевірку аварії вимкнено
 setup-fs-crash-check-disarms = FS_CRASH_CHECK = 1 дизармить після аварії, щоб мотори зупинились.
@@ -180,24 +180,24 @@ setup-return-home = повернення додому
 setup-no-action-low-battery = Немає дії при низькому заряді
 setup-low-battery-action-set = Дію при низькому заряді задано, але без порогу
 setup-set-batt-fs-low = Задайте BATT_FS_LOW_ACT (2 = повернення додому, 1 = посадка) і BATT_LOW_VOLT: близько 3,5 В на банку для LiPo, 3,1 В для Li-ion, під навантаженням. Задайте MOT_BAT_VOLT_MAX/MIN для вашої батареї, і ArduTune запропонує значення.
-setup-low-battery-failsafe-set = Фейлсейф низького заряду задано
+setup-low-battery-failsafe-set = Аварійну дію при низькому заряді задано
 setup-battery-s = Батарея: { $cells }S { $v1 } ({ $from })
-setup-suggested-failsafes-pack-low = Рекомендовані фейлсейфи для цієї батареї: низький { $low } В ({ $low_cell } В на банку) → { $rtl_name }, критичний { $crit } В ({ $crit_cell } В на банку) → посадка.
+setup-suggested-failsafes-pack-low = Рекомендовані аварійні дії для цієї батареї: низький { $low } В ({ $low_cell } В на банку) → { $rtl_name }, критичний { $crit } В ({ $crit_cell } В на банку) → посадка.
 setup-isn-t-set = { $v1 } не задано
 setup-v-v-per-cell = { $v1 } = { $v2 } В — це { $per_cell } В на банку: занадто низько для рівня «{ $what }» на { $v3 }
 setup-v-v-per-cell-2 = { $v1 } = { $v2 } В — це { $per_cell } В на банку: спрацює зі справною батареєю
 setup-v-v-per-cell-3 = { $v1 } В ({ $v2 } В на банку) — типово для рівня «{ $what }».
-setup-failsafe-v-per-cell = Фейлсейф «{ $v1 }» на { $v2 } В на банку
+setup-failsafe-v-per-cell = Аварійна дія «{ $v1 }» на { $v2 } В на банку
 setup-level-v-v-per = Рівень «{ $v1 }» на { $v2 } В ({ $per_cell } В на банку)
 setup-nothing-happens-level-warning = На рівні «{ $what }» нічого не відбувається ({ $v1 } = 0, лише попередження)
 setup-makes-vehicle = { $v1 } = { $v2 }: дрон виконує «{ $name }».
 setup-when-battery-reaches-level = { $v1 }, коли батарея досягає рівня «{ $what }»
 setup-no-battery-monitor = Немає монітора батареї
-setup-battery-voltage-isn-t = Напруга батареї не вимірюється, тож фейлсейфу низького заряду немає. Більшість польотних контролерів використовують BATT_MONITOR = 4 (напруга і струм).
+setup-battery-voltage-isn-t = Напруга батареї не вимірюється, тож аварійної дії при низькому заряді немає. Більшість польотних контролерів використовують BATT_MONITOR = 4 (напруга і струм).
 setup-voltage-only = лише напруга
 setup-voltage-current = напруга і струм
 setup-solder-module = модуль, що припаюється
-setup-esc-telemetry = телеметрія регуляторів
+setup-esc-telemetry = телеметрія ESC
 setup-battery-monitor-batt-monitor = Монітор батареї: { $kind } (BATT_MONITOR { $m })
 setup-reads-v = Показує { $v } В
 setup-connect-flight-battery-if = Під'єднайте польотну батарею. Якщо вона під'єднана, неправильний пін напруги або множник (BATT_VOLT_PIN, BATT_VOLT_MULT).
@@ -206,7 +206,7 @@ setup-compare-voltmeter-battery-adjust = Порівняйте з вольтме�
 setup-battery-capacity-set = Ємність батареї не задано
 setup-set-batt-capacity-mah = Задайте BATT_CAPACITY (мА·год), щоб показувався залишок ємності.
 setup-battery-monitor = Монітор батареї
-setup-battery-voltage-drives-low = Напруга батареї керує фейлсейфом низького заряду і підказує, коли сідати.
+setup-battery-voltage-drives-low = Напруга батареї запускає аварійну дію при низькому заряді і підказує, коли сідати.
 setup-calibrated-accelerometers-compass-give = Відкалібровані акселерометри і компас дають правильне положення і курс.
 setup-accelerometer-calibrated = Акселерометр не відкалібровано
 setup-calibrate-accelerometer-page-six = Відкалібруйте його на сторінці Акселерометр (шість положень), перше — з дроном на рівній поверхні.
@@ -256,8 +256,8 @@ setup-filter-pid-tuning-work = Налаштування фільтрів і PID 
 ## battery.rs
 
 battery-pack-s-capacity-mah = Ємність батареї, { $mah } мА·год: для оцінки залишку
-battery-low-battery-failsafe-quarter = Фейлсейф низького заряду, коли лишається чверть батареї ({ $low } мА·год), на додачу до напруги
-battery-critical-failsafe-pack-mah = Критичний фейлсейф, коли лишається 15% батареї ({ $crit } мА·год)
+battery-low-battery-failsafe-quarter = Аварійна дія при низькому заряді, коли лишається чверть батареї ({ $low } мА·год), на додачу до напруги
+battery-critical-failsafe-pack-mah = Критична аварійна дія, коли лишається 15% батареї ({ $crit } мА·год)
 battery-vehicle-has-no-batt = У цього дрона немає BATT_VOLT_MULT: його монітор батареї не має множника напруги.
 battery-vehicle-reads-no-voltage = Дрон не бачить напруги: спершу під'єднайте польотну батарею.
 battery-v-measured-against-v = Виміряно { $measured } В проти { $reported } В на дроні — забагато для множника: перевірте кількість банок і вольтметр.
@@ -287,3 +287,365 @@ readiness-raw-log = Писати основний гіроскоп до і пі�
 readiness-batch-off = Пакетний семплер вимкнено: замість нього використовується запис сирого IMU
 readiness-batch-first-imu = Пакетний запис першого IMU для аналізу шуму
 readiness-batch-pre-post = Записувати гіроскоп до і після фільтрації
+
+## config.rs
+
+config-set = Не задано
+config-x-props = X (пропи всередину)
+config-h-x-props-out = H (X, пропи назовні)
+config-betaflight-x-props = BetaFlight X (пропи всередину)
+config-betaflight-x-reversed-props = BetaFlight X reversed (пропи назовні)
+config-props-front-motors-spin = Пропи всередину: передні мотори вгорі обертаються назустріч один одному. Пропи назовні: один від одного. Перевірка моторів це підтвердить.
+config-esc-protocol = Протокол ESC
+config-dshot-current-blheli-am = DShot600 для сучасних ESC з BLHeli_32, AM32 і Bluejay; Normal PWM для старіших.
+config-esc-firmware = Прошивка ESC
+config-lets-ardupilot-reverse-motors = Дозволяє ArduPilot програмно змінювати напрямок моторів і читати розширену телеметрію (EDT).
+config-motor-outputs = Увімкнено, виходи моторів { $v1 }
+config-bidirectional-dshot = Двонаправлений DShot
+config-escs-report-rpm-signal = ESC передають оберти сигнальним дротом, тож фільтр шуму стежить за швидкістю моторів. Потрібна прошивка ESC, що це підтримує (Bluejay, BLHeli_32, AM32).
+config-motor-poles = Полюси мотора
+config-count-magnets-bell-most = Порахуйте магніти в дзвоні: 14 у більшості 5-дюймових моторів, 12 у багатьох малих, 24-28 у великих. Хибна кількість полюсів дає хибні оберти.
+config-spin-when-armed = Оберти після армінгу
+config-throttle-motors-idle-once = Газ, на якому мотори крутяться одразу після армінгу. Має бути нижчим за Мінімальні оберти.
+config-spin-minimum = Мінімальні оберти
+config-lowest-throttle-flight-high = Найменший газ у польоті: достатній, щоб жоден мотор не зупинявся і не заїкався. Приблизно на 0,03 вище Обертів після армінгу.
+config-esc-passthrough = ESC passthrough
+config-motor-outputs-2 = Увімкнено для виходів моторів
+config-lets-esc-configuration-tools = Дозволяє програмам налаштування ESC (AM32 Configurator, esc-configurator.com для Bluejay, BLHeliSuite32) зв'язуватися з ESC через польотний контролер. Потрібен DShot.
+config-passthrough-connection = З'єднання для passthrough
+config-console-usb-port-telemetry = Console — це USB-порт. Канал MAVLink радіомодема телеметрії — лише якщо налаштовуєте ESC через радіо.
+config-board-orientation = Орієнтація плати
+config-how-flight-controller-mounted = Як встановлено польотний контролер: None, коли його стрілка дивиться вперед і він не перевернутий. Після зміни перекалібруйте акселерометр.
+config-battery-monitor = Монітор батареї
+config-analog-voltage-current-most = Analog Voltage and Current для більшості польотних контролерів із датчиком струму.
+config-escs-motors = ESC і мотори
+config-esc-configuration = Налаштування ESC
+config-frame-isn-t-set = Раму не задано
+config-choose-frame-layout-write = Виберіть раму і її схему, запишіть і перезавантажте. Без цього армінг неможливий.
+config-layout-y-quad = Схема Y4 на квадрокоптері
+config-y-has-two-motors = У Y4 два мотори спереду і два один над одним ззаду. Для квадрокоптера з чотирма променями виберіть X або BetaFlight X (пропи всередину), або H чи BetaFlight X reversed (пропи назовні).
+config-only-motors-have-output = Лише { $have } з { $n } моторів мають вихід
+config-set-servon-function-outputs = Задайте SERVOn_FUNCTION на виходах, до яких під'єднані ESC (33 для мотора 1, 34 для мотора 2…); потім перевірка моторів перевірить порядок.
+config-bidirectional-dshot-without-dshot = Двонаправлений DShot увімкнено без DShot
+config-only-works-dshot-protocol = Він працює лише з протоколом DShot: виберіть DShot300 або DShot600, або вимкніть його.
+config-bidirectional-dshot-covers-outputs = Двонаправлений DShot охоплює виходи { $v1 }, але мотори на { $v2 }
+config-every-motor-output-should = Кожен вихід мотора має передавати оберти, інакше фільтр шуму стежить лише за частиною моторів.
+config-esc-firmware-set = Прошивку ESC не задано
+config-set-ardupilot-can-reverse = Коли її задано, ArduPilot може програмно змінювати напрямок моторів (без перепаювання) і читати розширену телеметрію.
+config-esc-passthrough-without-dshot = ESC passthrough увімкнено без DShot
+config-esc-configuration-tools-only = Програми налаштування ESC дістаються до ESC, лише коли польотний контролер керує ними через DShot.
+config-spin-when-armed-isn = Оберти після армінгу ({ $arm }) не нижчі за Мінімальні оберти ({ $min })
+config-ardupilot-refuses-arm-keep = ArduPilot відмовляється армитися. Тримайте Мінімальні оберти приблизно на 0,03 вище Обертів після армінгу.
+config-no-battery-monitor = Немає монітора батареї
+config-without-there-s-no = Без нього немає напруги батареї, аварійної дії при низькому заряді і компенсації тяги за напругою. Більшість польотних контролерів вимірюють напругу і струм.
+config-battery-capacity-set = Ємність батареї не задано
+config-set-pack-s-capacity = Задайте ємність батареї, щоб працювали залишок у відсотках і аварійна дія за ємністю.
+config-off = Вимкнено
+config-capacity = Ємність
+config-group-frame = Рама
+config-group-board = Плата
+config-group-battery = Батарея
+
+## serial.rs
+
+serial-gps-receiver-ardupilot-finds = Приймач GPS (ArduPilot сам визначає його швидкість)
+serial-expresslrs-receiver = Приймач ExpressLRS
+serial-crsf-kbaud-link-quality = CRSF на 420 кбод, якість зв'язку як RSSI, без повідомлень про режим на пульт
+serial-tbs-crossfire-tracer-receiver = Приймач TBS Crossfire / Tracer
+serial-crsf-link-quality-rssi = CRSF, якість зв'язку як RSSI
+serial-digital-video-osd = OSD цифрового відео
+serial-dji-o-o-walksnail = DJI O3/O4, Walksnail або HDZero: OSD через MSP DisplayPort
+serial-esc-telemetry = Телеметрія ESC
+serial-blheli-am-telemetry-wire = Дріт телеметрії BLHeli/AM32: оберти, струм, температура
+serial-telemetry-radio = Радіомодем телеметрії
+serial-sik-rfd-radio-mavlink = Радіомодем SiK або RFD900: MAVLink на 57600
+serial-mavlink = MAVLink 115200
+serial-wifi-bridge-elrs-backpack = WiFi-міст, ELRS backpack або бортовий комп'ютер
+serial-turn-port-off = Вимкнути порт
+serial-receiver-signal = приймач: сигнал є
+serial-receiver-no-signal = приймач: немає сигналу
+serial-receiving-sending = отримує { $v1 }, надсилає { $v2 }
+serial-receiver-rc-input = Приймач (RC-вхід)
+serial-rc-input = RC-вхід
+serial-displayport-osd = DisplayPort OSD
+serial-dji-fpv = DJI FPV
+serial-set = { $what } задано на { $v1 }
+serial-only-one-port-can = Таке може бути лише на одному порту. Вимкніть його на портах, де нічого такого не під'єднано.
+serial-no-port-set-gps = Жоден порт не задано для GPS
+serial-gps-turned-but-no = GPS увімкнено, але жоден послідовний порт його не слухає. Виберіть порт, до якого він під'єднаний, і налаштуйте його як GPS.
+serial-gps = GPS
+serial-receiver = приймач
+serial-nothing-arrives-serial = На SERIAL{ $v1 } ({ $what }) нічого не надходить
+serial-serial-receives-no-data = SERIAL{ $v1 }{ $v2 } не отримує даних. Перевірте, що { $what } має живлення і його TX іде на RX-пад цього порту на польотному контролері (TX до RX, RX до TX), або що він не під'єднаний до іншого порту.
+serial-data-arrives-serial-which = На SERIAL{ $v1 } надходять дані, хоча його вимкнено
+serial-something-sends-if-you = Щось надсилає на нього { $v1 }. Якщо ви під'єднали туди пристрій, налаштуйте порт для нього.
+serial-board-has-no-serial = Ця плата не має SERIAL{ $n }.
+serial-serial-usb-port-only = SERIAL0 — це USB-порт: він працює лише з MAVLink.
+serial-rc-input-from-receiver = RC-вхід від приймача
+serial-displayport-osd-2 = DisplayPort OSD
+serial-esc-telemetry-2 = Телеметрія ESC
+serial-mavlink-telemetry-radio = MAVLink для радіомодема телеметрії
+serial-unknown-setup = Невідоме налаштування «{ $id }».
+serial-serial-already-has-set = Це вже є на SERIAL{ $other }: спершу задайте тому порту щось інше (або «Нічого»).
+serial-serial-does = SERIAL{ $n }: { $what }
+serial-serial = SERIAL{ $n } на { $v1 }
+serial-standard-wiring-inverted-tx = Стандартне підключення: без інверсії, TX і RX не переставлені
+serial-turn-gps-type-detected = Увімкнути GPS, тип визначається автоматично
+serial-signal-strength-from-receiver = Рівень сигналу з якості зв'язку приймача
+serial-expresslrs-kbaud-no-crsf = ExpressLRS: 420 кбод, без повідомлень про режим через CRSF
+serial-osd-drawn-video-system = OSD малює відеосистема (MSP DisplayPort)
+serial-nothing = Нічого
+serial-nothing-lower = нічого
+
+## gps.rs
+
+gps-rtk-float = RTK float
+gps-rtk-fixed = RTK fixed
+gps-receiver-default = типові для приймача
+gps-gps-off = GPS вимкнено ({ $v1 } = 0)
+gps-without-gps-only-stabilize = Без GPS працюють лише Stabilize, AltHold та інші режими, яким не потрібна позиція, і немає повернення додому. Якщо його вимкнули через підміну сигналу, увімкніть знову там, де GPS можна довіряти.
+gps-turn-gps-type-detected = Увімкнути GPS, тип визначається автоматично (після перезавантаження)
+gps-no-serial-port-set = Жоден послідовний порт не задано для GPS: налаштуйте порт, до якого під'єднано GPS, як GPS (Послідовні порти), потім перезавантажте.
+gps-nothing-answers-check-wiring = Ніщо не відповідає{ $v1 }. Перевірте підключення (TX GPS до RX польотного контролера, RX до TX, 5 В і земля) і що GPS має живлення: його світлодіод зазвичай блимає. ArduPilot сам визначає швидкість.
+gps-gps-isn-t-detected = GPS { $n } не виявлено
+gps-gps-uses-only-one = GPS { $n } використовує лише одну супутникову систему ({ $v1 } супутників)
+gps-more-systems-galileo-beidou = Більше систем (Galileo, BeiDou, ГЛОНАСС) дають більше супутників і стабільнішу позицію. Якщо залишити вибір приймачу, він використає свої типові налаштування — кілька систем на сучасних модулях u-blox.
+gps-use-receiver-s-default = Використовувати типові супутникові системи приймача
+gps-puts = {" "}і показує його в { $la }, { $lo }
+gps-gps-says-vehicle-moves = GPS каже, що дрон рухається зі швидкістю { $v1 } м/с, хоча він стоїть: підміна або несправність
+gps-gps-reports-m-s = GPS повідомляє { $v1 } м/с{ $at }. Якщо дрон не там, приймач отримує підроблені супутникові сигнали. EKF нахиляє оцінку положення, щоб пояснити хибну швидкість, у кожному польотному режимі: так не літайте. Щоб літати тут, вимкніть GPS (нижче), перезавантажте і літайте в Stabilize або AltHold, або винесіть GPS на перемикач.
+gps-gps-puts-vehicle-km = GPS показує дрон за { $km } км від місця, де його бачили востаннє
+gps-gps-was-trusted-now = { $v1 } GPS довіряли в { $v2 }, { $v3 }; тепер він каже { $la }, { $lo }. Якщо ви туди не їздили, GPS підмінено: вимкніть його або винесіть на перемикач. Якщо дрон справді тут, скажіть про це, і ArduTune запам'ятає нове місце.
+gps-hdop-above-ardupilot-asks = HDOP { $v1 } вищий за { $hdop_good }, якого вимагає ArduPilot
+gps-arming-position-modes-loiter = Армінг у режимах з позицією (Loiter, PosHold, RTL, Auto) заборонено, доки він не знизиться. Зачекайте на більше супутників, з чистим видом на небо.
+gps-position-accuracy-m = Точність позиції { $v1 } м
+gps-position-modes-drift-inaccurate = З неточним GPS режими з позицією дрейфують. Дайте йому кілька хвилин і чисте небо.
+gps-no-d-fix-after = Немає 3D-фіксу після п'яти хвилин
+gps-waiting-d-fix = Чекаємо на 3D-фікс
+gps-outdoors-clear-sky-fix = Надворі з чистим небом фікс займає хвилину-дві. Перевірте, що GPS бачить небо (не під карбоном і не біля відеопередавача) і що ввімкнено потрібні супутникові системи.
+gps-usually-under-minute-outdoors = Зазвичай менше хвилини надворі з чистим небом; холодний старт може тривати кілька хвилин. У приміщенні фіксу не буде.
+gps-horizontal-position = Горизонтальна позиція
+gps-ekf-reports-gps-glitch = EKF повідомляє про збій GPS
+gps-gps-position-jumped-away = Позиція GPS стрибнула від місця, де її очікував EKF, тож EKF поки що перестав їй довіряти. Часто це багатопроменеве відбиття біля будівель або завади; повторні збої на нерухомому дроні вказують на підміну сигналу або погане розташування антени.
+gps-ekf-rejects-gps = EKF відкидає GPS { $v1 }
+gps-test-ratio-above-gps = Його тестове співвідношення понад 1: GPS не узгоджується з іншими датчиками. На нерухомому дроні це означає несправний або підмінений GPS.
+gps-ardupilot-doesn-t-configure = ArduPilot не налаштовує GPS (GPS_AUTO_CONFIG = 0)
+gps-update-rate-satellite-systems = Тоді частота оновлення і супутникові системи нижче беруться із власних збережених налаштувань приймача, а не з цих параметрів.
+gps-receiver-type = Тип приймача
+gps-satellite-systems = Супутникові системи
+gps-update-rate = Частота оновлення
+gps-antenna-offset-forward = Зміщення антени вперед
+gps-antenna-offset-right = Зміщення антени вправо
+gps-antenna-offset-down = Зміщення антени вниз
+gps-ardupilot-configures-receiver = ArduPilot налаштовує приймач
+gps-hdop-arm-position-modes = HDOP для армінгу в режимах з позицією
+gps-two-gps = З двома GPS
+gps-main-gps = Основний GPS
+gps-fix-none = немає GPS
+gps-fix-no-fix = немає фіксу
+gps-fix-2d = 2D-фікс
+gps-fix-3d = 3D-фікс
+gps-fix-other = фікс
+gps-ratio-velocity = Швидкість
+gps-ratio-height = Висота
+gps-ratio-compass = Компас
+gps-group-general = Загальні
+
+## motors.rs
+
+motors-vehicle-has-no-frame = У цього дрона немає FRAME_TYPE.
+motors-ardutune-only-switches-between = ArduTune перемикає лише між схемою та її оберненою версією (FRAME_TYPE { $now } не має такої як { $frame_type }).
+motors-matches-motors-turn-other = { $name }: відповідає моторам, що обертаються в інший бік (діє після перезавантаження)
+motors-spin-cw = за годинниковою
+motors-spin-ccw = проти годинникової
+motors-front = спереду
+motors-front-right = спереду праворуч
+motors-right = праворуч
+motors-back = ззаду
+motors-left = ліворуч
+motors-back-right = ззаду праворуч
+motors-back-left = ззаду ліворуч
+motors-front-left = спереду ліворуч
+motors-set-frame-class-quad = Спершу задайте FRAME_CLASS (1 = квадрокоптер) і FRAME_TYPE, потім перезавантажте.
+motors-frame-type-y-two = FRAME_TYPE 19 — це Y4: два мотори спереду і два один над одним ззаду, з іншим міксуванням, ніж у X. Квадрокоптер із чотирма променями з такою схемою може перекинутися або закрутитися на зльоті. Попередні версії ArduTune помилково пропонували 19 як «BetaFlight X reversed»: насправді це 18. Перемкніть на тип рами, що відповідає вашому квадрокоптеру, перезавантажте і знову перевірте мотори.
+motors-ardutune-knows-expected-motor = ArduTune знає очікувану схему моторів лише для квадрокоптерів.
+motors-expected-results-motor-tests = Очікувані результати для { $n } перевірок моторів.
+motors-nothing-spun-test = На перевірці { $v1 } нічого не оберталося
+motors-check-battery-connected-escs = Перевірте, що під'єднано батарею (вона потрібна ESC), сигнальний дріт ESC і що вихід має функцію мотора (SERVOn_FUNCTION). Потім перевірте знову.
+motors-result-names-motor-position = Результат називає положення мотора, якого немає.
+motors-two-tests-spun-motor = Дві перевірки крутили мотор «{ $v1 }»
+motors-each-test-spins-one = Кожна перевірка крутить один мотор, тож одна з відповідей хибна. Перевірте ще раз і уважно дивіться.
+motors-motor-has-no-output = Мотору { $v1 } не призначено виходу (SERVOn_FUNCTION { $v2 }).
+motors-test-spun-motor-instead = Перевірка { $v1 } крутила мотор «{ $v2 }» замість «{ $v3 }»
+motors-output-wired-motor-should = Вихід { $output } під'єднано до мотора «{ $v1 }»: він має керувати мотором { $v2 } (SERVO{ $output }_FUNCTION = { $v3 }).
+motors-motor-spins-should-spin = Мотор «{ $v1 }» обертається { $v2 }, а має { $v3 }
+motors-reverse-software-output-servo = Змініть напрямок програмно (вихід { $output } у SERVO_BLH_RVMASK) або поміняйте місцями будь-які два з трьох дротів мотора.
+motors-swap-any-two-three = Поміняйте місцями будь-які два з трьох дротів мотора або змініть напрямок у конфігураторі ESC.
+motors-direction-motor-recorded = Напрямок мотора «{ $v1 }» не вказано
+motors-output-drives-motor-motor = Вихід { $output } керує мотором у положенні мотора { $motor }
+motors-every-motor-turns-other = Усі мотори обертаються в інший бік: це { $name }
+motors-frame-type-so-ardupilot = FRAME_TYPE дорівнює { $v1 } ({ $v2 }), тож ArduPilot керуватиме рисканням навпаки і дрон закрутиться на зльоті. Задайте FRAME_TYPE = { $to } і перезавантажте. Якщо ви хотіли інший напрямок, натомість змініть напрямок усіх чотирьох моторів і переверніть пропелери.
+motors-matches-way-motors-turn = { $name }: відповідає напрямку обертання моторів (діє після перезавантаження)
+motors-reverse-motor-output-takes = Змінити напрямок мотора на виході { $list } (діє після перезавантаження)
+motors-every-motor-right-place = Кожен мотор на своєму місці й обертається в правильний бік
+motors-fit-propellers-match-each = Встановіть пропелери відповідно: передній край кожного пропелера (вищий бік) іде в напрямку обертання його мотора. Неправильний пропелер жене повітря вгору.
+motors-ardutune-can-fix-software = ArduTune може виправити це програмно
+motors-run-motor-test-again = { $names }. Потім знову перевірте мотори для підтвердження.
+
+## rc.rs
+
+rc-pos-mode-switch = режим перемикача режимів
+rc-pos-keep = без змін
+rc-pos-off = вимк.
+rc-pos-disarm = дизармити
+rc-pos-arm = заармити
+rc-pos-arm-airmode = заармити, AirMode увімк.
+rc-pos-motors-allowed = мотори дозволено
+rc-pos-motors-stopped = мотори зупинено
+rc-pos-gps-on = GPS увімк.
+rc-pos-gps-off = GPS вимк.
+rc-pos-fence-off = геозону вимк.
+rc-pos-fence-on = геозону увімк.
+rc-pos-release = відпустити
+rc-pos-grab = захопити
+rc-pos-photo = зробити фото
+rc-pos-parachute-off = парашут вимк.
+rc-pos-parachute-armed = парашут готовий
+rc-pos-parachute-release = випустити парашут
+rc-pos-sources-1 = набір джерел 1
+rc-pos-sources-2 = набір джерел 2
+rc-pos-sources-3 = набір джерел 3
+rc-knob-s-lowest-value = Найменше значення крутилки має бути нижчим за найбільше.
+rc-firmware-has-no-transmitter = Ця прошивка не має налаштування з пульта (TUNE).
+rc-channel-already-tuning-knob = Канал { $other } уже є крутилкою налаштування: спершу приберіть її там.
+rc-knob-tunes = Крутилка налаштовує { $name }
+rc-value-knob-all-way = Значення з крутилкою повністю внизу
+rc-value-knob-all-way-2 = Значення з крутилкою повністю вгорі
+rc-flight-mode = Польотний режим
+rc-radio-failsafe-value-s = Значення аварійної дії радіо ({ $fs } µs) не нижче найменшого газу ({ $min } µs)
+rc-failsafe-would-trigger-throttle = Аварійна дія спрацює при опущеному газі. Задайте FS_THR_VALUE приблизно на 10 µs нижче мінімуму газу або перекалібруйте.
+rc-radio-isn-t-calibrated = Пульт не відкалібровано
+rc-sticks-still-have-default = Стіки досі мають типовий діапазон 1100-1900 µs: відкалібруйте пульт нижче.
+rc-channel-didn-t-move = Канал { $v1 } не пройшов увесь діапазон: проведіть кожен стік до всіх його країв і спробуйте ще раз.
+rc-channel-lowest = Канал { $ch }: найменше
+rc-channel-highest = Канал { $ch }: найбільше
+rc-channel-centre = Канал { $ch }: центр
+rc-radio-failsafe-below-new = Аварійна дія радіо нижче нового найменшого газу
+
+## switch.rs
+switch-pos-up = угорі
+switch-pos-down = унизу
+
+switch-channel-doesn-t-exist = Каналу { $ch } немає: ArduPilot читає канали 1-16.
+switch-channel-stick-roll-pitch = Канал { $ch } — це стік (крен, тангаж, газ або рискання).
+switch-channel-selects-flight-mode = Канал { $ch } вибирає польотний режим (FLTMODE_CH).
+switch-vehicle-has-no-rc = У цього дрона немає RC{ $ch }_OPTION.
+switch-channel-already-does-rc = Канал { $ch } уже виконує «{ $v1 }» (RC{ $ch }_OPTION = { $o }).
+switch-no-radio-input-turn = Немає сигналу з пульта: увімкніть пульт (і приймач: на багатьох платах він живиться лише від батареї).
+switch-no-switch-moved-flip = Жоден перемикач не рухався. Кілька разів перемкніть перемикач з краю в край, поки ArduTune стежить.
+switch-choose-another-switch = { $why } Виберіть інший перемикач.
+switch-several-channels-moved-flip = Рухалися кілька каналів ({ $v1 }): перемикайте лише один перемикач.
+switch-vehicle-has-no-rc-2 = У цього дрона немає RC{ $ch }_OPTION.
+switch-channel-no-longer-does = Канал { $ch } більше не виконує «{ $v1 }»
+switch-channel-turns-gps-off = Канал { $ch } вимикає GPS угорі й вмикає внизу
+switch-channel = Канал { $ch }: { $v1 }
+switch-two-positions-need-two = Двом положенням потрібні два різні канали.
+switch-switch-channel-high = Перемикач { $pos } (канал { $ch } угорі): { $v1 }
+
+## arming.rs sensors
+arming-sensor-gyro = гіроскоп
+arming-sensor-accelerometer = акселерометр
+arming-sensor-compass = компас
+arming-sensor-barometer = барометр
+arming-sensor-gps = GPS
+arming-sensor-motors = виходи моторів
+arming-sensor-rc = RC-приймач
+arming-sensor-gyro2 = другий гіроскоп
+arming-sensor-accel2 = другий акселерометр
+arming-sensor-compass2 = другий компас
+arming-sensor-ahrs = оцінка положення (AHRS)
+arming-sensor-logging = запис логів
+arming-sensor-battery = батарея
+arming-sensor-proximity = датчик відстані
+
+## arming.rs
+
+arming-no-rc-receiver-signal = Немає сигналу RC-приймача
+arming-power-receiver-many-boards = Подайте живлення на приймач (на багатьох платах він живиться лише від батареї), перевірте, що він забінджений (світлодіод світить постійно) і що його TX іде на RX-пад послідовного порту, заданого як RC-вхід (SERIALn_PROTOCOL = 23).
+arming-arming-which-needs-gps = Армінг у { $v1 }, якому потрібна позиція GPS
+arming-switch-stabilize-althold-arm = Перемкніться на Stabilize або AltHold, щоб армитися без фіксу GPS.
+arming-most-likely-caused-false = Найімовірніше, це через хибні дані GPS (див. вище): нічого не перекалібровуйте через це. Коли GPS буде в порядку (або вимкнений) і дрон перезавантажено, перевірте знову. { $v1 }
+arming-compass-reading-doesn-t = Показ компаса не відповідає магнітному полю Землі тут
+arming-two-attitude-estimates-disagree = Дві оцінки положення не збігаються
+arming-accelerometer-gyro-check-failed = Перевірка акселерометра або гіроскопа не пройшла
+arming-flight-controller-thinks-radio = Польотний контролер вважає, що триває калібрування пульта
+arming-radio-check-failed = Перевірка пульта не пройшла
+arming-logging-sd-card-failed = Запис логів на SD-карту не працює
+arming-no-usable-gps-position = Немає придатної позиції GPS
+arming-battery-check-failed = Перевірка батареї не пройшла
+arming-safety-switch-4 = Кнопку безпеки не натиснуто
+arming-motor-frame-setup-check = Перевірка налаштування моторів або рами не пройшла
+arming-throttle-check-failed = Перевірка газу не пройшла
+arming-compass-orient-so-gps = {" "}COMPASS_ORIENT дорівнює 0, тож стрілка модуля GPS/компаса має дивитися вперед.
+arming-compass-orient-check-matches = {" "}COMPASS_ORIENT дорівнює { $o }; перевірте, що це відповідає встановленню компаса.
+arming-reboot-vehicle-level-still = Перезавантажте з дроном на рівній поверхні й нерухомим. Поганий компас теж може нахиляти оцінку положення EKF, тож спершу виправте проблеми з компасом. Якщо не минає, відкалібруйте акселерометри.
+arming-calibrate-accelerometers-vehicle-level = Відкалібруйте акселерометри (на кроці рівня дрон має стояти рівно) і перезавантажте. Помилки «Inconsistent», що лишаються після цього, вказують на несправний IMU або сильну вібрацію на столі.
+arming-close-any-ground-station = Закрийте сторінку калібрування пульта в наземній станції (Mission Planner, QGroundControl), потім перезавантажте польотний контролер.
+arming-calibrate-radio-ground-station = Відкалібруйте пульт у наземній станції і перевірте, що значення аварійної дії за газом (FS_THR_VALUE) нижче найменшого газу, який надсилає ваш пульт.
+arming-insert-sd-card-formatted = Вставте SD-карту, відформатовану у FAT32 (найнадійніше 32 ГБ або менше), і перезавантажте: карта визначається лише при ввімкненні. Якщо все одно не працює, спробуйте іншу карту.
+arming-connect-flight-battery-if = Під'єднайте польотну батарею. Якщо вона під'єднана й заряджена, перевірте монітор батареї (BATT_MONITOR, калібрування напруги) і напругу армінгу (BATT_ARM_VOLT).
+arming-press-safety-switch-gps = Натисніть кнопку безпеки на GPS, доки її світлодіод не світитиме постійно, або вимкніть кнопку через BRD_SAFETY_DEFLT = 0, якщо її немає.
+arming-check-frame-class-frame = Перевірте FRAME_CLASS і FRAME_TYPE, виходи моторів (SERVOn_FUNCTION) і протокол ESC (MOT_PWM_TYPE).
+arming-put-throttle-stick-all = Перед армінгом опустіть стік газу повністю донизу.
+arming-see-ardupilot-s-pre = Пошукайте це повідомлення в документації ArduPilot про перевірки перед армінгом.
+arming-rtk-float = RTK float
+arming-rtk-fixed = RTK fixed
+arming-serial-baud = SERIAL{ $n } ({ $v1 } бод)
+arming-towards = {" "}у напрямку { $c }°
+arming-puts-m-altitude = {" "}і показує його в { $lat }, { $lon }, на висоті { $alt } м
+arming-gps-says-vehicle-moving = GPS каже, що дрон рухається зі швидкістю { $speed } м/с, хоча він стоїть: GPS підмінено або він несправний
+arming-turn-gps-off-ekf = Вимкнути GPS: EKF перестане використовувати його хибні позицію і швидкість (після перезавантаження)
+arming-land-when-radio-link = Сідати при втраті радіозв'язку (повернення додому потребує GPS)
+arming-land-battery-return-home = Сідати при рівні батареї «{ $what }» (повернення додому потребує GPS)
+arming-gps-turned-off-gps = GPS вимкнено (GPS1_TYPE = 0)
+arming-set-gps-type-gps = Задайте GPS1_TYPE (GPS_TYPE до версії 4.6) = 1 (авто) і перезавантажте.
+arming-no-serial-port-set = Жоден послідовний порт не налаштовано для GPS
+arming-find-which-serialn-your = З'ясуйте, до якого SERIALn під'єднано GPS (документація плати зіставляє пади UART з номерами SERIAL), задайте SERIALn_PROTOCOL = 5 і перезавантажте.
+arming-check-can-wiring-can = Перевірте підключення CAN і що порт CAN увімкнено для DroneCAN (CAN_P1_DRIVER = 1, CAN_D1_PROTOCOL = 1), потім перезавантажте.
+arming-no-gps-detected = GPS не виявлено{ $on }
+arming-on-ports = {" "}на { $ports }
+arming-common-causes-indoors-under = Поширені причини: у приміщенні чи під дахом, модуль щойно ввімкнено (перший фікс може тривати кілька хвилин, довше після зберігання або далекої поїздки), або завади від відеопередавача, пристроїв USB 3 чи самого польотного контролера: спробуйте з вимкненим VTX і піднявши GPS подалі від іншої електроніки.
+arming-gps-connected-but-sees = GPS під'єднано, але він не бачить супутників
+arming-go-outside-clear-view = Вийдіть надвір, де видно небо, і зачекайте кілька хвилин. { $interference }
+arming-gps-sees-satellite-but = { $sats ->
+    [one] GPS бачить { $sats } супутник, але фіксу ще немає
+    [few] GPS бачить { $sats } супутники, але фіксу ще немає
+   *[other] GPS бачить { $sats } супутників, але фіксу ще немає
+}
+arming-wait-clear-view-sky = Зачекайте там, де видно небо. { $interference }
+arming-only-d-fix = Лише 2D-фікс
+arming-d-fix-needs-more = Для 3D-фіксу потрібно більше супутників. { $interference }
+arming-fix-accurate-enough-yet = Фікс ще недостатньо точний (HDOP { $v1 })
+arming-ardupilot-wants-hdop-below = ArduPilot вимагає HDOP нижче { $v1 } (GPS_HDOP_GOOD). Зачекайте ще трохи там, де видно небо.
+arming-gps-has-fix-but = GPS має фікс, але оцінка позиції ще не готова
+arming-wait-minute-ekf-settle = Зачекайте хвилину, поки EKF стабілізується. Якщо є проблема з компасом, спершу виправте її.
+arming-throttle-input-s-below = Газ ({ $thr } µs) нижчий за значення аварійної дії
+arming-recalibrate-radio-lower-fs = Перекалібруйте пульт або зменште FS_THR_VALUE нижче найменшого газу вашого пульта.
+arming-throttle-isn-t-bottom = Газ не внизу ({ $thr } µs, мінімум { $min })
+arming-put-throttle-stick-all-2 = Для армінгу опустіть стік газу повністю донизу. Якщо він унизу, перекалібруйте пульт.
+arming-reported-unhealthy = Несправні за звітом: { $v1 }
+arming-these-usually-match-problems = Зазвичай це ті самі проблеми, що й вище; виправлення їх прибирає й ці.
+arming-now-switch-off-again = {" "}Зараз він увімкнений: вимкніть і ввімкніть знову, бо армінгу потрібна зміна положення.
+arming-off-now = {" "}Зараз він вимкнений.
+arming-arm-switch-channel-flip = Перемикач армінгу на каналі { $ch }: перемкніть його знизу вгору.{ $position }
+arming-sticks-throttle-down-yaw = Стіки: газ донизу і рискання вправо на 2 с (дизарм перемикачем або з наземної станції).
+arming-sticks-throttle-down-yaw-2 = Стіки: газ донизу і рискання вправо на 2 с для армінгу, рискання вліво для дизарму.
+arming-no-arm-switch-stick = Немає ні перемикача армінгу, ні армінгу стіками: армтеся з наземної станції.
+
+## Поради калібрування компаса (крейт link)
+compass-advice-fit = Показання не лягли на правильну сферу: зазвичай поруч метал або дроти під струмом, або дрон не обертали в усіх напрямках. Відійдіть від сталі, столів і автомобілів і спробуйте ще раз, повільно.
+compass-advice-radius = Виміряна сила поля не відповідає вашому місцю: сильні завади (дроти батареї, мотори, сталь поруч) або несправний компас. Калібруйте подалі від металу; якщо не минає, відсуньте компас від силових дротів.
+compass-advice-orientation = Схоже, компас встановлено під іншим кутом, ніж каже COMPASS_ORIENT. Перевірте, що стрілка модуля GPS/компаса дивиться вперед, або дозвольте ArduPilot визначити це (COMPASS_AUTO_ROT = 2) і відкалібруйте знову.
+compass-advice-offsets = Зміщення завеликі: щось магнітне розташоване близько до компаса. Відсуньте компас від батареї, силових дротів і моторів.
+compass-advice-scaling = Осі масштабуються дуже по-різному: зазвичай через завади під час калібрування. Спробуйте ще раз подалі від металу.
+compass-advice-large-offsets = Відкалібровано, але зміщення великі (понад 600): магнітна деталь або силовий дріт розташовані близько до компаса і можуть заважати в польоті, коли змінюється струм.

@@ -992,7 +992,7 @@ fn compass_cal(conn: &str) -> Result<()> {
         let fit = c.fitness.map(|f| format!(", fitness {f:.1}")).unwrap_or_default();
         let ofs = c.offsets.map(|o| format!(", offsets {:.0} {:.0} {:.0}", o[0], o[1], o[2])).unwrap_or_default();
         println!("Compass {}: {}{fit}{ofs}", c.id + 1, c.status);
-        if let Some(a) = c.advice {
+        if let Some(a) = &c.advice {
             println!("  {a}");
         }
     }

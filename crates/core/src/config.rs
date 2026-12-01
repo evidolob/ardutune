@@ -48,20 +48,13 @@ pub fn view(param: impl Fn(&str) -> Option<f64>) -> View {
 
     let mut frame = Vec::new();
     // Multirotor classes; helicopters and scripting frames are set up elsewhere.
-    let classes: Vec<(f64, String)> = [
-        (0.0, "Not set"),
-        (1.0, "Quad"),
-        (2.0, "Hexa"),
-        (3.0, "Octa"),
-        (4.0, "OctaQuad (X8)"),
-        (5.0, "Y6"),
-        (7.0, "Tri"),
-        (12.0, "DodecaHexa"),
-        (14.0, "Deca"),
-    ]
-    .iter()
-    .map(|(v, n)| (*v, (*n).to_owned()))
-    .collect();
+    let classes: Vec<(f64, String)> = std::iter::once((0.0, crate::t!("config-set")))
+        .chain(
+            [(1.0, "Quad"), (2.0, "Hexa"), (3.0, "Octa"), (4.0, "OctaQuad (X)"), (5.0, "Y6"), (7.0, "Tri"), (12.0, "DodecaHexa"), (14.0, "Deca")]
+                .iter()
+                .map(|(v, n)| (*v, (*n).to_owned())),
+        )
+        .collect();
     frame.extend(setting(p, "FRAME_CLASS", "Frame", "").map(|s| s.choices(classes)));
     frame.extend(setting(p, "FRAME_TYPE", "Layout", "").map(|s| {
         let named = s
@@ -69,91 +62,75 @@ pub fn view(param: impl Fn(&str) -> Option<f64>) -> View {
             .iter()
             .map(|(v, n)| {
                 let name = match *v as i64 {
-                    1 => "X (props in)".to_owned(),
-                    3 => "H (X, props out)".to_owned(),
-                    12 => "BetaFlight X (props in)".to_owned(),
-                    18 => "BetaFlight X reversed (props out)".to_owned(),
+                    1 => crate::t!("config-x-props"),
+                    3 => crate::t!("config-h-x-props-out"),
+                    12 => crate::t!("config-betaflight-x-props"),
+                    18 => crate::t!("config-betaflight-x-reversed-props"),
                     t if frame_type_name(t) != "other" => frame_type_name(t).to_owned(),
                     _ => n.clone(),
                 };
                 (*v, name)
             })
             .collect();
-        s.choices(named).help("Props in: the front motors spin towards each other at the top. Props out: away from each other. The motor test confirms it.")
+        s.choices(named).help(crate::t!("config-props-front-motors-spin"))
     }));
 
     let mut esc = Vec::new();
-    esc.extend(
-        setting(p, "MOT_PWM_TYPE", "ESC protocol", "").map(|s| s.help("DShot600 for current BLHeli_32, AM32 and Bluejay ESCs; Normal PWM for older ones.")),
-    );
-    esc.extend(
-        setting(p, "SERVO_DSHOT_ESC", "ESC firmware", "").map(|s| s.help("Lets ArduPilot reverse motors in software and read extended telemetry (EDT).")),
-    );
+    esc.extend(setting(p, "MOT_PWM_TYPE", crate::t!("config-esc-protocol"), "").map(|s| s.help(crate::t!("config-dshot-current-blheli-am"))));
+    esc.extend(setting(p, "SERVO_DSHOT_ESC", crate::t!("config-esc-firmware"), "").map(|s| s.help(crate::t!("config-lets-ardupilot-reverse-motors"))));
     if mask != 0 {
-        let on = format!("On, motor outputs {}", outputs_list(mask));
-        esc.extend(setting(p, "SERVO_BLH_BDMASK", "Bidirectional DShot", "").map(|s| {
-            s.choices(vec![(0.0, "Off".to_owned()), (f64::from(mask), on)])
-                .help("The ESCs report RPM on the signal wire, so the noise filter follows the motor speed. Needs ESC firmware that supports it (Bluejay, BLHeli_32, AM32).")
-        }));
+        let on = crate::t!("config-motor-outputs", v1 = (outputs_list(mask)).to_string());
+        esc.extend(
+            setting(p, "SERVO_BLH_BDMASK", crate::t!("config-bidirectional-dshot"), "")
+                .map(|s| s.choices(vec![(0.0, crate::t!("config-off")), (f64::from(mask), on)]).help(crate::t!("config-escs-report-rpm-signal"))),
+        );
     }
-    esc.extend(
-        setting(p, "SERVO_BLH_POLES", "Motor poles", "magnets").map(|s| {
-            s.help("Count the magnets in the bell: 14 on most 5-inch motors, 12 on many small ones, 24-28 on large ones. Wrong poles give wrong RPM.")
-        }),
-    );
-    esc.extend(setting(p, "MOT_SPIN_ARM", "Spin when armed", "0-1").map(|s| s.help("Throttle the motors idle at once armed. Must be below Spin minimum.")));
-    esc.extend(
-        setting(p, "MOT_SPIN_MIN", "Spin minimum", "0-1")
-            .map(|s| s.help("Lowest throttle in flight: high enough that no motor stops or stutters. About 0.03 above Spin when armed.")),
-    );
+    esc.extend(setting(p, "SERVO_BLH_POLES", crate::t!("config-motor-poles"), "magnets").map(|s| s.help(crate::t!("config-count-magnets-bell-most"))));
+    esc.extend(setting(p, "MOT_SPIN_ARM", crate::t!("config-spin-when-armed"), "0-1").map(|s| s.help(crate::t!("config-throttle-motors-idle-once"))));
+    esc.extend(setting(p, "MOT_SPIN_MIN", crate::t!("config-spin-minimum"), "0-1").map(|s| s.help(crate::t!("config-lowest-throttle-flight-high"))));
 
     // ESC configuration passthrough: AM32, Bluejay and BLHeli tools reach the
     // ESCs through the flight controller's USB port.
     let mut passthrough = Vec::new();
-    passthrough.extend(setting(p, "SERVO_BLH_AUTO", "ESC passthrough", "").map(|s| {
-        s.choices(vec![(0.0, "Off".to_owned()), (1.0, "On for the motor outputs".to_owned())])
-            .help("Lets ESC configuration tools (AM32 Configurator, esc-configurator.com for Bluejay, BLHeliSuite32) talk to the ESCs through the flight controller. Needs DShot.")
+    passthrough.extend(setting(p, "SERVO_BLH_AUTO", crate::t!("config-esc-passthrough"), "").map(|s| {
+        s.choices(vec![(0.0, crate::t!("config-off")), (1.0, crate::t!("config-motor-outputs-2"))]).help(crate::t!("config-lets-esc-configuration-tools"))
     }));
-    passthrough.extend(
-        setting(p, "SERVO_BLH_PORT", "Passthrough connection", "")
-            .map(|s| s.help("Console is the USB port. A telemetry radio's MAVLink channel only if you configure the ESCs over the radio.")),
-    );
+    passthrough
+        .extend(setting(p, "SERVO_BLH_PORT", crate::t!("config-passthrough-connection"), "").map(|s| s.help(crate::t!("config-console-usb-port-telemetry"))));
 
     let mut board = Vec::new();
-    board.extend(setting(p, "AHRS_ORIENTATION", "Board orientation", "").map(|s| {
-        s.help("How the flight controller is mounted: None when its arrow points forward and it's the right way up. Recalibrate the accelerometer after changing it.")
-    }));
+    board.extend(setting(p, "AHRS_ORIENTATION", crate::t!("config-board-orientation"), "").map(|s| s.help(crate::t!("config-how-flight-controller-mounted"))));
 
     let mut battery = Vec::new();
-    battery.extend(
-        setting(p, "BATT_MONITOR", "Battery monitor", "").map(|s| s.help("Analog Voltage and Current for most flight controllers with a current sensor.")),
-    );
-    battery.extend(setting(p, "BATT_CAPACITY", "Capacity", "mAh"));
+    battery.extend(setting(p, "BATT_MONITOR", crate::t!("config-battery-monitor"), "").map(|s| s.help(crate::t!("config-analog-voltage-current-most"))));
+    battery.extend(setting(p, "BATT_CAPACITY", crate::t!("config-capacity"), "mAh"));
 
-    let groups: Vec<Group> = [("Frame", frame), ("ESCs and motors", esc), ("ESC configuration", passthrough), ("Board", board), ("Battery", battery)]
-        .into_iter()
-        .filter(|(_, s)| !s.is_empty())
-        .map(|(t, settings)| Group { title: t.to_owned(), settings })
-        .collect();
+    let groups: Vec<Group> = [
+        (crate::t!("config-group-frame"), frame),
+        (crate::t!("config-escs-motors"), esc),
+        (crate::t!("config-esc-configuration"), passthrough),
+        (crate::t!("config-group-board"), board),
+        (crate::t!("config-group-battery"), battery),
+    ]
+    .into_iter()
+    .filter(|(_, s)| !s.is_empty())
+    .map(|(title, settings)| Group { title, settings })
+    .collect();
 
     let mut checks = Vec::new();
     if class == 0 {
-        checks.push(check(Status::Fail, "The frame isn't set", "Choose the frame and its layout, write them and reboot. Nothing arms until it's set."));
+        checks.push(check(Status::Fail, crate::t!("config-frame-isn-t-set"), crate::t!("config-choose-frame-layout-write")));
     }
     if class == 1 && frame_type == 19 {
-        checks.push(check(
-            Status::Fail,
-            "Layout Y4 on a quad",
-            "Y4 has two motors at the front and two stacked at the back. For a quad with four arms choose X or BetaFlight X (props in), or H or BetaFlight X reversed (props out).",
-        ));
+        checks.push(check(Status::Fail, crate::t!("config-layout-y-quad"), crate::t!("config-y-has-two-motors")));
     }
     if let Some(n) = motor_count(class) {
         let have = mask.count_ones() as usize;
         if have < n {
             checks.push(check(
                 Status::Fail,
-                format!("Only {have} of {n} motors have an output"),
-                "Set SERVOn_FUNCTION on the outputs your ESCs are wired to (33 for motor 1, 34 for motor 2…); the motor test then checks the order.",
+                crate::t!("config-only-motors-have-output", have = have.to_string(), n = n.to_string()),
+                crate::t!("config-set-servon-function-outputs"),
             ));
         }
     }
@@ -161,53 +138,35 @@ pub fn view(param: impl Fn(&str) -> Option<f64>) -> View {
     let dshot = matches!(pwm, Some(4..=7));
     let bd = int(p, "SERVO_BLH_BDMASK").unwrap_or(0) as u32;
     if bd != 0 && !dshot {
-        checks.push(check(
-            Status::Warn,
-            "Bidirectional DShot is on without DShot",
-            "It only works with a DShot protocol: choose DShot300 or DShot600, or turn it off.",
-        ));
+        checks.push(check(Status::Warn, crate::t!("config-bidirectional-dshot-without-dshot"), crate::t!("config-only-works-dshot-protocol")));
     }
     if bd != 0 && mask != 0 && bd & mask != mask {
         checks.push(check(
             Status::Warn,
-            format!("Bidirectional DShot covers outputs {} but motors are on {}", outputs_list(bd), outputs_list(mask)),
-            "Every motor output should report RPM, or the noise filter follows only some motors.",
+            crate::t!("config-bidirectional-dshot-covers-outputs", v1 = (outputs_list(bd)).to_string(), v2 = (outputs_list(mask)).to_string()),
+            crate::t!("config-every-motor-output-should"),
         ));
     }
     if dshot && p("SERVO_DSHOT_ESC") == Some(0.0) {
-        checks.push(check(
-            Status::Info,
-            "ESC firmware not set",
-            "With it set, ArduPilot can reverse motor directions in software (no re-soldering) and read extended telemetry.",
-        ));
+        checks.push(check(Status::Info, crate::t!("config-esc-firmware-set"), crate::t!("config-set-ardupilot-can-reverse")));
     }
     if p("SERVO_BLH_AUTO") == Some(1.0) && !dshot {
-        checks.push(check(
-            Status::Warn,
-            "ESC passthrough is on without DShot",
-            "ESC configuration tools only reach the ESCs when the flight controller drives them with DShot.",
-        ));
+        checks.push(check(Status::Warn, crate::t!("config-esc-passthrough-without-dshot"), crate::t!("config-esc-configuration-tools-only")));
     }
     if let (Some(arm), Some(min)) = (p("MOT_SPIN_ARM"), p("MOT_SPIN_MIN")) {
         if arm >= min {
             checks.push(check(
                 Status::Fail,
-                format!("Spin when armed ({arm:.2}) isn't below Spin minimum ({min:.2})"),
-                "ArduPilot refuses to arm. Keep Spin minimum about 0.03 above Spin when armed.",
+                crate::t!("config-spin-when-armed-isn", arm = crate::i18n::num(arm, 2), min = crate::i18n::num(min, 2)),
+                crate::t!("config-ardupilot-refuses-arm-keep"),
             ));
         }
     }
     match int(p, "BATT_MONITOR") {
-        Some(0) => checks.push(check(
-            Status::Warn,
-            "No battery monitor",
-            "Without it there's no battery voltage, no low-battery failsafe and no voltage compensation of the thrust. Most flight controllers measure voltage and current.",
-        )),
-        Some(4) if p("BATT_CAPACITY").is_some_and(|c| c <= 0.0) => checks.push(check(
-            Status::Info,
-            "Battery capacity not set",
-            "Set the pack's capacity so the remaining percentage and the capacity failsafe work.",
-        )),
+        Some(0) => checks.push(check(Status::Warn, crate::t!("config-no-battery-monitor"), crate::t!("config-without-there-s-no"))),
+        Some(4) if p("BATT_CAPACITY").is_some_and(|c| c <= 0.0) => {
+            checks.push(check(Status::Info, crate::t!("config-battery-capacity-set"), crate::t!("config-set-pack-s-capacity")))
+        }
         _ => {}
     }
     checks.sort_by_key(|c| match c.status {
