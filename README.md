@@ -144,6 +144,25 @@ macOS and Linux.
   time in the log when it had a fix. Downloaded logs are named after the log
   number, power-up and vehicle; summaries are cached so each log is read
   once.
+- Drone build and guided first setup: each drone's build (frame, props and
+  blades, motor KV, ESC firmware, battery, take-off weight with a parts
+  calculator) is stored with the drone and read by every page: starting
+  notch from blades and KV, a power check, the right ESC configurator.
+  The setup pages run in setup order (firmware, build, frame and hardware,
+  serial ports, motor test, radio, accelerometer, compass and GPS, battery
+  and failsafes, initial tune, pre-arm check), with progress per drone and
+  one reboot per step when a change needs it.
+- Accelerometer: six-position calibration, level, and simple calibration.
+- Battery and failsafes: live voltage and current, low and critical levels
+  from the pack in the build, and voltage and current sensor calibration
+  against a voltmeter and a charger.
+- Logging switch: tuning logs (fast attitude, PIDs, high-rate gyro) or
+  normal logs, in one step; AutoTune readiness at a glance.
+- Compare flights: two or more logs against a reference flight, what changed
+  between them and what it did to noise, vibration, hover and the step
+  response, in words and with noise and step plots overlaid.
+- English and Ukrainian: the desktop and web app follow the system language
+  and can be switched in the header. The command-line tool is English.
 - Command-line tool with the same analyses and vehicle commands.
 
 ## Layout
