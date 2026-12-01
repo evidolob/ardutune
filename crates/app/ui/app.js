@@ -204,7 +204,7 @@ const fmt = (v) => (v === null || v === undefined ? "–" : String(Number(Number
 /** A measured number for reading: a decimal comma in Ukrainian. (Parameter values, `fmt`, keep the point.) */
 const num = (v, digits = 0) => (v === null || v === undefined ? "–" : LANG === "uk" ? Number(v).toFixed(digits).replace(".", ",") : Number(v).toFixed(digits));
 const ms = (v) => (v === null || v === undefined ? "–" : `${num(v)} ms`);
-const chip = (kind, text = kind) => `<span class="chip ${esc(kind)}">${esc(text)}</span>`;
+const chip = (kind, text = null) => `<span class="chip ${esc(kind)}">${esc(text ?? t(`status-${kind}`))}</span>`;
 const list = (items) => (items?.length ? `<ul class="plain">${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : "");
 const stat = (label, value, sub = "") =>
   `<div class="stat"><div class="label">${esc(label)}</div><div class="value">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
@@ -433,7 +433,7 @@ async function startAccelCal() {
       if (finished) {
         hideProgress();
         if (cal.done) {
-          toast("Accelerometers calibrated.", "info");
+          toast(t("accel-calibrated-toast"), "info");
           loadAccel();
           set({ setup: null });
         }
@@ -459,7 +459,7 @@ async function placeAccel() {
 }
 
 async function loadBattery() {
-  const page = await vehicleTask("Reading the battery…", () => invoke("battery_page"));
+  const page = await vehicleTask(t("battery-reading"), () => invoke("battery_page"));
   if (page) set({ battery: page });
 }
 
@@ -467,15 +467,15 @@ async function loadBattery() {
 function calibrateBattery(kind) {
   const read = Number(String(document.getElementById(kind === "volts" ? "bvread" : "bcread")?.value ?? "").replace(",", "."));
   const measured = Number(String(document.getElementById(kind === "volts" ? "bvmeas" : "bcmeas")?.value ?? "").replace(",", "."));
-  if (!read || !measured) return toast(kind === "volts" ? "Enter the voltmeter reading." : "Enter both capacities.");
-  writeChanges(kind === "volts" ? "battery_volts" : "battery_current", kind === "volts" ? "voltage calibration" : "current calibration", null, { readings: [read, measured] });
+  if (!read || !measured) return toast(kind === "volts" ? t("battery-enter-voltmeter") : t("battery-enter-capacities"));
+  writeChanges(kind === "volts" ? "battery_volts" : "battery_current", kind === "volts" ? t("battery-title-volts") : t("battery-title-current"), null, { readings: [read, measured] });
 }
 
 async function levelAccel(simple) {
-  const status = await vehicleTask(simple ? "Calibrating, keep it still…" : "Levelling, keep it still…", () => invoke("accel_level", { simple }));
+  const status = await vehicleTask(simple ? t("accel-calibrating-still") : t("accel-levelling-still"), () => invoke("accel_level", { simple }));
   if (status) {
     set({ accel: { ...state.accel, status }, setup: null });
-    toast(simple ? "Simple calibration done." : "Level saved.", "info");
+    toast(simple ? t("accel-simple-done") : t("accel-level-saved"), "info");
   }
 }
 
@@ -543,8 +543,8 @@ function tuneInput() {
 }
 
 async function calculateTune() {
-  if (!buildProp()) return toast("Enter the prop size on Drone build first.");
-  const result = await vehicleTask("Calculating…", () => invoke("initial_tune", { tune: tuneInput() }));
+  if (!buildProp()) return toast(t("tune-no-prop"));
+  const result = await vehicleTask(t("tune-calculating"), () => invoke("initial_tune", { tune: tuneInput() }));
   if (result) set({ tune: { ...state.tune, result } });
 }
 
@@ -623,18 +623,18 @@ async function flashFirmware() {
 /** Reboots the flight controller; the desktop app reconnects and reads the parameters again. */
 async function reboot() {
   if (WEB) {
-    const ok = await vehicleTask("Rebooting…", () => invoke("reboot").then(() => true));
+    const ok = await vehicleTask(t("rebooting"), () => invoke("reboot").then(() => true));
     if (ok) {
       set({ vehicle: null, vehicleLogs: null, modal: null });
-      toast("The flight controller is rebooting. Reconnect in a few seconds.", "info");
+      toast(t("rebooting-reconnect-later"), "info");
     }
     return ok;
   }
   set({ modal: null });
-  const vehicle = await vehicleTask("Rebooting, then reconnecting…", () => invoke("reboot", { reconnect: true }));
+  const vehicle = await vehicleTask(t("rebooting-reconnecting"), () => invoke("reboot", { reconnect: true }));
   if (vehicle) {
     set({ vehicle, vehicleLogs: null, setup: null, ptable: null, config: { ...state.config, view: null }, wizard: { ...state.wizard, rebootDue: false } });
-    toast("Rebooted and reconnected: the changes are in effect.", "info");
+    toast(t("rebooted-reconnected"), "info");
     refreshSummary();
     if (state.view === "config") loadConfig();
     return true;
@@ -1156,7 +1156,7 @@ const actions = {
     if (state.build.draft) state.build.draft.weight_g = String(Math.round(weightTotal()));
     set({ build: { ...state.build, showCalc: false } });
   },
-  writeTune: () => writeChanges("initial_tune", `initial tune for ${state.tune.result.prop_in}" props`, null, { tune: tuneInput() }),
+  writeTune: () => writeChanges("initial_tune", t("tune-title", { prop: fmt(state.tune.result.prop_in) }), null, { tune: tuneInput() }),
   loadParams,
   loadFirmware,
   checkReleases,
@@ -1554,11 +1554,11 @@ function noiseView(r, svg) {
 }
 
 function changesTable(changes, reasons = false) {
-  return `<table class="changes"><tr><th>Parameter</th><th class="num">Current</th><th></th><th class="num">Proposed</th>${reasons ? "<th>Why</th>" : ""}</tr>
+  return `<table class="changes"><tr><th>${esc(t("col-parameter"))}</th><th class="num">${esc(t("col-current"))}</th><th></th><th class="num">${esc(t("col-proposed"))}</th>${reasons ? `<th>${esc(t("col-why"))}</th>` : ""}</tr>
     ${changes
       .map(
         (c) =>
-          `<tr><td class="mono">${esc(c.name)}</td><td class="num">${c.current === null ? "unset" : fmt(c.current)}</td><td class="arrow">→</td><td class="num new">${fmt(c.value)}</td>${reasons ? `<td>${esc(c.reason)}</td>` : ""}</tr>`,
+          `<tr><td class="mono">${esc(c.name)}</td><td class="num">${c.current === null ? esc(t("unset")) : fmt(c.current)}</td><td class="arrow">→</td><td class="num new">${fmt(c.value)}</td>${reasons ? `<td>${esc(c.reason)}</td>` : ""}</tr>`,
       )
       .join("")}</table>`;
 }
@@ -2070,20 +2070,20 @@ function firmwareView() {
 }
 
 function setupView() {
-  const head = `<h1>Setup overview</h1><p class="lead">Your vehicle's setup checked step by step, from frame to logging, against its live parameters and status. Fix the steps in order; you review every change before it is written, and each value is verified.</p>`;
+  const head = `<h1>${esc(navLabel("setup"))}</h1><p class="lead">${esc(t("setup-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-setup"));
-  const head2 = head + `<div class="banner info"><b>Guided setup.</b> Step through the setup pages in order, from firmware to the first hover; progress is kept for this drone. <div class="actions">${wizardLink(true)}</div></div>`;
+  const head2 = head + `<div class="banner info"><b>${esc(t("setup-guided"))}</b> ${esc(t("setup-guided-text"))} <div class="actions">${wizardLink(true)}</div></div>`;
   return setupOverviewBody(head2);
 }
 
 function setupOverviewBody(head) {
   const g = state.setup;
-  const again = `<div class="actions"><button class="btn" data-action="setupGuide" ${state.vehicleBusy ? "disabled" : ""}>${g ? "Check again" : "Check the setup"}</button></div>`;
+  const again = `<div class="actions"><button class="btn" data-action="setupGuide" ${state.vehicleBusy ? "disabled" : ""}>${esc(g ? t("setup-check-again") : t("setup-check"))}</button></div>`;
   if (!g) return head + (state.vehicleBusy ? busy(state.vehicleBusy) : again);
-  const label = { pass: "OK", warn: "check", fail: "fix", info: "not checked" };
+  const label = { pass: t("setup-status-pass"), warn: t("setup-status-warn"), fail: t("setup-status-fail"), info: t("setup-status-info") };
   const counts = ["fail", "warn", "pass"].map((st) => [st, g.steps.filter((x) => x.status === st).length]);
   return `${head}
-    <div class="stats">${counts.map(([st, n]) => stat(st === "fail" ? "To fix" : st === "warn" ? "To check" : "OK", n)).join("")}</div>
+    <div class="stats">${counts.map(([st, n]) => stat(st === "fail" ? t("setup-count-fix") : st === "warn" ? t("setup-count-check") : t("setup-count-ok"), n)).join("")}</div>
     ${state.vehicleBusy ? busy(state.vehicleBusy) : ""}
     ${g.steps
       .map(
@@ -2095,8 +2095,8 @@ function setupOverviewBody(head) {
           .join("")}</ul>
         ${
           st.changes.length
-            ? `<h2 style="margin-top:14px">Suggested changes</h2>${changesTable(st.changes, true)}
-              <div class="actions"><button class="btn primary" data-action="write" data-source="setup:${esc(st.id)}" data-title="${esc(st.title.toLowerCase())} settings" ${state.vehicleBusy ? "disabled" : ""}>Write to vehicle…</button></div>`
+            ? `<h2 style="margin-top:14px">${esc(t("suggested-changes"))}</h2>${changesTable(st.changes, true)}
+              <div class="actions"><button class="btn primary" data-action="write" data-source="setup:${esc(st.id)}" data-title="${esc(t("setup-step-settings", { step: st.title }))}" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("write-to-vehicle"))}</button></div>`
             : ""
         }
       </div>`,
@@ -2813,20 +2813,20 @@ function motorsView() {
     ${verdict}`;
 }
 
-const CHEMISTRIES = [
-  ["li_po", "LiPo (4.2 V full)"],
-  ["li_po_hv", "LiPo HV (4.35 V full)"],
-  ["li_ion", "Li-ion (4.1 V full)"],
+const CHEMISTRIES = () => [
+  ["li_po", t("chem-lipo")],
+  ["li_po_hv", t("chem-lipo-hv")],
+  ["li_ion", t("chem-liion")],
 ];
 const CHEM_NAMES = { li_po: "LiPo", li_po_hv: "LiPo HV", li_ion: "Li-ion" };
 
 // ---------- drone build ----------
 
-const ESC_FIRMWARES = [
+const ESC_FIRMWARES = () => [
   ["blheli_s", "BLHeli_S / Bluejay"],
   ["blheli32", "BLHeli_32"],
   ["am32", "AM32"],
-  ["other", "Other / not sure"],
+  ["other", t("esc-other")],
 ];
 /** Motors by FRAME_CLASS (quad, hexa, octa, octa-quad, Y6, tri, dodeca-hexa). */
 const MOTORS_BY_CLASS = { 1: 4, 2: 6, 3: 8, 4: 8, 5: 6, 7: 3, 12: 12 };
@@ -2867,7 +2867,7 @@ async function saveBuild() {
     return text === "" ? null : Number(text);
   };
   for (const k of ["frame_mm", "weight_g", "prop_in", "motor_kv", "capacity_mah"]) {
-    if (num(d[k]) !== null && !Number.isFinite(num(d[k]))) return toast(`Enter a number for ${k.replace(/_/g, " ")}.`);
+    if (num(d[k]) !== null && !Number.isFinite(num(d[k]))) return toast(t("build-not-a-number"));
   }
   const profile = {
     ...state.profile.profile,
@@ -2884,7 +2884,7 @@ async function saveBuild() {
   try {
     const view = await invoke("save_drone_profile", { profile });
     set({ profile: view, build: { ...state.build, draft: null }, tune: { ...state.tune, result: null } });
-    toast("Build saved.", "info");
+    toast(t("build-saved"), "info");
     refreshSummary();
   } catch (e) {
     toast(e);
@@ -2928,14 +2928,14 @@ function weightParts() {
   const prop = Number(String(d.prop_in).replace(",", ".")) || 5;
   const motors = MOTORS_BY_CLASS[state.profile?.profile?.frame_class] ?? 4;
   return [
-    ["frame", "Frame (arms, plates, standoffs)", typicalWeight("frame", prop)],
-    ["motors", `Motors (${motors} ×)`, typicalWeight("motor", prop) * motors],
-    ["props", `Props (${motors} ×)`, typicalWeight("prop", prop) * motors],
-    ["esc", "ESCs", typicalWeight("esc", prop)],
-    ["fc", "Flight controller and receiver", typicalWeight("fc", prop)],
-    ["gps", "GPS and compass", typicalWeight("gps", prop)],
-    ["payload", "Camera, gimbal or payload", typicalWeight("payload", prop)],
-    ["battery", "Battery", batteryWeight(d) ?? typicalWeight("battery", prop)],
+    ["frame", t("weight-frame"), typicalWeight("frame", prop)],
+    ["motors", t("weight-motors", { n: motors }), typicalWeight("motor", prop) * motors],
+    ["props", t("weight-props", { n: motors }), typicalWeight("prop", prop) * motors],
+    ["esc", t("weight-escs"), typicalWeight("esc", prop)],
+    ["fc", t("weight-fc"), typicalWeight("fc", prop)],
+    ["gps", t("weight-gps"), typicalWeight("gps", prop)],
+    ["payload", t("weight-payload"), typicalWeight("payload", prop)],
+    ["battery", t("weight-battery"), batteryWeight(d) ?? typicalWeight("battery", prop)],
   ];
 }
 
@@ -2946,20 +2946,20 @@ function weightTotal() {
 
 function weightCalculator() {
   const rows = weightParts()
-    .map(([k, label, typical]) => `<label>${esc(label)} <span><input type="text" inputmode="numeric" data-wpart="${k}" value="${esc(state.build.calc[k] ?? typical)}" style="width:6em"> g</span></label>`)
+    .map(([k, label, typical]) => `<label>${esc(label)} <span><input type="text" inputmode="numeric" data-wpart="${k}" value="${esc(state.build.calc[k] ?? typical)}" style="width:6em"> ${esc(t("unit-g"))}</span></label>`)
     .join("");
-  return `<div class="card"><h2>Weight calculator</h2>
-    <p class="muted">Start values are typical for the prop size and battery; change them to the weights on your parts' spec sheets. Wiring, straps and screws add about 5%.</p>
-    <div class="form">${rows}<label><b>Take-off weight</b> <span><b id="wtotal">${Math.round(weightTotal())} g</b></span></label></div>
-    <div class="actions"><button class="btn primary" data-action="useWeightTotal">Use this total</button> <button class="btn" data-action="toggleWeightCalc">Close</button></div>
+  return `<div class="card"><h2>${esc(t("weight-title"))}</h2>
+    <p class="muted">${esc(t("weight-lead"))}</p>
+    <div class="form">${rows}<label><b>${esc(t("build-weight"))}</b> <span><b id="wtotal">${Math.round(weightTotal())} ${esc(t("unit-g"))}</b></span></label></div>
+    <div class="actions"><button class="btn primary" data-action="useWeightTotal">${esc(t("weight-use-total"))}</button> <button class="btn" data-action="toggleWeightCalc">${esc(t("close"))}</button></div>
   </div>`;
 }
 
 function buildView() {
-  const head = `<h1>Drone build</h1><p class="lead">What this drone is made of, entered once: Initial tune, AutoTune, the notch filter and the battery settings read it from here.</p>`;
+  const head = `<h1>${esc(navLabel("build"))}</h1><p class="lead">${esc(t("build-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-build"));
   const v = state.profile;
-  if (!v) return head + busy("Reading the vehicle…");
+  if (!v) return head + busy(t("reading-vehicle"));
   const d = buildDraft();
   const sel = (field, options, blank) =>
     `<select data-build="${field}">${blank ? `<option value="">${esc(blank)}</option>` : ""}${options
@@ -2968,39 +2968,39 @@ function buildView() {
   const box = (field, placeholder, width = "6em") =>
     `<input type="text" inputmode="decimal" spellcheck="false" data-build="${field}" value="${esc(d[field])}" placeholder="${esc(placeholder)}" style="width:${width}">`;
   const cells = Array.from({ length: 14 }, (_, i) => [i + 1, `${i + 1}S`]);
-  const blades = [2, 3, 4, 5, 6].map((n) => [n, `${n} blades`]);
+  const blades = [2, 3, 4, 5, 6].map((n) => [n, t("build-blades-n", { n })]);
   const form = `<div class="card">
-    <h2>Build</h2>
+    <h2>${esc(t("build-card"))}</h2>
     <div class="form">
-      <label>Frame size <span>${box("frame_mm", "450")} mm <span class="muted">motor to motor, diagonally</span></span></label>
-      <label>Props <span>${box("prop_in", "5")} inches ${sel("blades", blades, "blades?")}</span></label>
-      <label>Motor KV <span>${box("motor_kv", "900")}</span></label>
-      <label>ESC firmware <span>${sel("esc", ESC_FIRMWARES, "not sure yet")}</span></label>
-      <label>Battery <span>${sel("cells", cells, "cells?")} ${sel("chemistry", CHEMISTRIES, "type?")} ${box("capacity_mah", "5000")} mAh</span></label>
-      <label>Take-off weight <span>${box("weight_g", "optional")} g <button class="link" data-action="toggleWeightCalc">Calculator</button></span></label>
+      <label>${esc(t("build-frame"))} <span>${box("frame_mm", "450")} ${esc(t("unit-mm"))} <span class="muted">${esc(t("build-frame-hint"))}</span></span></label>
+      <label>${esc(t("build-props"))} <span>${box("prop_in", "5")} ${esc(t("unit-inches"))} ${sel("blades", blades, t("build-blades-blank"))}</span></label>
+      <label>${esc(t("build-kv"))} <span>${box("motor_kv", "900")}</span></label>
+      <label>${esc(t("build-esc"))} <span>${sel("esc", ESC_FIRMWARES(), t("build-esc-blank"))}</span></label>
+      <label>${esc(t("build-battery"))} <span>${sel("cells", cells, t("build-cells-blank"))} ${sel("chemistry", CHEMISTRIES(), t("build-type-blank"))} ${box("capacity_mah", "5000")} ${esc(t("unit-mah"))}</span></label>
+      <label>${esc(t("build-weight"))} <span>${box("weight_g", t("optional"))} ${esc(t("unit-g"))} <button class="link" data-action="toggleWeightCalc">${esc(t("build-calculator"))}</button></span></label>
     </div>
-    <p class="muted">Take-off weight is optional: weigh the drone ready to fly (battery, GPS, camera, everything that flies) on a kitchen or luggage scale, or add up its parts with the calculator. Without it, ArduTune judges the power from the hover throttle it learns on the first flights.</p>
-    <p class="muted">The blade count decides which motor noise harmonics the notch filter has to cover: two-blade props are loudest at twice the motor frequency, three-blade at three times.</p>
-    ${v.missing.length ? `<p>${chip("warn", "to fill in")} ${esc(v.missing.join(", "))}</p>` : ""}
-    <div class="actions"><button class="btn primary" data-action="saveBuild">Save build</button>
-      <span class="hint">Frame layout and motor order: <button class="link" data-action="go" data-view="config">Frame and hardware</button></span></div>
+    <p class="muted">${esc(t("build-weight-hint"))}</p>
+    <p class="muted">${esc(t("build-blades-hint"))}</p>
+    ${v.missing.length ? `<p>${chip("warn", t("build-to-fill"))} ${esc(v.missing.join(", "))}</p>` : ""}
+    <div class="actions"><button class="btn primary" data-action="saveBuild">${esc(t("build-save"))}</button>
+      <span class="hint">${esc(t("build-layout-hint"))} <button class="link" data-action="go" data-view="config">${esc(navLabel("config"))}</button></span></div>
   </div>`;
   const changes = v.changes.length
-    ? `<div class="card"><h2>The flight controller doesn't match this build</h2>
-        <p class="muted">These settings follow from the build. Write them, or correct the build if it's wrong.</p>
+    ? `<div class="card"><h2>${esc(t("build-mismatch"))}</h2>
+        <p class="muted">${esc(t("build-mismatch-hint"))}</p>
         ${changesTable(v.changes, true)}
-        <div class="actions"><button class="btn primary" data-action="write" data-source="profile" data-title="settings from the build" ${state.vehicleBusy ? "disabled" : ""}>Write to vehicle…</button></div></div>`
+        <div class="actions"><button class="btn primary" data-action="write" data-source="profile" data-title="${esc(t("build-mismatch-title"))}" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("write-to-vehicle"))}</button></div></div>`
     : "";
   const pw = v.power;
   const power = pw
-    ? `<div class="card"><h2>Power</h2>
+    ? `<div class="card"><h2>${esc(t("power-title"))}</h2>
         <div class="stats">
-          ${stat("Thrust", `${num(pw.thrust_g / 1000, 1)} kg`, `about ${num(pw.thrust_g_per_motor / 1000, 1)} kg per motor × ${pw.motors}, estimated`)}
-          ${pw.thrust_to_weight ? stat("Thrust to weight", `${num(pw.thrust_to_weight, 1)} : 1`, pw.expected_hover ? `hover around ${num(pw.expected_hover * 100, 0)}% expected` : "") : ""}
-          ${pw.learned_hover ? stat("Hover throttle", `${num(pw.learned_hover * 100, 0)}%`, "learned in flight (MOT_THST_HOVER)") : ""}
+          ${stat(t("power-thrust"), `${num(pw.thrust_g / 1000, 1)} ${esc(t("unit-kg"))}`, esc(t("power-thrust-sub", { kg: num(pw.thrust_g_per_motor / 1000, 1), n: pw.motors })))}
+          ${pw.thrust_to_weight ? stat(t("power-tw"), `${num(pw.thrust_to_weight, 1)} : 1`, pw.expected_hover ? esc(t("power-hover-expected", { pct: num(pw.expected_hover * 100, 0) })) : "") : ""}
+          ${pw.learned_hover ? stat(t("power-hover"), `${num(pw.learned_hover * 100, 0)}%`, esc(t("power-hover-learned"))) : ""}
         </div>
         <div class="banner ${pw.status === "warn" ? "warn" : pw.status === "pass" ? "pass" : "info"}">${esc(pw.verdict)}</div>
-        <p class="muted">The thrust is estimated from the prop size, KV and battery (typical props, within about a third of a thrust stand's figure). Once the drone has flown, the hover throttle it learns decides.</p></div>`
+        <p class="muted">${esc(t("power-note"))}</p></div>`
     : "";
   return head + form + (state.build.showCalc ? weightCalculator() : "") + power + changes;
 }
@@ -3015,111 +3015,104 @@ function checkList(items) {
 }
 
 function batteryView() {
-  const head = `<h1>Battery and failsafes</h1><p class="lead">The battery monitor and its calibration, the low and critical levels for the pack, and what the drone does on its own when the battery runs low or the radio link is lost.</p>`;
+  const head = `<h1>${esc(navLabel("battery"))}</h1><p class="lead">${esc(t("battery-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-battery"));
   const b = state.battery;
-  if (!b) return head + busy(state.vehicleBusy || "Reading the battery…");
+  if (!b) return head + busy(state.vehicleBusy || t("battery-reading"));
   const off = state.vehicleBusy ? "disabled" : "";
   const L = b.live;
   const val = (v, unit, digits = 1) => (v === null || v === undefined ? "–" : `${num(v, digits)} ${unit}`);
   const live = `<div class="stats">
-      ${stat("Voltage", val(L.volts, "V", 2))}
-      ${stat("Current", val(L.amps, "A"))}
-      ${stat("Used", val(L.consumed_mah, "mAh", 0), b.current_sensor ? "since power-up" : "no current sensor")}
-      ${stat("Remaining", val(L.remaining_pct, "%", 0))}
+      ${stat(t("battery-voltage"), val(L.volts, t("unit-v"), 2))}
+      ${stat(t("battery-current"), val(L.amps, t("unit-a")))}
+      ${stat(t("battery-used"), val(L.consumed_mah, t("unit-mah"), 0), esc(b.current_sensor ? t("battery-since-power-up") : t("battery-no-current-sensor")))}
+      ${stat(t("battery-remaining"), val(L.remaining_pct, "%", 0))}
     </div>`;
   const k = b.pack;
   const pack = k
-    ? `<p><b>${k.cells}S ${esc(CHEM_NAMES[k.chemistry])}${k.capacity_mah ? `, ${fmt(k.capacity_mah)} mAh` : ""}</b> <span class="muted">${k.from === "build" ? "from the drone build" : "read from MOT_BAT_VOLT_MAX/MIN"}</span> · <button class="link" data-action="go" data-view="build">${k.from === "build" ? "Edit build" : "Enter the pack on Drone build"}</button></p>`
-    : `<div class="banner warn">ArduTune doesn't know the pack, so it can't suggest the failsafe levels. <button class="link" data-action="go" data-view="build">Enter it on Drone build</button></div>`;
+    ? `<p><b>${k.cells}S ${esc(CHEM_NAMES[k.chemistry])}${k.capacity_mah ? `, ${fmt(k.capacity_mah)} ${esc(t("unit-mah"))}` : ""}</b> <span class="muted">${esc(k.from === "build" ? t("battery-from-build") : t("battery-from-vehicle"))}</span> · <button class="link" data-action="go" data-view="build">${esc(k.from === "build" ? navLabel("build") : t("battery-enter-pack"))}</button></p>`
+    : `<div class="banner warn">${esc(t("battery-unknown-pack"))} <button class="link" data-action="go" data-view="build">${esc(t("battery-enter-pack"))}</button></div>`;
   const changes = b.changes.length
-    ? `<div class="card"><h2>Suggested changes</h2>${changesTable(b.changes, true)}
-        <div class="actions"><button class="btn primary" data-action="write" data-source="battery" data-title="battery and failsafe settings" ${off}>Write to vehicle…</button></div></div>`
+    ? `<div class="card"><h2>${esc(t("suggested-changes"))}</h2>${changesTable(b.changes, true)}
+        <div class="actions"><button class="btn primary" data-action="write" data-source="battery" data-title="${esc(t("battery-title-settings"))}" ${off}>${esc(t("write-to-vehicle"))}</button></div></div>`
     : "";
   const consumed = L.consumed_mah ?? "";
-  const calibrate = `<div class="card"><h2>Calibrate the sensors</h2>
-      <h3>Voltage</h3>
-      <p class="muted">Measure the battery with a voltmeter while it's connected, and compare. A difference of more than 0.1 V is worth correcting: the failsafe levels depend on it.</p>
-      <div class="form"><label>The drone reads <span><input type="text" id="bvread" inputmode="decimal" value="${L.volts ? num(L.volts, 2) : ""}" style="width:6em"> V</span></label>
-        <label>The voltmeter shows <span><input type="text" id="bvmeas" inputmode="decimal" style="width:6em"> V</span></label></div>
-      <div class="actions"><button class="btn" data-action="calibrateVolts" ${off}>Calibrate…</button></div>
+  const calibrate = `<div class="card"><h2>${esc(t("battery-calibrate"))}</h2>
+      <h3>${esc(t("battery-voltage"))}</h3>
+      <p class="muted">${esc(t("battery-volts-hint"))}</p>
+      <div class="form"><label>${esc(t("battery-drone-reads"))} <span><input type="text" id="bvread" inputmode="decimal" value="${L.volts ? num(L.volts, 2) : ""}" style="width:6em"> ${esc(t("unit-v"))}</span></label>
+        <label>${esc(t("battery-voltmeter-shows"))} <span><input type="text" id="bvmeas" inputmode="decimal" style="width:6em"> ${esc(t("unit-v"))}</span></label></div>
+      <div class="actions"><button class="btn" data-action="calibrateVolts" ${off}>${esc(t("battery-calibrate-button"))}</button></div>
       ${
         b.current_sensor
-          ? `<h3>Current</h3>
-        <p class="muted">After a flight, before disconnecting, note how much the drone counted as used. Then charge the pack and note how much the charger put back. If they differ, the current scale is off and so is the remaining capacity.</p>
-        <div class="form"><label>The drone counted <span><input type="text" id="bcread" inputmode="decimal" value="${consumed === "" ? "" : num(consumed, 0)}" style="width:6em"> mAh</span></label>
-          <label>The charger put back <span><input type="text" id="bcmeas" inputmode="decimal" style="width:6em"> mAh</span></label></div>
-        <div class="actions"><button class="btn" data-action="calibrateCurrent" ${off}>Calibrate…</button></div>`
+          ? `<h3>${esc(t("battery-current"))}</h3>
+        <p class="muted">${esc(t("battery-current-hint"))}</p>
+        <div class="form"><label>${esc(t("battery-drone-counted"))} <span><input type="text" id="bcread" inputmode="decimal" value="${consumed === "" ? "" : num(consumed, 0)}" style="width:6em"> ${esc(t("unit-mah"))}</span></label>
+          <label>${esc(t("battery-charger-put-back"))} <span><input type="text" id="bcmeas" inputmode="decimal" style="width:6em"> ${esc(t("unit-mah"))}</span></label></div>
+        <div class="actions"><button class="btn" data-action="calibrateCurrent" ${off}>${esc(t("battery-calibrate-button"))}</button></div>`
           : ""
       }
     </div>`;
   return `${head}${live}
-    <div class="actions"><button class="btn" data-action="loadBattery" ${off}>Read again</button></div>
-    <div class="card"><h2>Battery</h2>${pack}${checkList(b.monitor_items)}</div>
-    <div class="card"><h2>Failsafes</h2>${checkList(b.failsafe_items)}</div>
+    <div class="actions"><button class="btn" data-action="loadBattery" ${off}>${esc(t("read-again"))}</button></div>
+    <div class="card"><h2>${esc(t("battery-card"))}</h2>${pack}${checkList(b.monitor_items)}</div>
+    <div class="card"><h2>${esc(t("battery-failsafes"))}</h2>${checkList(b.failsafe_items)}</div>
     ${changes}${calibrate}`;
 }
 
 // ---------- accelerometer ----------
 
 /** ArduPilot's ACCELCAL_VEHICLE_POS positions: name and how to place the drone. */
-const ACCEL_POSITIONS = {
-  1: ["Level", "Flat on a level surface, the way it sits for take-off."],
-  2: ["On its left side", "Roll it onto its left side, so the left arms point down and the frame stands upright."],
-  3: ["On its right side", "Roll it onto its right side, so the right arms point down."],
-  4: ["Nose down", "Stand it on its nose, pointing straight down."],
-  5: ["Nose up", "Stand it on its tail, nose straight up."],
-  6: ["On its back", "Upside down, flat on its back."],
-};
+const accelPosition = (n) => [t(`accel-pos-${n}`), t(`accel-pos-${n}-how`)];
 
 function accelView() {
-  const head = `<h1>Accelerometer</h1><p class="lead">Calibrating the accelerometers gives the flight controller a true sense of level and of gravity, so it holds attitude and height properly. ArduPilot asks for six positions; take the props off first, and keep the drone still in each position.</p>`;
+  const head = `<h1>${esc(navLabel("accel"))}</h1><p class="lead">${esc(t("accel-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-accel"));
   const a = state.accel;
   const st = a.status;
   const busyOff = state.vehicleBusy || a.running ? "disabled" : "";
   const status = st
     ? `<div class="stats">
-        ${stat("Calibration", st.calibrated === null ? chip("info", "unknown") : st.calibrated ? chip("pass", "done") : chip("fail", "not yet"))}
-        ${st.level_deg ? stat("Level offset", `${num(st.level_deg[0], 1)}° roll, ${num(st.level_deg[1], 1)}° pitch`, "AHRS_TRIM_X/Y") : ""}
+        ${stat(t("accel-calibration"), st.calibrated === null ? chip("info", t("accel-unknown")) : st.calibrated ? chip("pass", t("accel-done")) : chip("fail", t("accel-not-yet")))}
+        ${st.level_deg ? stat(t("accel-level-offset"), esc(t("accel-level-value", { roll: num(st.level_deg[0], 1), pitch: num(st.level_deg[1], 1) })), "AHRS_TRIM_X/Y") : ""}
       </div>`
     : "";
   const cal = a.cal;
   const dots = [1, 2, 3, 4, 5, 6]
-    .map((n) => `<span class="accdot ${a.done.includes(n) ? "on" : cal?.position === n ? "now" : ""}" title="${esc(ACCEL_POSITIONS[n][0])}">${n}</span>`)
+    .map((n) => `<span class="accdot ${a.done.includes(n) ? "on" : cal?.position === n ? "now" : ""}" title="${esc(accelPosition(n)[0])}">${n}</span>`)
     .join("");
   let six;
   if (a.running) {
     const pos = cal?.position;
     six = pos
       ? `<div class="accnow"><div class="accdots">${dots}</div>
-          <h3>${esc(ACCEL_POSITIONS[pos]?.[0] ?? `Position ${pos}`)}</h3><p>${esc(ACCEL_POSITIONS[pos]?.[1] ?? "")}</p>
-          <div class="actions"><button class="btn primary" data-action="placeAccel" ${a.placing ? "disabled" : ""}>${a.placing ? "Measuring…" : "It's in position"}</button>
-          <button class="btn" data-action="stopAccelCal">Stop</button></div></div>`
-      : `<div class="accnow"><div class="accdots">${dots}</div>${busy(a.done.length ? "Measuring…" : "Calibrating the gyros: keep it still…")}</div>`;
+          <h3>${esc(pos <= 6 ? accelPosition(pos)[0] : t("accel-position-n", { n: pos }))}</h3><p>${esc(pos <= 6 ? accelPosition(pos)[1] : "")}</p>
+          <div class="actions"><button class="btn primary" data-action="placeAccel" ${a.placing ? "disabled" : ""}>${esc(a.placing ? t("accel-measuring") : t("accel-in-position"))}</button>
+          <button class="btn" data-action="stopAccelCal">${esc(t("accel-stop"))}</button></div></div>`
+      : `<div class="accnow"><div class="accdots">${dots}</div>${busy(a.done.length ? t("accel-measuring") : t("accel-gyros"))}</div>`;
   } else if (cal?.done === true) {
-    six = `<div class="banner pass"><b>Calibrated.</b> The level position also set the level offset; level it again below only if it drifts in AltHold.</div>
-      <div class="actions"><button class="btn" data-action="startAccelCal" ${busyOff}>Calibrate again</button></div>`;
+    six = `<div class="banner pass"><b>${esc(t("accel-calibrated"))}</b> ${esc(t("accel-calibrated-text"))}</div>
+      <div class="actions"><button class="btn" data-action="startAccelCal" ${busyOff}>${esc(t("accel-again"))}</button></div>`;
   } else if (cal?.done === false) {
-    six = `<div class="banner fail"><b>The calibration failed.</b> ${esc(cal.messages.slice(-2).join(" ") || "Keep the drone still in each position and hold the positions square.")}</div>
-      <div class="actions"><button class="btn primary" data-action="startAccelCal" ${busyOff}>Try again</button></div>`;
+    six = `<div class="banner fail"><b>${esc(t("accel-failed"))}</b> ${esc(cal.messages.slice(-2).join(" ") || t("accel-failed-hint"))}</div>
+      <div class="actions"><button class="btn primary" data-action="startAccelCal" ${busyOff}>${esc(t("accel-try-again"))}</button></div>`;
   } else {
-    six = `<ol class="fieldlist">${[1, 2, 3, 4, 5, 6].map((n) => `<li><b>${esc(ACCEL_POSITIONS[n][0])}:</b> ${esc(ACCEL_POSITIONS[n][1])}</li>`).join("")}</ol>
-      <div class="actions"><button class="btn primary" data-action="startAccelCal" ${busyOff}>Start the calibration</button></div>`;
+    six = `<ol class="fieldlist">${[1, 2, 3, 4, 5, 6].map((n) => `<li><b>${esc(accelPosition(n)[0])}:</b> ${esc(accelPosition(n)[1])}</li>`).join("")}</ol>
+      <div class="actions"><button class="btn primary" data-action="startAccelCal" ${busyOff}>${esc(t("accel-start"))}</button></div>`;
   }
   const messages = cal?.messages?.length ? `<ul class="plain muted">${cal.messages.slice(-4).map((m) => `<li><code>${esc(m)}</code></li>`).join("")}</ul>` : "";
   const large = (buildProp() ?? 0) >= 13;
   return `${head}${status}
-    <div class="card"><h2>Six-position calibration ${chip("info", "recommended")}</h2>
-      <p class="muted">The flight controller asks for each position in turn. Square the drone up in each one (a box corner helps), wait until it's still, then confirm.</p>
+    <div class="card"><h2>${esc(t("accel-six"))} ${chip("info", t("recommended"))}</h2>
+      <p class="muted">${esc(t("accel-six-hint"))}</p>
       ${six}${messages}</div>
     <div class="configgrid">
-      <div class="card"><h2>Level</h2>
-        <p class="muted">The six-position calibration levels the drone from its first position. Level it again on its own when it drifts in AltHold with the sticks centred and no wind: stand it on a surface that's level for the frame, then measure.</p>
-        <div class="actions"><button class="btn" data-action="levelAccel" ${busyOff}>Level it now</button></div></div>
-      <div class="card"><h2>Too big to turn over?</h2>
-        <p class="muted">${large ? "On a drone this size, turning it over can be impractical. " : ""}ArduPilot's simple calibration needs the drone level only. It corrects the offsets but not the scale, so it's less accurate: use it only when the six positions aren't possible.</p>
-        <div class="actions"><button class="btn" data-action="simpleAccel" ${busyOff}>Simple calibration</button></div></div>
+      <div class="card"><h2>${esc(t("accel-level"))}</h2>
+        <p class="muted">${esc(t("accel-level-hint"))}</p>
+        <div class="actions"><button class="btn" data-action="levelAccel" ${busyOff}>${esc(t("accel-level-now"))}</button></div></div>
+      <div class="card"><h2>${esc(t("accel-too-big"))}</h2>
+        <p class="muted">${esc(large ? t("accel-too-big-large") + " " : "")}${esc(t("accel-simple-hint"))}</p>
+        <div class="actions"><button class="btn" data-action="simpleAccel" ${busyOff}>${esc(t("accel-simple"))}</button></div></div>
     </div>`;
 }
 
@@ -3272,12 +3265,13 @@ function wizardLink(button = false) {
   const saved = readWizard(state.vehicle?.uid);
   const n = wizardSteps().length;
   const done = saved ? wizardSteps().filter(([id]) => saved.done.includes(id)).length : 0;
-  const label = !saved ? "Start guided setup" : done >= n ? "Guided setup again" : `Continue guided setup (${done} of ${n} done)`;
-  return `<button class="${button ? "btn primary" : "link"}" data-action="openWizard">${esc(button ? label : !saved ? "Set up" : done >= n ? "Set up again" : `Setup ${done}/${n}`)}</button>`;
+  const label = !saved ? t("wizard-start") : done >= n ? t("wizard-again") : t("wizard-continue", { done, n });
+  const short = !saved ? t("wizard-short-start") : done >= n ? t("wizard-short-again") : t("wizard-short-progress", { done, n });
+  return `<button class="${button ? "btn primary" : "link"}" data-action="openWizard">${esc(button ? label : short)}</button>`;
 }
 
 function openWizard(step = null) {
-  if (!state.vehicle) return toast("Connect to the drone first.");
+  if (!state.vehicle) return toast(t("connect-first"));
   const saved = readWizard(state.vehicle.uid) ?? { step: null, done: [], skipped: [] };
   const steps = wizardSteps();
   const first = steps.find(([id]) => !saved.done.includes(id) && !saved.skipped.includes(id))?.[0] ?? steps[0][0];
@@ -3307,7 +3301,7 @@ async function wizardNext(skip = false) {
   const w = state.wizard;
   if (w.step === "name" && !skip) {
     const name = document.getElementById("wizName")?.value.trim() ?? "";
-    if (!name) return toast("Give the drone a name, or skip this step.");
+    if (!name) return toast(t("wizard-name-needed"));
     if (name !== state.vehicle?.name) await nameDrone(state.vehicle.uid, name);
   }
   const mark = (list) => [...new Set([...list, w.step])];
@@ -3318,16 +3312,16 @@ async function wizardNext(skip = false) {
   if (w.step === steps[steps.length - 1][0]) {
     saveWizard();
     set({ wizard: { ...state.wizard, open: false } });
-    toast("Guided setup finished. It's on the Setup overview if you want to go through it again.", "info");
+    toast(t("wizard-finished"), "info");
     return;
   }
   wizardMove(1);
 }
 
 function wizardName() {
-  return `<h1>Name this drone</h1>
-    <p class="lead">A name tells this drone's backups, logs and flights apart from your other drones'. It's kept on this computer, by the flight controller's ID.</p>
-    <div class="card"><div class="form"><label>Name <span><input type="text" id="wizName" value="${esc(state.vehicle?.name ?? "")}" placeholder="15-inch long range" spellcheck="false" style="width:18em"></span></label></div></div>`;
+  return `<h1>${esc(t("wizard-name-title"))}</h1>
+    <p class="lead">${esc(t("wizard-name-lead"))}</p>
+    <div class="card"><div class="form"><label>${esc(t("wizard-name-label"))} <span><input type="text" id="wizName" value="${esc(state.vehicle?.name ?? "")}" placeholder="${esc(t("wizard-name-placeholder"))}" spellcheck="false" style="width:18em"></span></label></div></div>`;
 }
 
 function wizardFinish() {
@@ -3335,20 +3329,20 @@ function wizardFinish() {
   const logs = !l
     ? ""
     : l.mode === "tuning"
-      ? `<p>${chip("pass", "tuning logs")} The first flights will be logged for the analyses.</p>`
-      : `<div class="banner warn"><b>Switch to tuning logs for the first flights.</b> The noise and filter analysis needs the high-rate gyro data they record.
-          <div class="actions"><button class="btn primary" data-action="write" data-source="logging:tuning" data-title="tuning logs" ${state.vehicleBusy ? "disabled" : ""}>Switch to tuning logs…</button></div></div>`;
-  return `<h1>Ready for the first hover</h1>
-    <p class="lead">The drone is set up. The first flight is a short hover that tells ArduTune how it actually behaves: its noise, its hover throttle and how it responds.</p>
+      ? `<p>${chip("pass", t("wizard-tuning-logs-chip"))} ${esc(t("wizard-tuning-logs-on"))}</p>`
+      : `<div class="banner warn"><b>${esc(t("wizard-switch-logs"))}</b> ${esc(t("wizard-switch-logs-why"))}
+          <div class="actions"><button class="btn primary" data-action="write" data-source="logging:tuning" data-title="${esc(t("logging-title-tuning"))}" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("wizard-switch-logs-button"))}</button></div></div>`;
+  return `<h1>${esc(t("wizard-finish-title"))}</h1>
+    <p class="lead">${esc(t("wizard-finish-lead"))}</p>
     ${logs}
-    <div class="card"><h2>The first flight</h2><ol class="fieldlist">
-      <li>Props on, each the right way round for its motor (the motor test showed the directions). A full battery.</li>
-      <li>A calm day and an open space. Arm in Stabilize or AltHold, take off to 2-3 m.</li>
-      <li>Hover hands-off for 30-60 s in AltHold, then a few gentle stick moves on each axis.</li>
-      <li>Land, disarm, and download the log on <b>Logs on vehicle</b>.</li>
-      <li>Open it: <b>Readiness</b> first, then <b>Filters</b> sets the notch filter from the measured noise. After that, <b>AutoTune</b>.</li>
+    <div class="card"><h2>${esc(t("wizard-first-flight"))}</h2><ol class="fieldlist">
+      <li>${esc(t("wizard-flight-1"))}</li>
+      <li>${esc(t("wizard-flight-2"))}</li>
+      <li>${esc(t("wizard-flight-3"))}</li>
+      <li>${t("wizard-flight-4-html", { logs: `<b>${esc(navLabel("vlogs"))}</b>` })}</li>
+      <li>${t("wizard-flight-5-html", { readiness: `<b>${esc(navLabel("overview"))}</b>`, filters: `<b>${esc(navLabel("filters"))}</b>`, autotune: `<b>${esc(navLabel("autotune"))}</b>` })}</li>
     </ol>
-    <div class="actions"><button class="btn" data-action="go" data-view="vlogs">Logs on vehicle</button> <button class="btn" data-action="go" data-view="autotune">AutoTune</button></div></div>`;
+    <div class="actions"><button class="btn" data-action="go" data-view="vlogs">${esc(navLabel("vlogs"))}</button> <button class="btn" data-action="go" data-view="autotune">${esc(navLabel("autotune"))}</button></div></div>`;
 }
 
 function wizardView() {
@@ -3369,48 +3363,46 @@ function wizardView() {
     .join("");
   const body = w.step === "name" ? wizardName() : w.step === "finish" ? wizardFinish() : content();
   const last = i === steps.length - 1;
-  return `<div class="wizhead"><div class="muted">Guided setup · step ${i + 1} of ${steps.length}</div><div class="wizsteps">${strip}</div></div>
+  return `<div class="wizhead"><div class="muted">${esc(t("wizard-step-of", { i: i + 1, n: steps.length }))}</div><div class="wizsteps">${strip}</div></div>
     ${body}
     <div class="wizbar">
-      <button class="link" data-action="closeWizard">Leave guided setup</button>
+      <button class="link" data-action="closeWizard">${esc(t("wizard-leave"))}</button>
       <span class="spacer"></span>
-      <button class="btn" data-action="wizardBack" ${i === 0 ? "disabled" : ""}>Back</button>
-      ${last ? "" : `<button class="btn" data-action="wizardSkip">Skip for now</button>`}
-      <button class="btn primary" data-action="wizardNext">${w.rebootDue ? "Reboot, then next step" : last ? "Finish" : "Done, next step"}</button>
+      <button class="btn" data-action="wizardBack" ${i === 0 ? "disabled" : ""}>${esc(t("back"))}</button>
+      ${last ? "" : `<button class="btn" data-action="wizardSkip">${esc(t("wizard-skip"))}</button>`}
+      <button class="btn primary" data-action="wizardNext">${esc(w.rebootDue ? t("wizard-reboot-next") : last ? t("wizard-finish") : t("wizard-next"))}</button>
     </div>`;
 }
 
 function tuneView() {
-  const head = `<h1>Initial tune</h1><p class="lead">Starting values for a new build from its prop size and battery: gyro and rate filters, acceleration limits, thrust curve and battery range. They are the values ArduPilot's initial tune parameters calculator gives, so the first hover and AutoTune start from somewhere sensible.</p>`;
+  const head = `<h1>${esc(navLabel("tune"))}</h1><p class="lead">${esc(t("tune-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-starting-values"));
   const tune = state.tune;
-  if (!state.profile) return head + busy("Reading the drone's build…");
+  if (!state.profile) return head + busy(t("tune-reading-build"));
   const r = tune.result;
   const b = state.profile.profile;
   const battery = b.cells && b.chemistry ? `${b.cells}S ${CHEM_NAMES[b.chemistry]}` : null;
   const form = b.prop_in
     ? `<div class="card">
-        <h2>From the drone build</h2>
-        <p>${esc(fmt(b.prop_in))}-inch props, ${battery ? esc(battery) : "battery as set on the vehicle (4S LiPo if it isn't)"}. <button class="link" data-action="go" data-view="build">Edit build</button></p>
-        <div class="actions"><button class="btn primary" data-action="calculateTune" ${state.vehicleBusy ? "disabled" : ""}>Calculate</button></div>
+        <h2>${esc(t("tune-from-build"))}</h2>
+        <p>${esc(t("tune-build-line", { prop: fmt(b.prop_in), battery: battery ?? t("tune-battery-vehicle") }))} <button class="link" data-action="go" data-view="build">${esc(navLabel("build"))}</button></p>
+        <div class="actions"><button class="btn primary" data-action="calculateTune" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("tune-calculate"))}</button></div>
       </div>`
-    : `<div class="banner warn"><b>Describe the build first.</b> The starting values follow from the prop size and battery. <div class="actions"><button class="btn primary" data-action="go" data-view="build">Drone build</button></div></div>`;
+    : `<div class="banner warn"><b>${esc(t("tune-describe-first"))}</b> ${esc(t("tune-describe-why"))} <div class="actions"><button class="btn primary" data-action="go" data-view="build">${esc(navLabel("build"))}</button></div></div>`;
   if (!r) return head + form + (state.vehicleBusy ? busy(state.vehicleBusy) : "");
-  const tuned = r.looks_tuned
-    ? `<div class="banner warn"><b>This vehicle looks tuned:</b> its roll or pitch rate gains differ from the defaults. These are starting values for a new build; writing them replaces filter and acceleration settings a tune may have chosen. Untick anything you want to keep.</div>`
-    : "";
+  const tuned = r.looks_tuned ? `<div class="banner warn"><b>${esc(t("tune-looks-tuned"))}</b> ${esc(t("tune-looks-tuned-text"))}</div>` : "";
   return `${head}${form}
     <div class="card">
-      <h2>Starting values for ${esc(fmt(r.prop_in))}" props, ${r.cells}S ${esc(CHEM_NAMES[r.chemistry])}</h2>
+      <h2>${esc(t("tune-values-for", { prop: fmt(r.prop_in), cells: r.cells, chem: CHEM_NAMES[r.chemistry] }))}</h2>
       ${tuned}
       ${
         r.changes.length
           ? `${changesTable(r.changes, true)}
-            <div class="actions"><button class="btn primary" data-action="writeTune" ${state.vehicleBusy ? "disabled" : ""}>Write to vehicle…</button></div>`
-          : `<div class="banner pass">The vehicle already has these values.</div>`
+            <div class="actions"><button class="btn primary" data-action="writeTune" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("write-to-vehicle"))}</button></div>`
+          : `<div class="banner pass">${esc(t("tune-already"))}</div>`
       }
     </div>
-    <div class="card"><h2>After the first hover</h2>${list(r.after)}</div>`;
+    <div class="card"><h2>${esc(t("tune-after-hover"))}</h2>${list(r.after)}</div>`;
 }
 
 function prearmView() {
@@ -3545,9 +3537,7 @@ function paramsView() {
 /** When a backup before writing is worth it, and how to make one. */
 function backupAdvice(m, n) {
   const big = n >= 10 || m.source === "file";
-  return big
-    ? "<b>A backup is recommended</b> for a change this size: Back up and write saves every parameter first, so you can undo it from Backups."
-    : "Back up and write saves every parameter first, so you can undo it from Backups. Worth doing before bigger changes; a backup from Backups works too.";
+  return big ? t("modal-backup-advice-big-html") : esc(t("modal-backup-advice"));
 }
 
 function modal() {
@@ -3556,8 +3546,8 @@ function modal() {
   let body;
   switch (m.stage) {
     case "connect":
-      body = `<p>Connect to the vehicle first: the changes are checked against its current parameters before anything is written.</p>
-        <div class="actions"><button class="btn primary" data-action="go" data-view="connection">Connect…</button><button class="btn" data-action="closeModal">Cancel</button></div>`;
+      body = `<p>${esc(t("modal-connect-first"))}</p>
+        <div class="actions"><button class="btn primary" data-action="go" data-view="connection">${esc(t("connect-ellipsis"))}</button><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
       break;
     case "delete":
       body = `<p>This permanently removes ${m.id === null ? "every log" : "the log"} from the flight controller's SD card. It can't be undone; download anything you want to keep first.</p>
@@ -3625,7 +3615,7 @@ function modal() {
         <button class="btn" data-action="closeModal">Cancel</button></div>`;
       break;
     case "planning":
-      body = busy("Comparing with the vehicle's parameters…");
+      body = busy(t("modal-comparing"));
       break;
     case "switchLearn":
     case "switchListening": {
@@ -3811,62 +3801,63 @@ function modal() {
       const n = m.selected.size;
       const all = n === p.rows.length;
       body = `
-        ${p.armed ? `<div class="banner fail">The vehicle is armed. Disarm it to write parameters.</div>` : ""}
-        ${p.warning ? `<div class="banner warn"><b>Another vehicle's backup.</b> ${esc(p.warning)}</div>` : ""}
+        ${p.armed ? `<div class="banner fail">${esc(t("modal-armed"))}</div>` : ""}
+        ${p.warning ? `<div class="banner warn"><b>${esc(t("modal-other-vehicle"))}</b> ${esc(p.warning)}</div>` : ""}
         ${
           p.rows.length
-            ? `<div class="scroll"><table><tr><th><input type="checkbox" id="selectAll" ${all ? "checked" : ""} title="Select all"></th><th>Parameter</th><th class="num">On vehicle</th><th></th><th class="num">Proposed</th>${why ? "<th>Why</th>" : ""}</tr>
+            ? `<div class="scroll"><table><tr><th><input type="checkbox" id="selectAll" ${all ? "checked" : ""} title="${esc(t("modal-select-all"))}"></th><th>${esc(t("col-parameter"))}</th><th class="num">${esc(t("col-on-vehicle"))}</th><th></th><th class="num">${esc(t("col-proposed"))}</th>${why ? `<th>${esc(t("col-why"))}</th>` : ""}</tr>
             ${p.rows
               .map(
                 (r) =>
                   `<tr><td><input type="checkbox" data-name="${esc(r.name)}" ${m.selected.has(r.name) ? "checked" : ""}></td><td class="mono">${esc(r.name)}</td><td class="num">${fmt(r.current)}</td><td class="arrow">→</td><td class="num new">${fmt(r.value)}</td>${why ? `<td>${esc(r.reason ?? "")}</td>` : ""}</tr>`,
               )
               .join("")}</table></div>`
-            : `<div class="banner pass">Nothing to change: the vehicle already has these values.</div>`
+            : `<div class="banner pass">${esc(t("modal-nothing-to-change"))}</div>`
         }
-        ${p.unchanged.length ? `<p class="muted">${p.unchanged.length > 12 ? `${p.unchanged.length} values already match.` : `Already set: ${p.unchanged.map(esc).join(", ")}`}</p>` : ""}
-        ${p.skipped?.length ? `<p class="muted">Left out ${p.skipped.length} value${p.skipped.length > 1 ? "s" : ""} the firmware manages itself (statistics, versions, sensor IDs).</p>` : ""}
-        ${p.unknown.length ? `<div class="banner warn">The vehicle has no parameter ${p.unknown.map(esc).join(", ")}; skipped.</div>` : ""}
+        ${p.unchanged.length ? `<p class="muted">${p.unchanged.length > 12 ? esc(t("modal-already-match", { n: p.unchanged.length })) : esc(t("modal-already-set", { names: p.unchanged.join(", ") }))}</p>` : ""}
+        ${p.skipped?.length ? `<p class="muted">${esc(t("modal-skipped", { n: p.skipped.length }))}</p>` : ""}
+        ${p.unknown.length ? `<div class="banner warn">${esc(t("modal-unknown", { names: p.unknown.join(", ") }))}</div>` : ""}
         <div class="actions">
           ${
             p.rows.length
-              ? `<button class="btn primary" data-action="confirmWrite" ${p.armed || !n ? "disabled" : ""}>Write ${n} parameter${n === 1 ? "" : "s"}</button>
-                 ${WEB ? "" : `<button class="btn" data-action="backupAndWrite" ${p.armed || !n ? "disabled" : ""}>Back up and write</button>`}`
+              ? `<button class="btn primary" data-action="confirmWrite" ${p.armed || !n ? "disabled" : ""}>${esc(t("modal-write-n", { n }))}</button>
+                 ${WEB ? "" : `<button class="btn" data-action="backupAndWrite" ${p.armed || !n ? "disabled" : ""}>${esc(t("modal-backup-and-write"))}</button>`}`
               : ""
           }
-          <button class="btn" data-action="closeModal">${p.rows.length ? "Cancel" : "Close"}</button>
+          <button class="btn" data-action="closeModal">${esc(p.rows.length ? t("cancel") : t("close"))}</button>
         </div>
         ${p.rows.length && !WEB ? `<p class="muted" style="margin-bottom:0">${backupAdvice(m, n)}</p>` : ""}
-        ${p.rows.length && WEB ? `<p class="muted" style="margin-bottom:0">The web version can't make backups yet: use the desktop app or your ground station to save the parameters first if you want to be able to undo this.</p>` : ""}`;
+        ${p.rows.length && WEB ? `<p class="muted" style="margin-bottom:0">${esc(t("modal-web-no-backup"))}</p>` : ""}`;
       break;
     }
     case "writing":
-      body = busy(m.backup ? "Backing up, writing and verifying…" : "Writing and verifying…");
+      body = busy(m.backup ? t("modal-backing-up-writing") : t("modal-writing"));
       break;
     case "done": {
       const r = m.result;
       const ok = r.results.filter((x) => !x.error).length;
       body = `
-        ${r.backup ? `<p>Previous parameters saved to <code>${esc(r.backup)}</code>.</p>` : ""}
+        ${r.backup ? `<p>${t("modal-backup-saved-html", { path: `<code>${esc(r.backup)}</code>` })}</p>` : ""}
         <table>${r.results
-          .map((x) => `<tr><td>${x.error ? chip("fail", "failed") : chip("pass", "ok")}</td><td class="mono">${esc(x.name)}</td><td>${x.error ? esc(x.error) : fmt(x.value)}</td></tr>`)
+          .map((x) => `<tr><td>${x.error ? chip("fail", t("modal-failed")) : chip("pass", t("modal-ok"))}</td><td class="mono">${esc(x.name)}</td><td>${x.error ? esc(x.error) : fmt(x.value)}</td></tr>`)
           .join("")}</table>
         ${(() => {
           const later = r.results.filter((x) => !x.error && x.reboot).map((x) => x.name);
-          if (!later.length) return `<p><b>${ok} of ${r.results.length}</b> written and verified; they take effect now.</p><div class="actions"><button class="btn primary" data-action="closeModal">Close</button></div>`;
-          const which = later.length > 4 ? `${later.length} of them` : later.join(", ");
-          return `<p><b>${ok} of ${r.results.length}</b> written and verified. ${esc(which)} take${later.length === 1 && later.length <= 4 ? "s" : ""} effect after a reboot.</p>
+          const written = t("modal-written-html", { ok, total: r.results.length });
+          if (!later.length) return `<p>${written} ${esc(t("modal-effect-now"))}</p><div class="actions"><button class="btn primary" data-action="closeModal">${esc(t("close"))}</button></div>`;
+          const which = later.length > 4 ? t("modal-n-of-them", { n: later.length }) : later.join(", ");
+          return `<p>${written} ${esc(t("modal-effect-after-reboot", { which, n: later.length > 4 ? later.length : later.length === 1 ? 1 : 2 }))}</p>
             <div class="actions">${
               state.wizard.open
-                ? `<button class="btn primary" data-action="wizardRebootLater">Reboot at the end of this step</button><button class="btn" data-action="reboot">Reboot now</button>`
-                : `<button class="btn primary" data-action="reboot">Reboot now</button><button class="btn" data-action="closeModal">Later</button>`
+                ? `<button class="btn primary" data-action="wizardRebootLater">${esc(t("modal-reboot-end-of-step"))}</button><button class="btn" data-action="reboot">${esc(t("modal-reboot-now"))}</button>`
+                : `<button class="btn primary" data-action="reboot">${esc(t("modal-reboot-now"))}</button><button class="btn" data-action="closeModal">${esc(t("later"))}</button>`
             }</div>`;
         })()}`;
       break;
     }
   }
   const writing = ["planning", "confirm", "writing", "done"].includes(m.stage) && m.source !== undefined;
-  const title = writing ? `${m.source === "file" ? "Restore" : "Write"} ${m.title}` : m.title;
+  const title = writing ? t(m.source === "file" ? "modal-title-restore" : "modal-title-write", { what: m.title }) : m.title;
   return `<div class="modal-back"><div class="modal"><h2>${esc(title)}</h2>${body}</div></div>`;
 }
 
