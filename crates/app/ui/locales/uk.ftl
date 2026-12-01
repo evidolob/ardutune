@@ -1,5 +1,10 @@
 # Інтерфейс ArduTune, українською. Ключі мають збігатися з en.ftl.
 # Ідентифікатори із закінченням -html можуть містити розмітку.
+# Глосарій (тримайте однаково в обох каталогах):
+#   arm / disarm — заармити / дизармити; armed / disarmed — заармлено / дизармлено;
+#     arming — армінг; pre-arm check — перевірка перед армінгом
+#   vehicle — дрон; flight controller — польотний контролер; log — лог
+#   failsafe — аварійна дія; Radio (RC) — пульт; parameter — параметр
 
 vehicle = Дрон
 open-page = Відкрити: { $page }
@@ -7,8 +12,8 @@ open-page = Відкрити: { $page }
 ## Заголовок
 header-open-log = Відкрити лог…
 header-no-vehicle = Дрон не підключено
-header-armed = ОЗБРОЄНО
-header-disarmed = не озброєно
+header-armed = ЗААРМЛЕНО
+header-disarmed = дизармлено
 header-language = Мова
 
 ## Бічна панель
@@ -29,7 +34,7 @@ nav-accel = Акселерометр
 nav-compass = Компас і GPS
 nav-battery = Батарея та аварійні дії
 nav-tune = Початкові значення
-nav-prearm = Перевірка перед озброєнням
+nav-prearm = Перевірка перед армінгом
 nav-allparams = Параметри
 nav-params = Резервні копії
 nav-vlogs = Логи на дроні
@@ -77,7 +82,7 @@ nc-accel = відкалібрувати акселерометри
 nc-compass-gps = відкалібрувати компас і побачити GPS
 nc-compass = відкалібрувати компас
 nc-setup = перевірити налаштування
-nc-prearm = з'ясувати, чому він не озброюється
+nc-prearm = з'ясувати, чому він не армиться
 nc-build = описати збірку
 nc-logs = завантажити логи
 nc-autotune = підготувати AutoTune
@@ -114,10 +119,10 @@ conn-flight-controller = Польотний контролер
 conn-unknown-board = невідома плата
 conn-system-id = Системний ID
 conn-state = Стан
-conn-armed = озброєно
-conn-disarmed = не озброєно
+conn-armed = заармлено
+conn-disarmed = дизармлено
 conn-parameters = Параметри
-conn-armed-no-writes = Дрон озброєно. Параметри можна записувати лише в неозброєному стані.
+conn-armed-no-writes = Дрон заармлено. Параметри можна записувати лише після дизарму.
 conn-refresh = Оновити стан
 conn-reboot = Перезавантажити
 conn-disconnect = Відключити
