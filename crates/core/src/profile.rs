@@ -108,35 +108,35 @@ impl Profile {
     }
 
     /// The fields still to enter (take-off weight is optional).
-    pub fn missing(&self) -> Vec<&'static str> {
+    pub fn missing(&self) -> Vec<String> {
         let mut out = Vec::new();
-        let mut need = |empty: bool, name| {
+        let mut need = |empty: bool, id: &str| {
             if empty {
-                out.push(name);
+                out.push(crate::t!(id));
             }
         };
-        need(self.frame_mm.is_none(), "frame size");
-        need(self.prop_in.is_none(), "prop size");
-        need(self.blades.is_none(), "blade count");
-        need(self.motor_kv.is_none(), "motor KV");
-        need(self.esc.is_none(), "ESC firmware");
-        need(self.cells.is_none() || self.chemistry.is_none(), "battery");
-        need(self.capacity_mah.is_none(), "battery capacity");
+        need(self.frame_mm.is_none(), "profile-missing-frame");
+        need(self.prop_in.is_none(), "profile-missing-prop");
+        need(self.blades.is_none(), "profile-missing-blades");
+        need(self.motor_kv.is_none(), "profile-missing-kv");
+        need(self.esc.is_none(), "profile-missing-esc");
+        need(self.cells.is_none() || self.chemistry.is_none(), "profile-missing-battery");
+        need(self.capacity_mah.is_none(), "profile-missing-capacity");
         out
     }
 
     pub fn validate(&self) -> Result<(), String> {
         let range = |v: Option<f64>, lo: f64, hi: f64, what: &str| match v {
-            Some(x) if !(lo..=hi).contains(&x) => Err(format!("{what} must be between {lo} and {hi}.")),
+            Some(x) if !(lo..=hi).contains(&x) => Err(crate::t!("profile-out-of-range", what = crate::t!(what), lo = lo, hi = hi)),
             _ => Ok(()),
         };
-        range(self.frame_mm, 50.0, 2000.0, "Frame size (mm)")?;
-        range(self.weight_g, 20.0, 50_000.0, "Take-off weight (g)")?;
-        range(self.prop_in, 2.0, 40.0, "Prop size (inches)")?;
-        range(self.blades.map(f64::from), 2.0, 8.0, "Blade count")?;
-        range(self.motor_kv, 50.0, 10_000.0, "Motor KV")?;
-        range(self.cells.map(f64::from), 1.0, 14.0, "Cell count")?;
-        range(self.capacity_mah, 100.0, 100_000.0, "Battery capacity (mAh)")?;
+        range(self.frame_mm, 50.0, 2000.0, "profile-field-frame")?;
+        range(self.weight_g, 20.0, 50_000.0, "profile-field-weight")?;
+        range(self.prop_in, 2.0, 40.0, "profile-field-prop")?;
+        range(self.blades.map(f64::from), 2.0, 8.0, "profile-field-blades")?;
+        range(self.motor_kv, 50.0, 10_000.0, "profile-field-kv")?;
+        range(self.cells.map(f64::from), 1.0, 14.0, "profile-field-cells")?;
+        range(self.capacity_mah, 100.0, 100_000.0, "profile-field-capacity")?;
         Ok(())
     }
 }
@@ -151,17 +151,18 @@ pub fn implied_changes(param: impl Fn(&str) -> Option<f64>, profile: &Profile) -
         let (full, empty) = chem.cell_range();
         let n = f64::from(cells);
         let round2 = |v: f64| (v * 100.0).round() / 100.0;
-        out.extend(change(p, "MOT_BAT_VOLT_MAX", round2(full * n), format!("{cells}S {} full ({full} V per cell)", chem.name())));
-        out.extend(change(p, "MOT_BAT_VOLT_MIN", round2(empty * n), format!("{cells}S {} empty ({empty} V per cell)", chem.name())));
+        let per = |v: f64| crate::i18n::num(v, 2).trim_end_matches('0').trim_end_matches(['.', ',']).to_owned();
+        out.extend(change(p, "MOT_BAT_VOLT_MAX", round2(full * n), crate::t!("reason-pack-full", cells = cells, chem = chem.name(), volts = per(full))));
+        out.extend(change(p, "MOT_BAT_VOLT_MIN", round2(empty * n), crate::t!("reason-pack-empty", cells = cells, chem = chem.name(), volts = per(empty))));
     }
     if let Some(mah) = profile.capacity_mah.filter(|_| battery_monitor(p)) {
-        out.extend(change(p, "BATT_CAPACITY", mah, format!("The pack's capacity, {mah:.0} mAh: for the remaining-capacity estimate and failsafes")));
+        out.extend(change(p, "BATT_CAPACITY", mah, crate::t!("reason-capacity", mah = format!("{mah:.0}"))));
     }
     if let Some([plain, edt]) = profile.esc.and_then(EscFirmware::dshot_esc).filter(|_| dshot(p)) {
         let now = p("SERVO_DSHOT_ESC");
         if now.is_some_and(|v| v != plain && v != edt) {
             let esc = profile.esc.map_or("", EscFirmware::name);
-            out.extend(change(p, "SERVO_DSHOT_ESC", plain, format!("DShot commands and timing for {esc} ESCs")));
+            out.extend(change(p, "SERVO_DSHOT_ESC", plain, crate::t!("reason-dshot-esc", esc = esc)));
         }
     }
     out
@@ -173,7 +174,7 @@ pub fn implied_changes(param: impl Fn(&str) -> Option<f64>, profile: &Profile) -
 #[derive(Debug, Clone, Serialize)]
 pub struct View {
     pub profile: Profile,
-    pub missing: Vec<&'static str>,
+    pub missing: Vec<String>,
     pub changes: Vec<ParamChange>,
     /// Thrust against weight, when props, KV and battery are known.
     pub power: Option<Power>,
@@ -235,16 +236,13 @@ pub fn power(param: impl Fn(&str) -> Option<f64>, profile: &Profile) -> Option<P
     let expected = profile.weight_g.map(|w| w / thrust);
     let learned = p("MOT_THST_HOVER").filter(|h| (*h - HOVER_DEFAULT).abs() > 1e-3 && p("MOT_HOVER_LEARN") != Some(0.0));
     let (status, verdict) = match (learned, tw) {
-        (Some(h), _) if h <= 0.15 => (
-            Status::Warn,
-            format!("It hovers at {:.0}% throttle, near the bottom of the range: so much power that some motors drop to their minimum when it corrects, and it has little room to do so. A heavier pack, smaller props or lower-KV motors bring the hover up.", h * 100.0),
-        ),
-        (Some(h), _) if h >= 0.6 => (Status::Warn, format!("It hovers at {:.0}% throttle: little power left to climb, correct or fight wind. Lighten it or give it more thrust.", h * 100.0)),
-        (Some(h), _) => (Status::Pass, format!("It hovers at {:.0}% throttle, learned in flight: a good margin both ways.", h * 100.0)),
-        (None, Some(r)) if r < 2.0 => (Status::Warn, format!("About {r:.1}:1 thrust to weight: below 2:1 it hovers above half throttle with little margin. A rough estimate; the first flights tell.")),
-        (None, Some(r)) if r > 6.0 => (Status::Warn, format!("About {r:.1}:1 thrust to weight: it will hover near the bottom of the throttle range, where motors drop to their minimum during corrections. A rough estimate; the first flights tell.")),
-        (None, Some(r)) => (Status::Info, format!("About {r:.1}:1 thrust to weight: a usable margin. A rough estimate; the first flights tell.")),
-        (None, None) => (Status::Info, "Enter the take-off weight to compare the thrust with it, or fly: the drone learns its hover throttle.".to_owned()),
+        (Some(h), _) if h <= 0.15 => (Status::Warn, crate::t!("power-hover-low", pct = format!("{:.0}", h * 100.0))),
+        (Some(h), _) if h >= 0.6 => (Status::Warn, crate::t!("power-hover-high", pct = format!("{:.0}", h * 100.0))),
+        (Some(h), _) => (Status::Pass, crate::t!("power-hover-good", pct = format!("{:.0}", h * 100.0))),
+        (None, Some(r)) if r < 2.0 => (Status::Warn, crate::t!("power-tw-low", ratio = crate::i18n::num(r, 1))),
+        (None, Some(r)) if r > 6.0 => (Status::Warn, crate::t!("power-tw-high", ratio = crate::i18n::num(r, 1))),
+        (None, Some(r)) => (Status::Info, crate::t!("power-tw-ok", ratio = crate::i18n::num(r, 1))),
+        (None, None) => (Status::Info, crate::t!("power-no-weight")),
     };
     Some(Power {
         motors,
@@ -264,27 +262,27 @@ pub fn describe_changes(before: &Profile, after: &Profile) -> Vec<String> {
     let num = |v: Option<f64>| v.map_or_else(|| "?".to_owned(), crate::params::format_value);
     let props = |p: &Profile| p.prop_in.map(|d| format!("{}″{}", crate::params::format_value(d), p.blades.map_or_else(String::new, |b| format!(" × {b}"))));
     if (before.prop_in, before.blades) != (after.prop_in, after.blades) {
-        out.push(format!("props {} → {}", props(before).unwrap_or_else(|| "?".into()), props(after).unwrap_or_else(|| "?".into())));
+        out.push(crate::t!("change-props", before = props(before).unwrap_or_else(|| "?".into()), after = props(after).unwrap_or_else(|| "?".into())));
     }
     if before.motor_kv != after.motor_kv {
-        out.push(format!("motors {} → {} KV", num(before.motor_kv), num(after.motor_kv)));
+        out.push(crate::t!("change-motors", before = num(before.motor_kv), after = num(after.motor_kv)));
     }
     let pack = |p: &Profile| match (p.cells, p.chemistry) {
         (Some(c), Some(k)) => format!("{c}S {}{}", k.name(), p.capacity_mah.map_or_else(String::new, |m| format!(" {m:.0} mAh"))),
         _ => "?".to_owned(),
     };
     if (before.cells, before.chemistry, before.capacity_mah) != (after.cells, after.chemistry, after.capacity_mah) {
-        out.push(format!("battery {} → {}", pack(before), pack(after)));
+        out.push(crate::t!("change-battery", before = pack(before), after = pack(after)));
     }
     if before.esc != after.esc {
         let esc = |p: &Profile| p.esc.map_or("?", EscFirmware::name);
-        out.push(format!("ESCs {} → {}", esc(before), esc(after)));
+        out.push(crate::t!("change-escs", before = esc(before), after = esc(after)));
     }
     if before.weight_g != after.weight_g {
-        out.push(format!("take-off weight {} → {} g", num(before.weight_g), num(after.weight_g)));
+        out.push(crate::t!("change-weight", before = num(before.weight_g), after = num(after.weight_g)));
     }
     if before.frame_mm != after.frame_mm {
-        out.push(format!("frame {} → {} mm", num(before.frame_mm), num(after.frame_mm)));
+        out.push(crate::t!("change-frame", before = num(before.frame_mm), after = num(after.frame_mm)));
     }
     out
 }
@@ -320,7 +318,7 @@ mod tests {
         let s = Profile::seed(|n| m.get(n).copied());
         assert_eq!((s.cells, s.chemistry, s.capacity_mah, s.esc), (Some(8), Some(Chemistry::LiPo), Some(10000.0), Some(EscFirmware::BlheliS)));
         assert_eq!((s.frame_class, s.frame_type), (Some(1), Some(18)));
-        assert!(s.missing().contains(&"prop size") && !s.missing().contains(&"battery"));
+        assert!(s.missing().iter().any(|m| m == "prop size") && !s.missing().iter().any(|m| m == "battery"));
         assert!(implied_changes(|n| m.get(n).copied(), &s).is_empty(), "a seed matches its vehicle");
     }
 

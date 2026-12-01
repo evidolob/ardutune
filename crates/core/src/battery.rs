@@ -83,12 +83,12 @@ pub fn page(param: impl Fn(&str) -> Option<f64>, profile: &Profile, live: Live) 
     let current_sensor = monitor.is_some_and(measures_current);
     let built = profile.cells.zip(profile.chemistry);
     let pack_info = match built {
-        Some(k) => Some((k, "from the drone build")),
-        None => pack(p).map(|k| (k, "from MOT_BAT_VOLT_MAX/MIN")),
+        Some(k) => Some((k, crate::t!("battery-pack-from-build"))),
+        None => pack(p).map(|k| (k, crate::t!("setup-from-mot-bat-volt"))),
     };
-    let pack = pack_info.map(|((cells, chemistry), _)| Pack {
-        cells,
-        chemistry,
+    let pack = pack_info.as_ref().map(|((cells, chemistry), _)| Pack {
+        cells: *cells,
+        chemistry: *chemistry,
         capacity_mah: profile.capacity_mah.or(p("BATT_CAPACITY").filter(|c| *c > 0.0)),
         from: if built.is_some() { "build" } else { "vehicle" },
     });
@@ -99,20 +99,15 @@ pub fn page(param: impl Fn(&str) -> Option<f64>, profile: &Profile, live: Live) 
 
     // Capacity, and capacity levels where the current is measured.
     if let (Some(mah), Some(_)) = (pack.as_ref().and_then(|k| k.capacity_mah), monitor.filter(|m| *m != 0.0)) {
-        changes.extend(change(p, "BATT_CAPACITY", mah, format!("The pack's capacity, {mah:.0} mAh: for the remaining-capacity estimate")));
+        changes.extend(change(p, "BATT_CAPACITY", mah, crate::t!("battery-pack-s-capacity-mah", mah = crate::i18n::num(mah, 0))));
         if current_sensor {
             if p("BATT_LOW_MAH") == Some(0.0) {
                 let low = mah50(mah * LOW_SHARE);
-                changes.extend(change(
-                    p,
-                    "BATT_LOW_MAH",
-                    low,
-                    format!("Low-battery failsafe with a quarter of the pack ({low:.0} mAh) left, as well as by voltage"),
-                ));
+                changes.extend(change(p, "BATT_LOW_MAH", low, crate::t!("battery-low-battery-failsafe-quarter", low = crate::i18n::num(low, 0))));
             }
             if p("BATT_CRT_MAH") == Some(0.0) {
                 let crit = mah50(mah * CRITICAL_SHARE);
-                changes.extend(change(p, "BATT_CRT_MAH", crit, format!("Critical failsafe with 15% of the pack ({crit:.0} mAh) left")));
+                changes.extend(change(p, "BATT_CRT_MAH", crit, crate::t!("battery-critical-failsafe-pack-mah", crit = crate::i18n::num(crit, 0))));
             }
         }
     }
@@ -125,34 +120,39 @@ pub fn page(param: impl Fn(&str) -> Option<f64>, profile: &Profile, live: Live) 
 /// (from a voltmeter on the battery) where it reads `reported` now.
 pub fn voltage_calibration(param: impl Fn(&str) -> Option<f64>, reported: f64, measured: f64) -> Result<ParamChange, String> {
     let p: Param = &param;
-    let mult = p("BATT_VOLT_MULT").ok_or("This vehicle has no BATT_VOLT_MULT: its battery monitor doesn't take a voltage multiplier.")?;
+    let mult = p("BATT_VOLT_MULT").ok_or(crate::t!("battery-vehicle-has-no-batt"))?;
     if reported < 1.0 {
-        return Err("The vehicle reads no voltage: connect the flight battery first.".to_owned());
+        return Err(crate::t!("battery-vehicle-reads-no-voltage"));
     }
     let ratio = measured / reported;
     if !(0.5..=2.0).contains(&ratio) {
-        return Err(format!("{measured} V measured against {reported:.2} V read is too far off for a multiplier: check the cell count and the voltmeter."));
+        return Err(crate::t!("battery-v-measured-against-v", measured = measured.to_string(), reported = crate::i18n::num(reported, 2)));
     }
     let new = (mult * ratio * 1000.0).round() / 1000.0;
-    change(p, "BATT_VOLT_MULT", new, format!("Reads {reported:.2} V where the voltmeter shows {measured} V"))
-        .ok_or_else(|| "The reading already matches the voltmeter.".to_owned())
+    change(p, "BATT_VOLT_MULT", new, crate::t!("battery-reads-v-where-voltmeter", reported = crate::i18n::num(reported, 2), measured = measured.to_string()))
+        .ok_or_else(|| crate::t!("battery-reading-already-matches-voltmeter"))
 }
 
 /// The current scale that makes the vehicle count the capacity a charger
 /// put back (`charged` mAh) where it counted `counted` mAh in flight.
 pub fn current_calibration(param: impl Fn(&str) -> Option<f64>, counted: f64, charged: f64) -> Result<ParamChange, String> {
     let p: Param = &param;
-    let scale = p("BATT_AMP_PERVLT").ok_or("This vehicle has no BATT_AMP_PERVLT: its battery monitor doesn't take a current scale.")?;
+    let scale = p("BATT_AMP_PERVLT").ok_or(crate::t!("battery-vehicle-has-no-batt-2"))?;
     if counted < 100.0 || charged < 100.0 {
-        return Err("Use a flight of at least a few hundred mAh: the vehicle's count and the charger's both need to be over 100 mAh.".to_owned());
+        return Err(crate::t!("battery-use-flight-least-few"));
     }
     let ratio = charged / counted;
     if !(0.3..=3.0).contains(&ratio) {
-        return Err(format!("{charged:.0} mAh charged against {counted:.0} mAh counted is too far off: check the current sensor's wiring and BATT_CURR_PIN."));
+        return Err(crate::t!("battery-mah-charged-against-mah", charged = crate::i18n::num(charged, 0), counted = crate::i18n::num(counted, 0)));
     }
     let new = (scale * ratio * 100.0).round() / 100.0;
-    change(p, "BATT_AMP_PERVLT", new, format!("Counted {counted:.0} mAh where the charger put back {charged:.0} mAh"))
-        .ok_or_else(|| "The count already matches the charger.".to_owned())
+    change(
+        p,
+        "BATT_AMP_PERVLT",
+        new,
+        crate::t!("battery-counted-mah-where-charger", counted = crate::i18n::num(counted, 0), charged = crate::i18n::num(charged, 0)),
+    )
+    .ok_or_else(|| crate::t!("battery-count-already-matches-charger"))
 }
 
 #[cfg(test)]

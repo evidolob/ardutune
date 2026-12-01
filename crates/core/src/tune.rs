@@ -103,12 +103,7 @@ fn starting_notch(p: Param, cells: u32, chemistry: Chemistry, motors: &Motors) -
     let mut out = Vec::new();
     match p("INS_HNTCH_ENABLE") {
         Some(0.0) => {
-            out.extend(change(
-                p,
-                "INS_HNTCH_ENABLE",
-                1.0,
-                "Turn on the harmonic notch filter for motor noise; after the reboot, calculate again to set it up for this build",
-            ));
+            out.extend(change(p, "INS_HNTCH_ENABLE", 1.0, crate::t!("reason-notch-enable")));
             return out;
         }
         Some(_) => {}
@@ -122,46 +117,41 @@ fn starting_notch(p: Param, cells: u32, chemistry: Chemistry, motors: &Motors) -
     let rpm = bdshot || !crate::setup::ports_with(p, 16.0).is_empty();
     let hover = p("MOT_THST_HOVER").filter(|h| *h > 0.0).unwrap_or(HOVER_DEFAULT);
     if rpm {
-        out.extend(change(p, "INS_HNTCH_MODE", 3.0, "Follow each motor's speed from ESC telemetry"));
+        out.extend(change(p, "INS_HNTCH_MODE", 3.0, crate::t!("reason-notch-esc")));
         out.extend(change(p, "INS_HNTCH_REF", 1.0, "1 turns tracking on for ESC telemetry"));
     } else {
-        out.extend(change(p, "INS_HNTCH_MODE", 1.0, "Follow the throttle (no ESC RPM telemetry)"));
-        out.extend(change(
-            p,
-            "INS_HNTCH_REF",
-            (hover * 1000.0).round() / 1000.0,
-            "The hover throttle: the notch sits at its frequency there and follows the throttle",
-        ));
+        out.extend(change(p, "INS_HNTCH_MODE", 1.0, crate::t!("reason-notch-throttle")));
+        out.extend(change(p, "INS_HNTCH_REF", (hover * 1000.0).round() / 1000.0, crate::t!("reason-notch-ref-throttle")));
     }
     if let Some(kv) = motors.kv {
         let hz = hover_motor_hz(kv, cells, chemistry, hover);
         // With ESC telemetry FREQ is a floor below the motors; with throttle it's the hover frequency.
         let freq = if rpm { (hz * 0.7).round() } else { hz.round() }.clamp(15.0, 400.0);
-        let why = format!("Estimated hover motor speed {hz:.0} Hz from {kv:.0} KV on {cells}S; the first hover log measures it");
-        out.extend(change(p, "INS_HNTCH_FREQ", freq, if rpm { format!("{why}. A floor below the motors' speed") } else { why }));
-        out.extend(change(p, "INS_HNTCH_BW", (freq / 2.0).round(), "Half the frequency, as ArduPilot advises"));
+        let (hz, kv) = (format!("{hz:.0}"), format!("{kv:.0}"));
+        let why = if rpm {
+            crate::t!("reason-notch-freq-floor", hz = hz, kv = kv, cells = cells)
+        } else {
+            crate::t!("reason-notch-freq", hz = hz, kv = kv, cells = cells)
+        };
+        out.extend(change(p, "INS_HNTCH_FREQ", freq, why));
+        out.extend(change(p, "INS_HNTCH_BW", (freq / 2.0).round(), crate::t!("reason-notch-bw")));
     }
     if let Some(blades) = motors.blades {
         let h = harmonics_for_blades(blades);
-        out.extend(change(
-            p,
-            "INS_HNTCH_HMNCS",
-            h,
-            format!("{blades}-blade props: once per turn and the blade-pass frequency ({blades}× the motor speed); takes effect after a reboot"),
-        ));
+        out.extend(change(p, "INS_HNTCH_HMNCS", h, crate::t!("reason-notch-harmonics", blades = blades)));
     }
     out
 }
 
 fn base_tune(param: Param, prop_in: f64, cells: Option<u32>, chemistry: Option<Chemistry>) -> Result<InitialTune, String> {
     if !(2.0..=40.0).contains(&prop_in) {
-        return Err("Prop size must be between 2 and 40 inches.".to_owned());
+        return Err(crate::t!("tune-err-prop"));
     }
     let p: Param = &param;
     let (vcells, vchem, known) = vehicle_pack(p);
     let cells = cells.unwrap_or(vcells);
     if !(1..=14).contains(&cells) {
-        return Err("Cell count must be between 1 and 14.".to_owned());
+        return Err(crate::t!("tune-err-cells"));
     }
     let chemistry = chemistry.unwrap_or(vchem);
     let pack_from_vehicle = known && cells == vcells && chemistry == vchem;
@@ -174,22 +164,21 @@ fn base_tune(param: Param, prop_in: f64, cells: Option<u32>, chemistry: Option<C
     let (cell_max, cell_min) = chemistry.cell_range();
     let n = f64::from(cells);
 
-    let size = format!("{}\" props", crate::params::format_value(prop_in));
+    let size = crate::params::format_value(prop_in);
     let mut changes = Vec::new();
     let mut add = |name: &str, value: f64, reason: String| changes.extend(change(p, name, value, reason));
-    add("INS_GYRO_FILTER", gyro, format!("Gyro low-pass for {size}: larger props are slower and noisier at lower frequencies"));
+    add("INS_GYRO_FILTER", gyro, crate::t!("reason-gyro-filter", prop = size.clone()));
     // ArduPilot's AutoTune page asks for 10 Hz roll and pitch filters on
     // props of 13 inches and more; the calculator's half-gyro value is higher.
-    let (rp_filter, why) =
-        if prop_in >= 13.0 { (10.0, "10 Hz for props of 13 inches and more (ArduPilot's AutoTune advice)") } else { (rate_filter, "half the gyro filter") };
+    let (rp_filter, why) = if prop_in >= 13.0 { (10.0, crate::t!("reason-rate-filter-large")) } else { (rate_filter, crate::t!("reason-rate-filter-half")) };
     for axis in ["RLL", "PIT"] {
-        add(&format!("ATC_RAT_{axis}_FLTD"), rp_filter, format!("D-term filter: {why}"));
-        add(&format!("ATC_RAT_{axis}_FLTT"), rp_filter, format!("Target filter: {why}"));
-        add(&format!("ATC_RAT_{axis}_FLTE"), 0.0, "No error filter on roll and pitch".to_owned());
+        add(&format!("ATC_RAT_{axis}_FLTD"), rp_filter, crate::t!("reason-fltd", why = why.clone()));
+        add(&format!("ATC_RAT_{axis}_FLTT"), rp_filter, crate::t!("reason-fltt", why = why.clone()));
+        add(&format!("ATC_RAT_{axis}_FLTE"), 0.0, crate::t!("reason-flte-rp"));
     }
-    add("ATC_RAT_YAW_FLTD", 0.0, "No D-term filter on yaw".to_owned());
-    add("ATC_RAT_YAW_FLTT", rate_filter, "Yaw target filter at half the gyro filter".to_owned());
-    add("ATC_RAT_YAW_FLTE", 2.0, "Smooths the yaw error: yaw has little authority".to_owned());
+    add("ATC_RAT_YAW_FLTD", 0.0, crate::t!("reason-yaw-fltd"));
+    add("ATC_RAT_YAW_FLTT", rate_filter, crate::t!("reason-yaw-fltt"));
+    add("ATC_RAT_YAW_FLTE", 2.0, crate::t!("reason-yaw-flte"));
     // ArduCopter 4.7 renamed the limits and changed them from cdeg/s² to deg/s².
     let accel = if p("ATC_ACCEL_R_MAX").is_some() {
         [("ATC_ACCEL_R_MAX", accel_rp, "cdeg/s²"), ("ATC_ACCEL_P_MAX", accel_rp, "cdeg/s²"), ("ATC_ACCEL_Y_MAX", accel_y, "cdeg/s²")]
@@ -197,33 +186,30 @@ fn base_tune(param: Param, prop_in: f64, cells: Option<u32>, chemistry: Option<C
         [("ATC_ACC_R_MAX", accel_rp / 100.0, "deg/s²"), ("ATC_ACC_P_MAX", accel_rp / 100.0, "deg/s²"), ("ATC_ACC_Y_MAX", accel_y / 100.0, "deg/s²")]
     };
     for (name, value, units) in accel {
-        add(name, value, format!("Acceleration limit for {size} ({} {units}); AutoTune refines it", crate::params::format_value(value)));
+        add(name, value, crate::t!("reason-accel", prop = size.clone(), value = crate::params::format_value(value), units = units));
     }
     let acro_yaw_p = 0.5 * accel_y / 4500.0;
     if p("ACRO_YAW_P").is_some() {
-        add("ACRO_YAW_P", round_to(acro_yaw_p, 2), "Acro yaw rate to match the yaw acceleration limit".to_owned());
+        add("ACRO_YAW_P", round_to(acro_yaw_p, 2), crate::t!("reason-acro-yaw"));
     } else {
         // ACRO_Y_RATE replaced it: 4.5 was 202.5 deg/s.
-        add("ACRO_Y_RATE", round_to(acro_yaw_p * 45.0, 1), "Acro yaw rate to match the yaw acceleration limit".to_owned());
+        add("ACRO_Y_RATE", round_to(acro_yaw_p * 45.0, 1), crate::t!("reason-acro-yaw"));
     }
-    add("ATC_THR_MIX_MAN", 0.1, "Low throttle-mix priority for the first flights; raise to 0.5 after a good hover".to_owned());
-    add("INS_ACCEL_FILTER", 10.0, "Accelerometer filter for altitude hold".to_owned());
-    add("MOT_THST_EXPO", expo, format!("Thrust curve typical for {size}"));
+    add("ATC_THR_MIX_MAN", 0.1, crate::t!("reason-thr-mix-man"));
+    add("INS_ACCEL_FILTER", 10.0, crate::t!("reason-accel-filter"));
+    add("MOT_THST_EXPO", expo, crate::t!("reason-thst-expo", prop = size.clone()));
     let (max, min) = (round_to(cell_max * n, 2), round_to(cell_min * n, 2));
-    add("MOT_BAT_VOLT_MAX", max, format!("{cells}S {} full ({cell_max} V per cell): keeps the response the same as the pack drains", chemistry.name()));
-    add("MOT_BAT_VOLT_MIN", min, format!("{cells}S {} empty ({cell_min} V per cell)", chemistry.name()));
+    let per = |v: f64| crate::i18n::num(v, 2).trim_end_matches('0').trim_end_matches(['.', ',']).to_owned();
+    add("MOT_BAT_VOLT_MAX", max, crate::t!("reason-bat-volt-max", cells = cells, chem = chemistry.name(), volts = per(cell_max)));
+    add("MOT_BAT_VOLT_MIN", min, crate::t!("reason-pack-empty", cells = cells, chem = chemistry.name(), volts = per(cell_min)));
 
     let looks_tuned = p("ATC_RAT_RLL_P").is_some_and(|v| (v - 0.135).abs() > 1e-4) || p("ATC_RAT_PIT_P").is_some_and(|v| (v - 0.135).abs() > 1e-4);
     let (accz_p, accz_i) = if p("PSC_D_ACC_P").is_some() {
-        ("PSC_D_ACC_P to 0.1 × MOT_THST_HOVER", "PSC_D_ACC_I to 0.2 × MOT_THST_HOVER")
+        ("PSC_D_ACC_P = 0.1 × MOT_THST_HOVER", "PSC_D_ACC_I = 0.2 × MOT_THST_HOVER")
     } else {
-        ("PSC_ACCZ_P to MOT_THST_HOVER", "PSC_ACCZ_I to 2 × MOT_THST_HOVER")
+        ("PSC_ACCZ_P = MOT_THST_HOVER", "PSC_ACCZ_I = 2 × MOT_THST_HOVER")
     };
-    let after = vec![
-        "Make a first short hover in AltHold and check the vibration and noise with ArduTune's analysis before going further.".to_owned(),
-        format!("Once MOT_THST_HOVER has learned the hover throttle, set {accz_p} and {accz_i}."),
-        "Set ATC_THR_MIX_MAN to 0.5, then tune the filters from a hover log and run AutoTune.".to_owned(),
-    ];
+    let after = vec![crate::t!("tune-after-1"), crate::t!("tune-after-2", p = accz_p, i = accz_i), crate::t!("tune-after-3")];
     Ok(InitialTune { prop_in, cells, chemistry, pack_from_vehicle, looks_tuned, changes, after })
 }
 

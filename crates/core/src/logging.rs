@@ -36,9 +36,9 @@ pub struct View {
 /// high-rate gyro logging off.
 fn normal_changes(p: Param) -> Vec<ParamChange> {
     let mut out = Vec::new();
-    out.extend(change(p, "LOG_BITMASK", COPTER_DEFAULT_LOG_BITMASK, "ArduPilot's default logging, enough for everyday flights and crash diagnosis"));
-    out.extend(change(p, "INS_RAW_LOG_OPT", 0.0, "Raw gyro logging off: it makes logs many times larger"));
-    out.extend(change(p, "INS_LOG_BAT_MASK", 0.0, "Batch sampler off: it makes logs larger"));
+    out.extend(change(p, "LOG_BITMASK", COPTER_DEFAULT_LOG_BITMASK, crate::t!("logging-ardupilot-s-default-logging")));
+    out.extend(change(p, "INS_RAW_LOG_OPT", 0.0, crate::t!("logging-raw-gyro-logging-off")));
+    out.extend(change(p, "INS_LOG_BAT_MASK", 0.0, crate::t!("logging-batch-sampler-off-makes")));
     out
 }
 
@@ -51,18 +51,11 @@ pub fn view(param: impl Fn(&str) -> Option<f64>) -> View {
     let mask = p("LOG_BITMASK").map_or(0, |m| m as u32);
     let bits = REQUIRED_LOG_BITS.iter().all(|(b, _)| mask & (1 << b) != 0);
     let (mode, summary) = if tuning.is_empty() {
-        (Mode::Tuning, "Tuning logs: fast attitude, PIDs and gyro before and after the filters. Logs are large, tens of MB per flight.")
+        (Mode::Tuning, crate::t!("logging-tuning-logs-fast-attitude"))
     } else if !gyro_on {
-        (
-            Mode::Normal,
-            if bits {
-                "Normal logs with the PID and fast attitude data, but no high-rate gyro: enough for PIDs, not for the noise and filter analysis."
-            } else {
-                "Normal logs: enough for everyday flights and crash diagnosis, not for tuning."
-            },
-        )
+        (Mode::Normal, if bits { crate::t!("logging-normal-logs-pid-fast") } else { crate::t!("logging-normal-logs-enough-everyday") })
     } else {
-        (Mode::Partial, "High-rate gyro logging is on, but parts tuning needs are missing.")
+        (Mode::Partial, crate::t!("logging-high-rate-gyro-logging"))
     };
     View { mode, summary: summary.to_owned(), tuning, normal }
 }

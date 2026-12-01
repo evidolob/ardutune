@@ -663,31 +663,20 @@ pub(crate) fn recommend_params(param: &dyn Fn(&str) -> Option<f64>, gyro_complet
         mask &= !(1 << BIT_IMU_RAW);
     }
     let missing: Vec<&str> = REQUIRED_LOG_BITS.iter().filter(|(bit, _)| current_mask & (1 << bit) == 0).map(|(_, n)| *n).collect();
-    let reason = if missing.is_empty() {
-        "Turn off IMU_RAW logging, which conflicts with the batch sampler".to_owned()
-    } else {
-        format!("Add {} logging (needed for PID and hover analysis)", missing.join(", "))
-    };
+    let reason = if missing.is_empty() { crate::t!("readiness-imu-raw-off") } else { crate::t!("readiness-add-logging", list = missing.join(", ")) };
     set("LOG_BITMASK", mask as f64, reason);
 
     if !gyro_complete {
         if raw_supported {
-            let why = "raw IMU logging is used instead of the batch sampler";
-            set(
-                "INS_RAW_LOG_OPT",
-                RAW_LOG_OPT_RECOMMENDED,
-                "Log the primary gyro before and after filtering (4.5+, H7 boards; on F4/F7 boards use \
-                 INS_LOG_BAT_MASK=1 and INS_LOG_BAT_OPT=4 instead)"
-                    .to_owned(),
-            );
-            set("INS_LOG_BAT_MASK", 0.0, format!("Batch sampler off: {why}"));
-            set("INS_LOG_BAT_OPT", 0.0, format!("Batch sampler off: {why}"));
+            set("INS_RAW_LOG_OPT", RAW_LOG_OPT_RECOMMENDED, crate::t!("readiness-raw-log"));
+            set("INS_LOG_BAT_MASK", 0.0, crate::t!("readiness-batch-off"));
+            set("INS_LOG_BAT_OPT", 0.0, crate::t!("readiness-batch-off"));
         } else {
-            set("INS_LOG_BAT_MASK", 1.0, "Batch-sample the first IMU for noise analysis".to_owned());
+            set("INS_LOG_BAT_MASK", 1.0, crate::t!("readiness-batch-first-imu"));
             // Keep sensor-rate sampling if set; pre-and-post replaces post-only.
             let opt = param("INS_LOG_BAT_OPT").map_or(0, |v| v as u32);
             let opt = (opt | (1 << BAT_OPT_PRE_POST_BIT)) & !(1 << BAT_OPT_POST_ONLY_BIT);
-            set("INS_LOG_BAT_OPT", opt as f64, "Sample gyro before and after filtering".to_owned());
+            set("INS_LOG_BAT_OPT", opt as f64, crate::t!("readiness-batch-pre-post"));
         }
     }
     out

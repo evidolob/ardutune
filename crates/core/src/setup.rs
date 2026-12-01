@@ -29,9 +29,9 @@ pub struct Guide {
 #[derive(Debug, Clone, Serialize)]
 pub struct Step {
     pub id: &'static str,
-    pub title: &'static str,
+    pub title: String,
     /// Why the step matters.
-    pub why: &'static str,
+    pub why: String,
     /// The worst of the step's findings.
     pub status: Status,
     pub items: Vec<Item>,
@@ -50,15 +50,16 @@ pub(crate) type Param<'a> = &'a dyn Fn(&str) -> Option<f64>;
 
 const SENSOR_RC: u32 = 1 << 16;
 const SENSOR_LOGGING: u32 = 1 << 24;
+/// SYS_STATUS sensor bits and their names' message ids.
 const SENSOR_NAMES: [(u32, &str); 8] = [
-    (1, "gyro"),
-    (1 << 1, "accelerometer"),
-    (1 << 2, "compass"),
-    (1 << 3, "barometer"),
-    (1 << 17, "second gyro"),
-    (1 << 18, "second accelerometer"),
-    (1 << 19, "second compass"),
-    (1 << 21, "attitude estimate (AHRS)"),
+    (1, "setup-sensor-gyro"),
+    (1 << 1, "setup-sensor-accelerometer"),
+    (1 << 2, "setup-sensor-compass"),
+    (1 << 3, "setup-sensor-barometer"),
+    (1 << 17, "setup-second-gyro"),
+    (1 << 18, "setup-second-accelerometer"),
+    (1 << 19, "setup-second-compass"),
+    (1 << 21, "setup-attitude-estimate-ahrs"),
 ];
 /// Copter modes that need GPS.
 const POSITION_MODES: [u32; 14] = [3, 4, 5, 6, 7, 11, 16, 17, 18, 19, 21, 23, 24, 27];
@@ -74,9 +75,10 @@ pub(crate) fn item(status: Status, title: impl Into<String>, detail: impl Into<S
 
 /// A step's status is its worst warning or failure; a step with nothing to
 /// check is Info ("not checked").
-fn step(id: &'static str, title: &'static str, why: &'static str, items: Vec<Item>, changes: Vec<ParamChange>) -> Step {
+fn step(id: &'static str, title: impl Into<String>, why: impl Into<String>, items: Vec<Item>, changes: Vec<ParamChange>) -> Step {
+    let (title, why) = (title.into(), why.into());
     if items.is_empty() {
-        let note = item(Status::Info, "Not checked", "The vehicle didn't report the parameters this step looks at.");
+        let note = item(Status::Info, crate::t!("setup-checked"), crate::t!("setup-vehicle-didn-t-report"));
         return Step { id, title, why, status: Status::Info, items: vec![note], changes };
     }
     // Notes (Info) don't lower a step's status; warnings and failures do.
@@ -153,11 +155,7 @@ fn frame(p: Param) -> Step {
     let mut items = Vec::new();
     let class = int(p, "FRAME_CLASS");
     match class {
-        Some(0) | None => items.push(item(
-            Status::Fail,
-            "Frame class is not set",
-            "Set FRAME_CLASS (1 = quad) and FRAME_TYPE, then reboot. Nothing will arm until it is set.",
-        )),
+        Some(0) | None => items.push(item(Status::Fail, crate::t!("setup-frame-class-set"), crate::t!("setup-set-frame-class-quad"))),
         Some(c) => {
             let t = int(p, "FRAME_TYPE").unwrap_or(-1);
             let class_name = match c {
@@ -171,26 +169,28 @@ fn frame(p: Param) -> Step {
             };
             items.push(item(
                 Status::Pass,
-                format!("{class_name}, {} layout (FRAME_CLASS {c}, FRAME_TYPE {t})", frame_type_name(t)),
-                "Check the layout matches the motor order diagram for this frame type; ArduTune's Motor test confirms order and direction.",
+                crate::t!(
+                    "setup-layout-frame-class-frame",
+                    class_name = class_name.to_string(),
+                    v1 = (frame_type_name(t)).to_string(),
+                    c = c.to_string(),
+                    t = t.to_string()
+                ),
+                crate::t!("setup-check-layout-matches-motor"),
             ));
             if c == 1 && t == 19 {
-                items.push(item(
-                    Status::Fail,
-                    "FRAME_TYPE 19 is Y4, not an X quad",
-                    "Y4 has two motors at the front and two stacked at the back. An earlier ArduTune offered 19 as \"BetaFlight X reversed\" by mistake: that is 18. Set the frame type that matches your quad (Motor test offers the switch), reboot, and test the motors again.",
-                ));
+                items.push(item(Status::Fail, crate::t!("setup-frame-type-y-x"), crate::t!("setup-y-has-two-motors")));
             }
             if let Some(n) = motor_count(c) {
                 let missing: Vec<usize> = (1..=n).filter(|m| !(1..=16).any(|ch| p(&format!("SERVO{ch}_FUNCTION")) == Some(32.0 + *m as f64))).collect();
                 if missing.is_empty() {
-                    items.push(item(Status::Pass, format!("All {n} motors have an output"), "SERVOn_FUNCTION 33…"));
+                    items.push(item(Status::Pass, crate::t!("setup-all-motors-have-output", n = n.to_string()), crate::t!("setup-servon-function")));
                 } else {
                     let list = missing.iter().map(|m| format!("motor {m}")).collect::<Vec<_>>().join(", ");
                     items.push(item(
                         Status::Fail,
-                        format!("No output assigned to {list}"),
-                        "Set SERVOn_FUNCTION on the outputs your ESCs are wired to: 33 for motor 1, 34 for motor 2 and so on.",
+                        crate::t!("setup-no-output-assigned", list = list.to_string()),
+                        crate::t!("setup-set-servon-function-outputs"),
                     ));
                 }
             }
@@ -200,27 +200,23 @@ fn frame(p: Param) -> Step {
     match pwm {
         Some(v @ 4..=7) => items.push(item(
             Status::Pass,
-            format!("DShot{} ESC protocol", [150, 300, 600, 1200][(v - 4) as usize]),
-            "No ESC calibration needed, and it allows RPM telemetry.",
+            crate::t!("setup-dshot-esc-protocol", v1 = ([150, 300, 600, 1200][(v - 4) as usize]).to_string()),
+            crate::t!("setup-no-esc-calibration-needed"),
         )),
-        Some(0..=2) => items.push(item(
-            Status::Info,
-            "Analog ESC protocol (PWM/OneShot)",
-            "Needs ESC calibration. If your ESCs support DShot (most BLHeli_32/AM32/Bluejay ESCs do), DShot600 (MOT_PWM_TYPE = 6) is simpler and enables RPM telemetry.",
-        )),
-        Some(v) => items.push(item(Status::Info, format!("ESC protocol MOT_PWM_TYPE = {v}"), "")),
+        Some(0..=2) => items.push(item(Status::Info, crate::t!("setup-analog-esc-protocol-pwm"), crate::t!("setup-needs-esc-calibration-if"))),
+        Some(v) => items.push(item(Status::Info, crate::t!("setup-esc-protocol-mot-pwm", v = v.to_string()), "")),
         None => {}
     }
     if let (Some(arm), Some(min)) = (p("MOT_SPIN_ARM"), p("MOT_SPIN_MIN")) {
         if arm >= min {
             items.push(item(
                 Status::Warn,
-                format!("Armed spin ({arm}) is not below minimum spin ({min})"),
-                "MOT_SPIN_ARM must be lower than MOT_SPIN_MIN so motors idle slower when armed than the lowest flight throttle.",
+                crate::t!("setup-armed-spin-below-minimum", arm = arm.to_string(), min = min.to_string()),
+                crate::t!("setup-mot-spin-arm-must"),
             ));
         }
     }
-    step("frame", "Frame and motors", "The flight controller must know the frame layout and which output drives each motor.", items, vec![])
+    step("frame", crate::t!("setup-frame-motors"), crate::t!("setup-flight-controller-must-know"), items, vec![])
 }
 
 // ---------- 2. ESC telemetry and RPM ----------
@@ -234,36 +230,28 @@ fn esc_telemetry(p: Param) -> Step {
         let outputs: Vec<String> = (0..16).filter(|b| bdmask >> b & 1 == 1).map(|b| (b + 1).to_string()).collect();
         items.push(item(
             Status::Pass,
-            format!("Bidirectional DShot on outputs {}", outputs.join(", ")),
-            "Each ESC reports its motor RPM: the best source for the harmonic notch. It needs a \"-bdshot\" firmware on some boards.",
+            crate::t!("setup-bidirectional-dshot-outputs", v1 = (outputs.join(", ")).to_string()),
+            crate::t!("setup-each-esc-reports-motor"),
         ));
         true
     } else if !serial_telem.is_empty() {
         items.push(item(
             Status::Pass,
-            format!("Serial ESC telemetry on {}", port_list(&serial_telem)),
-            "ESCs report RPM, temperature and current over a telemetry wire.",
+            crate::t!("setup-serial-esc-telemetry", v1 = (port_list(&serial_telem)).to_string()),
+            crate::t!("setup-escs-report-rpm-temperature"),
         ));
         true
     } else {
         items.push(item(
             Status::Info,
-            "No ESC RPM telemetry",
-            if bdmask != 0 {
-                "SERVO_BLH_BDMASK is set but the ESC protocol isn't DShot: bidirectional DShot needs MOT_PWM_TYPE 4-7."
-            } else {
-                "Without RPM the notch filter follows throttle, which is less precise. With DShot ESCs, bidirectional DShot (SERVO_BLH_BDMASK) gives RPM on the same wire."
-            },
+            crate::t!("setup-no-esc-rpm-telemetry"),
+            if bdmask != 0 { crate::t!("setup-servo-blh-bdmask-set") } else { crate::t!("setup-without-rpm-notch-filter") },
         ));
         false
     };
     if rpm {
         if let Some(poles) = p("SERVO_BLH_POLES") {
-            items.push(item(
-                Status::Info,
-                format!("Motor poles: {}", format_value(poles)),
-                "Must match your motors (count the magnets on the bell; 5\" motors usually have 14), or every RPM reading is wrong.",
-            ));
+            items.push(item(Status::Info, crate::t!("setup-motor-poles", v1 = (format_value(poles)).to_string()), crate::t!("setup-must-match-your-motors")));
         }
     }
     let mut changes = Vec::new();
@@ -273,44 +261,34 @@ fn esc_telemetry(p: Param) -> Step {
         if mode != 0 && p("INS_HNTCH_REF") == Some(0.0) {
             // ArduPilot skips tracking entirely when REF is 0.
             let (value, how) = match mode {
-                1 => (p("MOT_THST_HOVER"), "the hover throttle (MOT_THST_HOVER)"),
-                2 | 3 | 5 => (Some(1.0), "1"),
-                _ => (None, "a positive value"),
+                1 => (p("MOT_THST_HOVER"), crate::t!("setup-hover-throttle-mot-thst")),
+                2 | 3 | 5 => (Some(1.0), "1".to_owned()),
+                _ => (None, crate::t!("setup-positive-value")),
             };
             items.push(item(
                 Status::Warn,
-                format!("The harmonic notch doesn't follow the motors: INS_HNTCH_REF is 0, so it stays at {freq} Hz"),
-                format!("REF = 0 turns tracking off in every mode. Set INS_HNTCH_REF to {how} and reboot."),
+                crate::t!("setup-harmonic-notch-doesn-t", freq = freq.to_string()),
+                crate::t!("setup-ref-turns-tracking-off", how = how.to_string()),
             ));
             if let Some(v) = value {
-                changes.extend(change(p, "INS_HNTCH_REF", v, "Let the harmonic notch follow motor speed (takes effect after a reboot)"));
+                changes.extend(change(p, "INS_HNTCH_REF", v, crate::t!("setup-let-harmonic-notch-follow")));
             }
         }
         if rpm && mode != 3 && mode != 2 {
             items.push(item(
                 Status::Warn,
-                format!("The harmonic notch follows {} although RPM telemetry is available", if mode == 1 { "throttle" } else { "a fixed frequency" }),
-                "INS_HNTCH_MODE = 3 makes it track ESC RPM. Re-check the filters with a flight log afterwards.",
+                crate::t!("setup-harmonic-notch-follows-although", v1 = (if mode == 1 { "throttle" } else { "a fixed frequency" }).to_string()),
+                crate::t!("setup-ins-hntch-mode-makes"),
             ));
-            changes.extend(change(p, "INS_HNTCH_MODE", 3.0, "Track motor RPM from ESC telemetry"));
+            changes.extend(change(p, "INS_HNTCH_MODE", 3.0, crate::t!("setup-track-motor-rpm-from")));
         } else {
             let note = notch_config(p);
             items.push(item(Status::Info, note.title, note.detail));
         }
     } else if p("INS_HNTCH_ENABLE").is_some() {
-        items.push(item(
-            Status::Info,
-            "Harmonic notch filter is off",
-            "Enable it (INS_HNTCH_ENABLE = 1, reboot) and set it up from a hover log with ArduTune's Noise and Filters analysis.",
-        ));
+        items.push(item(Status::Info, crate::t!("setup-harmonic-notch-filter-off"), crate::t!("setup-enable-ins-hntch-enable")));
     }
-    step(
-        "esc",
-        "ESC telemetry and RPM",
-        "Motor RPM lets the notch filter remove motor noise precisely, and ESC telemetry shows failing motors.",
-        items,
-        changes,
-    )
+    step("esc", crate::t!("setup-esc-telemetry-rpm"), crate::t!("setup-motor-rpm-lets-notch"), items, changes)
 }
 
 // ---------- 3. Radio ----------
@@ -323,45 +301,34 @@ fn radio(p: Param, live: &Live) -> Step {
     let crsf = !rc_ports.is_empty() && (rc_options & (1 << 8) != 0 || rc_options & (1 << 13) != 0);
     match live.sensors {
         Some((present, _, healthy)) if present & SENSOR_RC != 0 && healthy & SENSOR_RC != 0 => {
-            items.push(item(Status::Pass, "Receiver signal present", where_rc(&rc_ports)));
+            items.push(item(Status::Pass, crate::t!("setup-receiver-signal-present"), where_rc(&rc_ports)));
         }
         Some(_) => items.push(item(
             Status::Fail,
-            "No receiver signal",
-            format!(
-                "{} Check the receiver has power (often only with the battery connected), is bound (solid LED) and its TX goes to the RX pad of that port.",
-                where_rc(&rc_ports)
-            ),
+            crate::t!("setup-no-receiver-signal"),
+            crate::t!("setup-check-receiver-has-power", v1 = (where_rc(&rc_ports)).to_string()),
         )),
-        None => items.push(item(Status::Info, "Receiver input", where_rc(&rc_ports))),
+        None => items.push(item(Status::Info, crate::t!("setup-receiver-input"), where_rc(&rc_ports))),
     }
 
     let defaults = (1..=4).all(|ch| p(&format!("RC{ch}_MIN")) == Some(1100.0) && p(&format!("RC{ch}_MAX")) == Some(1900.0));
     if p("RC1_MIN").is_none() {
         // Can't tell without the RC parameters.
     } else if defaults {
-        items.push(item(Status::Fail, "The radio isn't calibrated", "RC1-4 still have the default 1100-1900 range. Calibrate the radio in a ground station."));
+        items.push(item(Status::Fail, crate::t!("setup-radio-isn-t-calibrated"), crate::t!("setup-rc-still-have-default")));
     } else {
-        items.push(item(Status::Pass, "Radio calibrated", ""));
+        items.push(item(Status::Pass, crate::t!("setup-radio-calibrated"), ""));
     }
 
     let rssi = int(p, "RSSI_TYPE");
     if crsf && rssi != Some(3) {
-        items.push(item(
-            Status::Warn,
-            "RSSI isn't read from the CRSF/ELRS receiver",
-            "RSSI_TYPE = 3 (receiver protocol) shows real link quality and lets a weak link be noticed.",
-        ));
-        changes.extend(change(p, "RSSI_TYPE", 3.0, "Read RSSI and link quality from the CRSF/ELRS receiver"));
+        items.push(item(Status::Warn, crate::t!("setup-rssi-isn-t-read"), crate::t!("setup-rssi-type-receiver-protocol")));
+        changes.extend(change(p, "RSSI_TYPE", 3.0, crate::t!("setup-read-rssi-link-quality")));
     } else if rssi == Some(0) {
-        items.push(item(Status::Info, "RSSI is off", "Set RSSI_TYPE to match your receiver if it reports signal strength."));
+        items.push(item(Status::Info, crate::t!("setup-rssi-off"), crate::t!("setup-set-rssi-type-match")));
     }
     if crsf && rc_options & (1 << 8) != 0 {
-        items.push(item(
-            Status::Info,
-            "CRSF passthrough telemetry is on (for the Yaapu script)",
-            "It needs a generous ELRS telemetry ratio (1:2 to 1:8); otherwise the radio reports \"sensor lost\".",
-        ));
+        items.push(item(Status::Info, crate::t!("setup-crsf-passthrough-telemetry-yaapu"), crate::t!("setup-needs-generous-elrs-telemetry")));
     }
 
     let modes: Vec<u32> = (1..=6).filter_map(|i| p(&format!("FLTMODE{i}")).map(|m| m as u32)).collect();
@@ -376,63 +343,59 @@ fn radio(p: Param, live: &Live) -> Step {
         let has_basic = modes.iter().any(|m| !POSITION_MODES.contains(m));
         items.push(item(
             if has_basic { Status::Pass } else { Status::Warn },
-            format!("Flight modes on channel {}: {}", format_value(p("FLTMODE_CH").unwrap_or(5.0)), names.join(", ")),
-            if has_basic {
-                "Includes a mode that flies without GPS."
-            } else {
-                "Every mode needs GPS: add Stabilize or AltHold so you can fly (and arm) without a position fix."
-            },
+            crate::t!("setup-flight-modes-channel", v1 = (format_value(p("FLTMODE_CH").unwrap_or(5.0))).to_string(), v2 = (names.join(", ")).to_string()),
+            if has_basic { crate::t!("setup-includes-mode-flies-without") } else { crate::t!("setup-every-mode-needs-gps") },
         ));
     }
 
     let switch = (1..=16).find(|ch| matches!(p(&format!("RC{ch}_OPTION")), Some(41.0 | 153.0 | 154.0)));
     let rudder = int(p, "ARMING_RUDDER").unwrap_or(2);
     let how = match (switch, rudder) {
-        (Some(ch), 0) => format!("arm switch on channel {ch}"),
-        (Some(ch), _) => format!("arm switch on channel {ch}, or throttle down and yaw right"),
-        (None, 0) => "ground station only".to_owned(),
-        (None, _) => "throttle down and yaw right".to_owned(),
+        (Some(ch), 0) => crate::t!("setup-arm-switch-channel", ch = ch.to_string()),
+        (Some(ch), _) => crate::t!("setup-arm-switch-channel-throttle", ch = ch.to_string()),
+        (None, 0) => crate::t!("setup-ground-station-only"),
+        (None, _) => crate::t!("setup-throttle-down-yaw-right"),
     };
     items.push(item(Status::Info, format!("Arming: {how}"), ""));
     for ch in (1..=16).filter(|ch| p(&format!("RC{ch}_OPTION")) == Some(crate::switch::GPS_DISABLE)) {
         let now = live.rc.and_then(|rc| rc.get(ch - 1).copied()).filter(|v| *v > 0);
         let position = match now {
-            Some(v) if v > 1800 => " It is high now: the GPS is off.",
-            Some(v) if v < 1200 => " It is low now: the GPS is on.",
-            _ => "",
+            Some(v) if v > 1800 => crate::t!("setup-high-now-gps-off"),
+            Some(v) if v < 1200 => crate::t!("setup-low-now-gps"),
+            _ => String::new(),
         };
-        items.push(item(Status::Info, format!("GPS off switch on channel {ch}"), format!("High turns the GPS off (RC{ch}_OPTION = 65).{position}")));
+        items.push(item(
+            Status::Info,
+            crate::t!("setup-gps-off-switch-channel", ch = ch.to_string()),
+            crate::t!("setup-high-turns-gps-off", ch = ch.to_string(), position = position.to_string()),
+        ));
     }
-    step("radio", "Radio", "A calibrated, reliable radio link is the first safety system.", items, changes)
+    step("radio", "Radio", crate::t!("setup-calibrated-reliable-radio-link"), items, changes)
 }
 
 fn where_rc(ports: &[u32]) -> String {
     if ports.is_empty() {
-        "Receiver on the RC input pad (no serial port set to RC input).".to_owned()
+        crate::t!("setup-receiver-rc-input-pad")
     } else {
-        format!("Receiver on {} (SERIALn_PROTOCOL = 23).", port_list(ports))
+        crate::t!("setup-receiver-serialn-protocol", v1 = (port_list(ports)).to_string())
     }
 }
 
 // ---------- 4. Failsafes ----------
 
 fn failsafes(p: Param) -> Step {
-    let (items, changes) = failsafe_checks(p, pack(p).map(|k| (k, "from MOT_BAT_VOLT_MAX/MIN")));
-    step("failsafes", "Failsafes", "What the vehicle does on its own when the radio, battery or position estimate fails.", items, changes)
+    let (items, changes) = failsafe_checks(p, pack(p).map(|k| (k, crate::t!("setup-from-mot-bat-volt"))));
+    step("failsafes", "Failsafes", crate::t!("setup-what-vehicle-does-own"), items, changes)
 }
 
 /// The failsafe checks, with the battery pack and where it came from.
-pub(crate) fn failsafe_checks(p: Param, pack_info: Option<((u32, Chemistry), &str)>) -> (Vec<Item>, Vec<ParamChange>) {
+pub(crate) fn failsafe_checks(p: Param, pack_info: Option<((u32, Chemistry), String)>) -> (Vec<Item>, Vec<ParamChange>) {
     let mut items = Vec::new();
     let mut changes = Vec::new();
     match int(p, "FS_THR_ENABLE") {
         Some(0) => {
-            items.push(item(
-                Status::Fail,
-                "Radio failsafe is off",
-                "If the radio link is lost, the vehicle keeps doing the last thing it was told. FS_THR_ENABLE = 1 returns home (or lands without GPS).",
-            ));
-            changes.extend(change(p, "FS_THR_ENABLE", 1.0, "Return home or land when the radio link is lost"));
+            items.push(item(Status::Fail, crate::t!("setup-radio-failsafe-off"), crate::t!("setup-if-radio-link-lost")));
+            changes.extend(change(p, "FS_THR_ENABLE", 1.0, crate::t!("setup-return-home-land-when")));
         }
         Some(_) => {
             let fs = p("FS_THR_VALUE");
@@ -440,21 +403,21 @@ pub(crate) fn failsafe_checks(p: Param, pack_info: Option<((u32, Chemistry), &st
             match (fs, min) {
                 (Some(fs), Some(min)) if fs >= min - 10.0 => items.push(item(
                     Status::Fail,
-                    format!("Throttle failsafe value {fs:.0} is not below the lowest throttle {min:.0}"),
-                    "FS_THR_VALUE must be at least 10 below RC3_MIN, or the failsafe triggers with the throttle down. Recalibrate the radio or lower FS_THR_VALUE.",
+                    crate::t!("setup-throttle-failsafe-value-below", fs = crate::i18n::num(fs, 0), min = crate::i18n::num(min, 0)),
+                    crate::t!("setup-fs-thr-value-must"),
                 )),
-                _ => items.push(item(Status::Pass, "Radio failsafe is on", "")),
+                _ => items.push(item(Status::Pass, crate::t!("setup-radio-failsafe"), "")),
             }
         }
         None => {}
     }
     battery_failsafe(p, pack_info, &mut items, &mut changes);
     if int(p, "FS_EKF_ACTION") == Some(0) {
-        items.push(item(Status::Warn, "EKF failsafe is off", "FS_EKF_ACTION = 1 lands if the position estimate goes bad."));
+        items.push(item(Status::Warn, crate::t!("setup-ekf-failsafe-off"), crate::t!("setup-fs-ekf-action-lands")));
     }
     if int(p, "FS_CRASH_CHECK") == Some(0) {
-        items.push(item(Status::Warn, "Crash check is off", "FS_CRASH_CHECK = 1 disarms after a crash so the motors stop."));
-        changes.extend(change(p, "FS_CRASH_CHECK", 1.0, "Disarm automatically after a crash"));
+        items.push(item(Status::Warn, crate::t!("setup-crash-check-off"), crate::t!("setup-fs-crash-check-disarms")));
+        changes.extend(change(p, "FS_CRASH_CHECK", 1.0, crate::t!("setup-disarm-automatically-after-crash")));
     }
     (items, changes)
 }
@@ -518,21 +481,21 @@ fn round1(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
 }
 
-fn battery_failsafe(p: Param, pack_info: Option<((u32, Chemistry), &str)>, items: &mut Vec<Item>, changes: &mut Vec<ParamChange>) {
+fn battery_failsafe(p: Param, pack_info: Option<((u32, Chemistry), String)>, items: &mut Vec<Item>, changes: &mut Vec<ParamChange>) {
     let Some(low_act) = int(p, "BATT_FS_LOW_ACT") else { return };
     let gps = p("GPS1_TYPE").or_else(|| p("GPS_TYPE")).is_some_and(|t| t != 0.0);
-    let (rtl, rtl_name) = if gps { (2.0, "return home") } else { (1.0, "land") };
+    let (rtl, rtl_name) = if gps { (2.0, crate::t!("setup-return-home")) } else { (1.0, crate::t!("setup-action-land")) };
     let Some(((cells, chem), from)) = pack_info else {
         // Without the pack, only check that something is set.
         let none = p("BATT_LOW_VOLT").unwrap_or(0.0) == 0.0 && p("BATT_LOW_MAH").unwrap_or(0.0) == 0.0;
         if low_act == 0 || none {
             items.push(item(
                 Status::Warn,
-                if low_act == 0 { "No action on low battery" } else { "Low-battery action set but no threshold" },
-                "Set BATT_FS_LOW_ACT (2 = return home, 1 = land) and BATT_LOW_VOLT: about 3.5 V per cell for LiPo, 3.1 V for Li-ion, under load. Set MOT_BAT_VOLT_MAX/MIN for your pack and ArduTune can suggest values.",
+                if low_act == 0 { crate::t!("setup-no-action-low-battery") } else { crate::t!("setup-low-battery-action-set") },
+                crate::t!("setup-set-batt-fs-low"),
             ));
         } else {
-            items.push(item(Status::Pass, "Low-battery failsafe set", ""));
+            items.push(item(Status::Pass, crate::t!("setup-low-battery-failsafe-set"), ""));
         }
         return;
     };
@@ -541,15 +504,35 @@ fn battery_failsafe(p: Param, pack_info: Option<((u32, Chemistry), &str)>, items
     let (low, crit) = (round1(low_cell * n), round1(crit_cell * n));
     items.push(item(
         Status::Info,
-        format!("Battery: {cells}S {} ({from})", chem.name()),
-        format!("Suggested failsafes for this pack: low {low} V ({low_cell} V per cell) → {rtl_name}, critical {crit} V ({crit_cell} V per cell) → land."),
+        crate::t!("setup-battery-s", cells = cells.to_string(), v1 = (chem.name()).to_string(), from = from.to_string()),
+        crate::t!(
+            "setup-suggested-failsafes-pack-low",
+            low = low.to_string(),
+            low_cell = low_cell.to_string(),
+            rtl_name = rtl_name.to_string(),
+            crit = crit.to_string(),
+            crit_cell = crit_cell.to_string()
+        ),
     ));
 
-    let low_level = Level { param: "BATT_LOW_VOLT", action: "BATT_FS_LOW_ACT", what: "low", value: low, bounds: (crit_cell, 3.8), act: (rtl, rtl_name) };
+    let low_level = Level {
+        param: "BATT_LOW_VOLT",
+        action: "BATT_FS_LOW_ACT",
+        what: crate::t!("setup-level-low"),
+        value: low,
+        bounds: (crit_cell, 3.8),
+        act: (rtl, rtl_name),
+    };
     check_level(p, n, chem, &low_level, items, changes);
     if p("BATT_CRT_VOLT").is_some() {
-        let crit_level =
-            Level { param: "BATT_CRT_VOLT", action: "BATT_FS_CRT_ACT", what: "critical", value: crit, bounds: (crit_cell - 0.3, low_cell), act: (1.0, "land") };
+        let crit_level = Level {
+            param: "BATT_CRT_VOLT",
+            action: "BATT_FS_CRT_ACT",
+            what: crate::t!("setup-level-critical"),
+            value: crit,
+            bounds: (crit_cell - 0.3, low_cell),
+            act: (1.0, crate::t!("setup-action-land")),
+        };
         check_level(p, n, chem, &crit_level, items, changes);
     }
 }
@@ -559,38 +542,64 @@ fn battery_failsafe(p: Param, pack_info: Option<((u32, Chemistry), &str)>, items
 struct Level {
     param: &'static str,
     action: &'static str,
-    what: &'static str,
+    /// "low" or "critical", in the current language.
+    what: String,
     value: f64,
     bounds: (f64, f64),
-    act: (f64, &'static str),
+    act: (f64, String),
 }
 
 fn check_level(p: Param, cells: f64, chem: Chemistry, l: &Level, items: &mut Vec<Item>, changes: &mut Vec<ParamChange>) {
     // Vehicles store these as f32 (24.8 comes back as 24.799999).
     let now = (p(l.param).unwrap_or(0.0) * 1000.0).round() / 1000.0;
     let per_cell = now / cells;
-    let what = l.what;
+    let what = l.what.as_str();
     if now == 0.0 || per_cell < l.bounds.0 || per_cell > l.bounds.1 {
         let why = if now == 0.0 {
-            format!("{} isn't set", l.param)
+            crate::t!("setup-isn-t-set", v1 = (l.param).to_string())
         } else if per_cell < l.bounds.0 {
-            format!("{} = {} V is {per_cell:.2} V per cell: too low for the {what} level on {}", l.param, format_value(now), chem.name())
+            crate::t!(
+                "setup-v-v-per-cell",
+                v1 = (l.param).to_string(),
+                v2 = (format_value(now)).to_string(),
+                per_cell = crate::i18n::num(per_cell, 2),
+                what = what.to_string(),
+                v3 = (chem.name()).to_string()
+            )
         } else {
-            format!("{} = {} V is {per_cell:.2} V per cell: it would trigger with a healthy pack", l.param, format_value(now))
+            crate::t!("setup-v-v-per-cell-2", v1 = (l.param).to_string(), v2 = (format_value(now)).to_string(), per_cell = crate::i18n::num(per_cell, 2))
         };
-        items.push(item(Status::Warn, why, format!("{} V ({:.1} V per cell) is typical for the {what} level.", format_value(l.value), l.value / cells)));
-        changes.extend(change(p, l.param, l.value, format!("{} failsafe at {:.1} V per cell", capitalise(what), l.value / cells)));
-    } else {
-        items.push(item(Status::Pass, format!("{} level at {} V ({per_cell:.2} V per cell)", capitalise(what), format_value(now)), ""));
-    }
-    if int(p, l.action) == Some(0) {
-        let (value, name) = l.act;
         items.push(item(
             Status::Warn,
-            format!("Nothing happens at the {what} level ({} = 0, warning only)", l.action),
-            format!("{} = {} makes the vehicle {name}.", l.action, format_value(value)),
+            why,
+            crate::t!("setup-v-v-per-cell-3", v1 = (format_value(l.value)).to_string(), v2 = crate::i18n::num(l.value / cells, 1), what = what.to_string()),
         ));
-        changes.extend(change(p, l.action, value, format!("{} when the battery reaches the {what} level", capitalise(name))));
+        changes.extend(change(
+            p,
+            l.param,
+            l.value,
+            crate::t!("setup-failsafe-v-per-cell", v1 = (capitalise(what)).to_string(), v2 = crate::i18n::num(l.value / cells, 1)),
+        ));
+    } else {
+        items.push(item(
+            Status::Pass,
+            crate::t!(
+                "setup-level-v-v-per",
+                v1 = (capitalise(what)).to_string(),
+                v2 = (format_value(now)).to_string(),
+                per_cell = crate::i18n::num(per_cell, 2)
+            ),
+            "",
+        ));
+    }
+    if int(p, l.action) == Some(0) {
+        let (value, name) = (l.act.0, l.act.1.as_str());
+        items.push(item(
+            Status::Warn,
+            crate::t!("setup-nothing-happens-level-warning", what = what.to_string(), v1 = (l.action).to_string()),
+            crate::t!("setup-makes-vehicle", v1 = (l.action).to_string(), v2 = (format_value(value)).to_string(), name = name.to_string()),
+        ));
+        changes.extend(change(p, l.action, value, crate::t!("setup-when-battery-reaches-level", v1 = (capitalise(name)).to_string(), what = what.to_string())));
     }
 }
 
@@ -604,41 +613,37 @@ fn capitalise(s: &str) -> String {
 pub(crate) fn battery(p: Param, live: &Live) -> Step {
     let mut items = Vec::new();
     match int(p, "BATT_MONITOR") {
-        Some(0) => items.push(item(
-            Status::Fail,
-            "No battery monitor",
-            "Battery voltage isn't measured, so there is no low-battery failsafe. Most flight controllers use BATT_MONITOR = 4 (voltage and current).",
-        )),
+        Some(0) => items.push(item(Status::Fail, crate::t!("setup-no-battery-monitor"), crate::t!("setup-battery-voltage-isn-t"))),
         Some(m) => {
             let kind = match m {
-                3 => "voltage only",
-                4 => "voltage and current",
-                5 => "solder-on module",
-                8 => "DroneCAN",
-                9 => "ESC telemetry",
-                _ => "configured",
+                3 => crate::t!("setup-voltage-only"),
+                4 => crate::t!("setup-voltage-current"),
+                5 => crate::t!("setup-solder-module"),
+                8 => "DroneCAN".to_owned(),
+                9 => crate::t!("setup-esc-telemetry"),
+                _ => crate::t!("setup-monitor-configured"),
             };
-            items.push(item(Status::Pass, format!("Battery monitor: {kind} (BATT_MONITOR {m})"), ""));
+            items.push(item(Status::Pass, crate::t!("setup-battery-monitor-batt-monitor", kind = kind.to_string(), m = m.to_string()), ""));
             match live.battery_v {
                 Some(v) if v < 1.0 => items.push(item(
                     Status::Warn,
-                    format!("It reads {v:.1} V"),
-                    "Connect the flight battery. If it is connected, the voltage pin or multiplier (BATT_VOLT_PIN, BATT_VOLT_MULT) is wrong.",
+                    crate::t!("setup-reads-v", v = crate::i18n::num(f64::from(v), 1)),
+                    crate::t!("setup-connect-flight-battery-if"),
                 )),
                 Some(v) => items.push(item(
                     Status::Info,
-                    format!("It reads {v:.2} V"),
-                    "Compare with a voltmeter on the battery; adjust BATT_VOLT_MULT if they differ by more than 0.1 V.",
+                    crate::t!("setup-reads-v-2", v = crate::i18n::num(f64::from(v), 2)),
+                    crate::t!("setup-compare-voltmeter-battery-adjust"),
                 )),
                 None => {}
             }
             if m == 4 && p("BATT_CAPACITY") == Some(0.0) {
-                items.push(item(Status::Info, "Battery capacity not set", "Set BATT_CAPACITY (mAh) so remaining capacity is shown."));
+                items.push(item(Status::Info, crate::t!("setup-battery-capacity-set"), crate::t!("setup-set-batt-capacity-mah")));
             }
         }
         None => {}
     }
-    step("battery", "Battery monitor", "The battery voltage drives the low-battery failsafe and tells you when to land.", items, vec![])
+    step("battery", crate::t!("setup-battery-monitor"), crate::t!("setup-battery-voltage-drives-low"), items, vec![])
 }
 
 // ---------- 6. Sensors ----------
@@ -663,7 +668,7 @@ pub fn accel_state(param: impl Fn(&str) -> Option<f64>) -> AccelState {
     AccelState { calibrated, offsets, scales, level_deg }
 }
 
-const SENSORS_WHY: &str = "Calibrated accelerometers and compass give a correct attitude and heading.";
+const SENSORS_WHY: &str = "setup-calibrated-accelerometers-compass-give";
 
 fn sensors(p: Param, live: &Live) -> Step {
     let mut items = Vec::new();
@@ -672,24 +677,20 @@ fn sensors(p: Param, live: &Live) -> Step {
     if p("INS_ACCOFFS_X").is_none() {
         // Can't tell without the calibration parameters.
     } else if offs.iter().all(|v| *v == 0.0) && scal.iter().all(|v| *v == 1.0) {
-        items.push(item(
-            Status::Fail,
-            "Accelerometer not calibrated",
-            "Calibrate it on the Accelerometer page (six positions), with the vehicle level for the first one.",
-        ));
+        items.push(item(Status::Fail, crate::t!("setup-accelerometer-calibrated"), crate::t!("setup-calibrate-accelerometer-page-six")));
     } else {
-        items.push(item(Status::Pass, "Accelerometer calibrated", ""));
+        items.push(item(Status::Pass, crate::t!("setup-accelerometer-calibrated-2"), ""));
     }
 
     if p("COMPASS_ENABLE") == Some(0.0) {
-        items.push(item(Status::Info, "Compass disabled", "Fine for flying without GPS modes; Loiter, RTL and other GPS modes need a compass."));
+        items.push(item(Status::Info, crate::t!("setup-compass-disabled"), crate::t!("setup-fine-flying-without-gps")));
     } else {
         if p("COMPASS_DEV_ID").is_none() {
-            return step("sensors", "Sensors and calibration", SENSORS_WHY, items, vec![]);
+            return step("sensors", crate::t!("setup-sensors-calibration"), crate::t!(SENSORS_WHY), items, vec![]);
         }
         let found: Vec<&str> = ["", "2", "3"].into_iter().filter(|s| p(&format!("COMPASS_DEV_ID{s}")).is_some_and(|v| v != 0.0)).collect();
         if found.is_empty() {
-            items.push(item(Status::Warn, "No compass found", "GPS modes need a compass. Check the GPS/compass module's I2C wires (SDA, SCL)."));
+            items.push(item(Status::Warn, crate::t!("setup-no-compass-found"), crate::t!("setup-gps-modes-need-compass")));
         }
         for s in found {
             let n = if s.is_empty() { "1".to_owned() } else { s.to_owned() };
@@ -698,12 +699,12 @@ fn sensors(p: Param, live: &Live) -> Step {
             let used = p(&format!("COMPASS_USE{s}")) != Some(0.0);
             let kind = if external { "external" } else { "internal" };
             if !used {
-                items.push(item(Status::Info, format!("Compass {n} ({kind}) is not used"), ""));
+                items.push(item(Status::Info, crate::t!("setup-compass-used", n = n.to_string(), kind = kind.to_string()), ""));
             } else if ofs.iter().all(|v| *v == 0.0) {
                 items.push(item(
                     Status::Fail,
-                    format!("Compass {n} ({kind}) not calibrated"),
-                    "Calibrate outdoors with the battery mounted, away from metal (ArduTune's Compass and GPS page), then reboot.",
+                    crate::t!("setup-compass-calibrated", n = n.to_string(), kind = kind.to_string()),
+                    crate::t!("setup-calibrate-outdoors-battery-mounted"),
                 ));
             } else {
                 let size = ofs.iter().map(|v| v * v).sum::<f64>().sqrt();
@@ -712,15 +713,21 @@ fn sensors(p: Param, live: &Live) -> Step {
                 if size > 0.8 * max {
                     items.push(item(
                         Status::Warn,
-                        format!("Compass {n} ({kind}) has large offsets ({size:.0} of {max:.0} allowed)"),
-                        "Strong magnetic interference near it: move it away from power wires and metal, then recalibrate.",
+                        crate::t!(
+                            "setup-compass-has-large-offsets",
+                            n = n.to_string(),
+                            kind = kind.to_string(),
+                            size = crate::i18n::num(size, 0),
+                            max = crate::i18n::num(max, 0)
+                        ),
+                        crate::t!("setup-strong-magnetic-interference-near"),
                     ));
                 } else {
                     items.push(item(
                         Status::Pass,
-                        format!("Compass {n} ({kind}) calibrated"),
+                        crate::t!("setup-compass-calibrated-2", n = n.to_string(), kind = kind.to_string()),
                         if external {
-                            format!("Orientation COMPASS_ORIENT{s} = {orient}: check it matches how the module is mounted (0 = arrow forward, flat).")
+                            crate::t!("setup-orientation-compass-orient-check", s = s.to_string(), orient = orient.to_string())
                         } else {
                             String::new()
                         },
@@ -731,12 +738,16 @@ fn sensors(p: Param, live: &Live) -> Step {
     }
 
     if let Some((_, enabled, healthy)) = live.sensors {
-        let bad: Vec<&str> = SENSOR_NAMES.iter().filter(|(b, _)| enabled & b != 0 && healthy & b == 0).map(|(_, n)| *n).collect();
+        let bad: Vec<String> = SENSOR_NAMES.iter().filter(|(b, _)| enabled & b != 0 && healthy & b == 0).map(|(_, n)| crate::t!(n)).collect();
         if !bad.is_empty() {
-            items.push(item(Status::Fail, format!("Reported unhealthy: {}", bad.join(", ")), "Reboot with the vehicle still; recalibrate if it persists."));
+            items.push(item(
+                Status::Fail,
+                crate::t!("setup-reported-unhealthy", v1 = (bad.join(", ")).to_string()),
+                crate::t!("setup-reboot-vehicle-still-recalibrate"),
+            ));
         }
     }
-    step("sensors", "Sensors and calibration", SENSORS_WHY, items, vec![])
+    step("sensors", crate::t!("setup-sensors-calibration-2"), crate::t!(SENSORS_WHY), items, vec![])
 }
 
 // ---------- 7. Logging for tuning ----------
@@ -749,13 +760,13 @@ pub(crate) fn gyro_logging(p: Param) -> (bool, String) {
     let raw_ok = raw.is_some_and(|o| o & (1 << RAW_LOG_OPT_PRE_POST_BIT) != 0 && o & 0b11 != 0);
     let bat_ok = bat_mask != 0 && bat_opt & (1 << BAT_OPT_PRE_POST_BIT) != 0;
     if raw_ok {
-        (true, format!("Raw gyro logged before and after the filters (INS_RAW_LOG_OPT = {})", raw.unwrap_or(0)))
+        (true, crate::t!("setup-raw-gyro-logged-before", v1 = (raw.unwrap_or(0)).to_string()))
     } else if bat_ok {
-        (true, format!("Batch sampler logs gyro before and after the filters (INS_LOG_BAT_MASK = {bat_mask}, INS_LOG_BAT_OPT = {bat_opt})"))
+        (true, crate::t!("setup-batch-sampler-logs-gyro", bat_mask = bat_mask.to_string(), bat_opt = bat_opt.to_string()))
     } else if bat_mask != 0 {
-        (false, "The batch sampler logs only after the filters: the noise the filters remove can't be analysed".to_owned())
+        (false, crate::t!("setup-batch-sampler-logs-only"))
     } else {
-        (false, "High-rate gyro logging is off: no noise spectrum for filter tuning".to_owned())
+        (false, crate::t!("setup-high-rate-gyro-logging"))
     }
 }
 
@@ -768,36 +779,28 @@ fn logging(p: Param, live: &Live) -> Step {
     });
     let health = live.sensors.and_then(|(_, enabled, healthy)| (enabled & SENSOR_LOGGING != 0).then_some(healthy & SENSOR_LOGGING != 0));
     if backend == 0 {
-        items.push(item(Status::Fail, "Logging is off (LOG_BACKEND_TYPE = 0)", "Set LOG_BACKEND_TYPE = 1 to log to the SD card."));
+        items.push(item(Status::Fail, crate::t!("setup-logging-off-log-backend"), crate::t!("setup-set-log-backend-type")));
     } else if backend & 1 == 0 {
-        items.push(item(
-            Status::Warn,
-            "Not logging to an SD card",
-            "Onboard flash or MAVLink logging is too small or slow for high-rate gyro logs. Use an SD card (LOG_BACKEND_TYPE = 1) if the board has a slot.",
-        ));
+        items.push(item(Status::Warn, crate::t!("setup-logging-sd-card"), crate::t!("setup-onboard-flash-mavlink-logging")));
     } else if failed || health == Some(false) {
-        items.push(item(
-            Status::Fail,
-            "Logging to the SD card fails",
-            "Insert an SD card formatted FAT32 (32 GB or smaller is safest) and reboot: the card is only detected at power-up. Try another card if it persists.",
-        ));
+        items.push(item(Status::Fail, crate::t!("setup-logging-sd-card-fails"), crate::t!("setup-insert-sd-card-formatted")));
     } else {
-        items.push(item(Status::Pass, "Logging to the SD card", if health == Some(true) { "The vehicle reports logging as healthy." } else { "" }));
+        items.push(item(
+            Status::Pass,
+            crate::t!("setup-logging-sd-card-2"),
+            if health == Some(true) { crate::t!("setup-vehicle-reports-logging-healthy") } else { String::new() },
+        ));
     }
 
     let mask = int(p, "LOG_BITMASK").unwrap_or(0) as u32;
     let missing: Vec<&str> = REQUIRED_LOG_BITS.iter().filter(|(b, _)| mask & (1 << b) == 0).map(|(_, n)| *n).collect();
     if missing.is_empty() {
-        items.push(item(
-            Status::Pass,
-            "LOG_BITMASK has everything PID tuning needs",
-            "Attitude at loop rate (ATTITUDE_FAST), PID, IMU, motor outputs and throttle.",
-        ));
+        items.push(item(Status::Pass, crate::t!("setup-log-bitmask-has-everything"), crate::t!("setup-attitude-loop-rate-attitude")));
     } else {
         items.push(item(
             Status::Fail,
-            format!("LOG_BITMASK is missing {}", missing.join(", ")),
-            "Without these the step response and hover analysis can't run.",
+            crate::t!("setup-log-bitmask-missing", v1 = (missing.join(", ")).to_string()),
+            crate::t!("setup-without-these-step-response"),
         ));
     }
 
@@ -805,25 +808,19 @@ fn logging(p: Param, live: &Live) -> Step {
     items.push(item(
         if gyro_ok { Status::Pass } else { Status::Fail },
         text,
-        if gyro_ok { "Enough for the noise spectrum and filter simulation." } else { "Needed for the noise and filter analysis." },
+        if gyro_ok { crate::t!("setup-enough-noise-spectrum-filter") } else { crate::t!("setup-needed-noise-filter-analysis") },
     ));
     if p("INS_RAW_LOG_OPT").is_some_and(|v| v != 0.0) && p("INS_LOG_BAT_MASK").is_some_and(|v| v != 0.0) {
-        items.push(item(Status::Warn, "Raw IMU logging and the batch sampler are both on", "One is enough; both make logs larger and can drop data."));
+        items.push(item(Status::Warn, crate::t!("setup-raw-imu-logging-batch"), crate::t!("setup-one-enough-both-make")));
     }
     if gyro_ok {
-        items.push(item(Status::Info, "Turn high-rate gyro logging off when tuning is finished", "It makes large logs (tens of MB per flight)."));
+        items.push(item(Status::Info, crate::t!("setup-turn-high-rate-gyro"), crate::t!("setup-makes-large-logs-tens")));
     }
     if p("LOG_DISARMED") == Some(1.0) {
-        items.push(item(Status::Info, "Logging while disarmed is on", "Useful for setup; it fills the SD card faster."));
+        items.push(item(Status::Info, crate::t!("setup-logging-while-disarmed"), crate::t!("setup-useful-setup-fills-sd")));
     }
     let changes = recommend_params(p, gyro_ok);
-    step(
-        "logging",
-        "Logging for tuning",
-        "Filter and PID tuning work from flight logs: they need gyro data before and after the filters and fast attitude/PID logging.",
-        items,
-        changes,
-    )
+    step("logging", crate::t!("setup-logging-tuning"), crate::t!("setup-filter-pid-tuning-work"), items, changes)
 }
 
 #[cfg(test)]

@@ -207,7 +207,10 @@ modal-ok = гаразд
 modal-written-html = <b>{ $ok } з { $total }</b> записано й перевірено.
 modal-effect-now = Вони діють одразу.
 modal-n-of-them = { $n } з них
-modal-effect-after-reboot = { $which } набуде чинності після перезавантаження.
+modal-effect-after-reboot = { $n ->
+    [one] { $which } набуде чинності після перезавантаження.
+    *[other] { $which } наберуть чинності після перезавантаження.
+    }
 modal-reboot-now = Перезавантажити зараз
 modal-reboot-end-of-step = Перезавантажити наприкінці цього кроку
 
