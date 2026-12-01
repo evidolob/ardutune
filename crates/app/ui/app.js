@@ -357,13 +357,13 @@ function askErase() {
 async function confirmDelete() {
   const { id, newest } = state.modal;
   set({ modal: null });
-  const text = id === null ? "Erasing all logs…" : newest ? `Rebooting the flight controller, then deleting log ${id}…` : `Deleting log ${id}…`;
+  const text = id === null ? t("task-erasing") : newest ? t("task-reboot-delete", { id }) : t("task-deleting", { id });
   const logs = await vehicleTask(text, () =>
     id === null ? invoke("erase_vehicle_logs") : invoke("delete_vehicle_log", { id, rebootFirst: !!newest }),
   );
   if (logs) {
     set({ vehicleLogs: logs });
-    toast(id === null ? "All logs erased." : `Log ${id} deleted. The remaining logs may be renumbered.`, "info");
+    toast(id === null ? t("toast-erased") : t("toast-deleted", { id }), "info");
   }
 }
 
@@ -972,7 +972,7 @@ async function assignBackup(path) {
 }
 
 function backupLabel(b) {
-  return b.saved ? `the backup from ${b.saved} UTC` : b.file_name;
+  return b.saved ? t("backups-label", { when: b.saved }) : b.file_name;
 }
 
 function restoreBackup(path) {
@@ -982,7 +982,7 @@ function restoreBackup(path) {
 
 function askDeleteBackup(path) {
   const b = state.backups?.find((x) => x.path === path);
-  set({ modal: { stage: "deleteBackup", title: `Delete ${b ? backupLabel(b) : "this backup"}?`, path } });
+  set({ modal: { stage: "deleteBackup", title: t("vlogs-delete-title", { what: b ? backupLabel(b) : t("backups-this") }), path } });
 }
 
 async function confirmDeleteBackup() {
@@ -1017,7 +1017,7 @@ const actions = {
   confirmDeleteBackup,
   assignBackup: (d) => assignBackup(d.path),
   askNameDrone: (d) =>
-    set({ modal: { stage: "nameDrone", title: d.name ? `Rename ${d.name}` : "Name this vehicle", uid: d.uid, name: d.name ?? "", fromLog: d.fromLog === "true", board: d.board ?? null } }),
+    set({ modal: { stage: "nameDrone", title: d.name ? t("name-rename-title", { name: d.name }) : t("name-title"), uid: d.uid, name: d.name ?? "", fromLog: d.fromLog === "true", board: d.board ?? null } }),
   refreshHistory,
   rcAssign: (d) =>
     set({ modal: { stage: "rcAssign", title: d.option ? t("rc-put-on-switch", { name: d.oname }) : t("rc-assign-title"), ch: d.ch ? Number(d.ch) : null, option: d.option ? [Number(d.option), d.oname] : null, query: "", error: null } }),
@@ -1057,7 +1057,7 @@ const actions = {
   gpsAccept: async () => {
     try {
       await invoke("gps_accept_position");
-      toast("ArduTune now compares with this position.", "info");
+      toast(t("toast-gps-position"), "info");
     } catch (e) {
       toast(e);
     }
@@ -1072,7 +1072,7 @@ const actions = {
   mcpNewToken: async () => {
     try {
       set({ mcp: { ...state.mcp, status: await invoke("mcp_new_token") } });
-      toast("New token: set the assistant up again with it.", "info");
+      toast(t("toast-new-token"), "info");
     } catch (e) {
       toast(e);
     }
@@ -1081,9 +1081,9 @@ const actions = {
   copyText: async (d) => {
     try {
       await navigator.clipboard.writeText(d.text);
-      toast("Copied.", "info");
+      toast(t("toast-copied"), "info");
     } catch {
-      toast("Couldn't copy: select the text and copy it instead.");
+      toast(t("toast-copy-failed"));
     }
   },
   rcStickMode: (d) => {
@@ -1183,7 +1183,7 @@ const actions = {
   askDelete: (d) => askDelete(d.id),
   askErase,
   confirmDelete,
-  write: (d) => (WEB && !state.vehicle ? toast("Connect to the vehicle first (Connect, at the top of the sidebar).", "info") : writeChanges(d.source, d.title)),
+  write: (d) => (WEB && !state.vehicle ? toast(t("toast-connect-first"), "info") : writeChanges(d.source, d.title)),
   confirmWrite: () => confirmWrite(false),
   backupAndWrite: () => confirmWrite(true),
   closeModal: () => {
@@ -1310,7 +1310,7 @@ let progressEl = null;
 // connects or opens shows up here too.
 tauri.event.listen("mcp-proposal", ({ payload: p }) => {
   if (["writing", "planning"].includes(state.modal?.stage)) return;
-  set({ modal: { stage: "confirm", title: `${p.title} (proposed by the AI assistant)`, source: "mcp", plan: p.plan, selected: new Set(p.plan.rows.map((r) => r.name)) } });
+  set({ modal: { stage: "confirm", title: t("ai-proposed-title", { title: p.title }), source: "mcp", plan: p.plan, selected: new Set(p.plan.rows.map((r) => r.name)) } });
 });
 tauri.event.listen("vehicle-changed", ({ payload }) => {
   set({ vehicle: payload });
@@ -1337,6 +1337,7 @@ const PROGRESS_TASKS = {
   "Erasing flash (keep USB connected)": "progress-fw-erasing",
   "Writing firmware (keep USB connected)": "progress-fw-writing",
   Verifying: "progress-fw-verifying",
+  "Starting the new firmware": "progress-fw-starting",
 };
 const progressTask = (task) => (PROGRESS_TASKS[task] ? t(PROGRESS_TASKS[task]) : task);
 
@@ -1674,6 +1675,10 @@ function pidView(r, svg) {
     <div class="banner info">${esc(t("pid-caution"))}</div>`;
 }
 
+const shortId = (uid) => uid.slice(-6);
+
+const minutes = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+
 /** A tiny line of values, oldest first; gaps where a flight had no value. */
 function sparkline(values) {
   const pts = values.map((v, i) => [i, v]).filter(([, v]) => v !== null && v !== undefined);
@@ -1942,37 +1947,37 @@ function paramEditor(row) {
       .join("")}</div>`;
   } else if (d?.values?.length) {
     const known = d.values.some(([x]) => x === v);
-    input = `<select id="pval">${known ? "" : `<option value="${v}" selected>${fmt(v)} (not documented)</option>`}${d.values
+    input = `<select id="pval">${known ? "" : `<option value="${v}" selected>${esc(t("params-not-documented", { v: fmt(v) }))}</option>`}${d.values
       .map(([x, n]) => `<option value="${x}" ${x === v ? "selected" : ""}>${fmt(x)}: ${esc(n)}</option>`)
       .join("")}</select>`;
   } else {
     input = `<input type="text" id="pval" value="${fmt(v)}" spellcheck="false" inputmode="decimal">${d?.units ? ` <span class="muted">${esc(d.units)}</span>` : ""}`;
   }
   const facts = [
-    d?.range ? `Range ${fmt(d.range[0])} to ${fmt(d.range[1])}` : null,
-    d?.step ? `step ${fmt(d.step)}` : null,
-    row.default !== null ? `default ${fmt(row.default)}` : null,
-    row.integer ? "whole numbers" : null,
-    d?.reboot ? "<b>reboot required</b>" : null,
-    d?.readonly ? "<b>read-only</b>" : null,
+    d?.range ? esc(t("params-range", { lo: fmt(d.range[0]), hi: fmt(d.range[1]) })) : null,
+    d?.step ? esc(t("params-step", { v: fmt(d.step) })) : null,
+    row.default !== null ? esc(t("params-default-value", { v: fmt(row.default) })) : null,
+    row.integer ? esc(t("params-whole")) : null,
+    d?.reboot ? `<b>${esc(t("params-reboot"))}</b>` : null,
+    d?.readonly ? `<b>${esc(t("params-readonly"))}</b>` : null,
   ].filter(Boolean);
   return `<tr class="editor"><td colspan="4">
-    ${d ? `<div><b>${esc(d.name)}</b></div><p style="margin:4px 0 8px">${esc(d.desc)}</p>` : `<p class="muted">No description in the bundled metadata (the name may differ in this firmware version).</p>`}
+    ${d ? `<div><b>${esc(d.name)}</b></div><p style="margin:4px 0 8px">${esc(d.desc)}</p>` : `<p class="muted">${esc(t("params-no-doc"))}</p>`}
     ${facts.length ? `<div class="muted" style="margin-bottom:8px">${facts.join(" · ")}</div>` : ""}
     ${input}
     <div class="actions">
-      <button class="btn primary" data-action="stageParam" data-name="${esc(row.name)}" ${d?.readonly ? "disabled" : ""}>Stage change</button>
-      ${row.default !== null && row.default !== row.value ? `<button class="btn" data-action="defaultParam" data-name="${esc(row.name)}" data-value="${row.default}">Stage default (${fmt(row.default)})</button>` : ""}
-      ${staged !== undefined ? `<button class="btn" data-action="unstageParam" data-name="${esc(row.name)}">Undo</button>` : ""}
+      <button class="btn primary" data-action="stageParam" data-name="${esc(row.name)}" ${d?.readonly ? "disabled" : ""}>${esc(t("params-stage"))}</button>
+      ${row.default !== null && row.default !== row.value ? `<button class="btn" data-action="defaultParam" data-name="${esc(row.name)}" data-value="${row.default}">${esc(t("params-stage-default", { v: fmt(row.default) }))}</button>` : ""}
+      ${staged !== undefined ? `<button class="btn" data-action="unstageParam" data-name="${esc(row.name)}">${esc(t("params-undo"))}</button>` : ""}
     </div>
   </td></tr>`;
 }
 
 function allParamsView() {
-  const head = `<h1>Parameters</h1><p class="lead">Every parameter on the vehicle with its default and description. Stage changes, then review and write them together; every value is read back to verify it.</p>`;
+  const head = `<h1>${esc(navLabel("allparams"))}</h1><p class="lead">${esc(t("params-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-params"));
   const pt = state.ptable;
-  if (!pt) return head + (state.vehicleBusy ? busy(state.vehicleBusy) : `<button class="btn primary" data-action="loadParams">Read parameters</button>`);
+  if (!pt) return head + (state.vehicleBusy ? busy(state.vehicleBusy) : `<button class="btn primary" data-action="loadParams">${esc(t("params-read"))}</button>`);
   const f = state.pfilter;
   const words = f.text.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const groups = [...new Set(pt.rows.map((r) => r.name.split("_")[0]))].sort();
@@ -2017,34 +2022,34 @@ function allParamsView() {
       const changed = r.default !== null && r.default !== r.value;
       const s = state.staged[r.name];
       return `<tr class="prow ${state.popen === r.name ? "open" : ""}" data-action="openParam" data-name="${esc(r.name)}">
-        <td class="mono">${esc(r.name)}${changed ? ` <span class="dot on" title="changed from default"></span>` : ""}</td>
+        <td class="mono">${esc(r.name)}${changed ? ` <span class="dot on" title="${esc(t("params-changed-title"))}"></span>` : ""}</td>
         <td class="num">${s !== undefined ? `<s class="muted">${fmt(r.value)}</s> <b class="new">${fmt(s)}</b>` : paramValueText(r, r.value)}</td>
         <td class="num muted">${r.default === null ? "–" : fmt(r.default)}</td>
         <td>${esc(r.doc?.name ?? "")}</td></tr>${state.popen === r.name ? paramEditor(r) : ""}`;
     })
     .join("");
   const stagedBar = staged.length
-    ? `<div class="staged"><b>${staged.length} staged change${staged.length > 1 ? "s" : ""}</b>
+    ? `<div class="staged"><b>${esc(t("params-staged", { n: staged.length }))}</b>
         <span class="muted">${staged.map(([n, v]) => `${esc(n)} → ${fmt(v)}`).join(", ")}</span>
         <span style="flex:1"></span>
-        <button class="btn" data-action="discardStaged">Discard</button>
-        <button class="btn primary" data-action="writeStaged">Review and write…</button></div>`
+        <button class="btn" data-action="discardStaged">${esc(t("params-discard"))}</button>
+        <button class="btn primary" data-action="writeStaged">${esc(t("params-review-write"))}</button></div>`
     : "";
   return `${head}
     <div class="card ptools">
-      <input type="text" id="psearch" value="${esc(f.text)}" placeholder="Search names and descriptions, e.g. notch, RC_OPTIONS, failsafe" spellcheck="false" autocomplete="off">
-      <select data-pfilter="group"><option value="">All groups</option>${groups.map((g) => `<option ${g === f.group ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
-      <label><input type="checkbox" data-pfilter="changed" ${f.changed ? "checked" : ""}> Changed from default</label>
-      <label><input type="checkbox" data-pfilter="standard" ${f.standard ? "checked" : ""}> Hide advanced</label>
-      <button class="btn" data-action="loadParams" ${state.vehicleBusy ? "disabled" : ""}>Reload</button>
+      <input type="text" id="psearch" value="${esc(f.text)}" placeholder="${esc(t("params-search"))}" spellcheck="false" autocomplete="off">
+      <select data-pfilter="group"><option value="">${esc(t("params-all-groups"))}</option>${groups.map((g) => `<option ${g === f.group ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
+      <label><input type="checkbox" data-pfilter="changed" ${f.changed ? "checked" : ""}> ${esc(t("params-changed"))}</label>
+      <label><input type="checkbox" data-pfilter="standard" ${f.standard ? "checked" : ""}> ${esc(t("params-hide-advanced"))}</label>
+      <button class="btn" data-action="loadParams" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("params-reload"))}</button>
       ${stagedBar}
     </div>
     ${state.vehicleBusy ? busy(state.vehicleBusy) : ""}
-    ${pt.has_defaults ? "" : `<div class="banner info">This firmware doesn't report default values, so "changed from default" isn't available.</div>`}
+    ${pt.has_defaults ? "" : `<div class="banner info">${esc(t("params-no-defaults"))}</div>`}
     <div class="card" style="padding:6px 10px">
-      <table class="ptable"><tr><th>Name</th><th class="num">Value</th><th class="num">Default</th><th>What it is</th></tr>${rows}</table>
-      <div class="muted" style="padding:8px">${matches.length > shown.length ? `Showing ${shown.length} of ${matches.length}: refine the search to see the rest.` : `${matches.length} of ${pt.rows.length} parameters.`}
-        Descriptions: ArduPilot parameter metadata from ${esc(pt.docs_fetched)}.</div>
+      <table class="ptable"><tr><th>${esc(t("params-name"))}</th><th class="num">${esc(t("params-value"))}</th><th class="num">${esc(t("params-default"))}</th><th>${esc(t("params-what"))}</th></tr>${rows}</table>
+      <div class="muted" style="padding:8px">${esc(matches.length > shown.length ? t("params-showing", { shown: shown.length, n: matches.length }) : t("params-count", { n: matches.length, all: pt.rows.length }))}
+        ${esc(t("params-docs", { date: pt.docs_fetched }))}</div>
     </div>`;
 }
 
@@ -2352,57 +2357,53 @@ function autotuneView() {
 }
 
 function assistantView() {
-  const head = `<h1>AI assistant</h1><p class="lead">Let Claude, or another AI assistant that speaks MCP, help set up, tune and troubleshoot the vehicle. It reads what ArduTune reads: the vehicle, its parameters, the checks and your flight logs with ArduTune's analyses. It can only propose changes: they open here for you to review and confirm, like any other write.</p>`;
+  const head = `<h1>${esc(navLabel("assistant"))}</h1><p class="lead">${esc(t("ai-lead"))}</p>`;
   const s = state.mcp.status;
-  if (!s) return head + busy("Reading the assistant settings…");
+  if (!s) return head + busy(t("ai-reading"));
   const token = state.mcp.showToken ? s.token : "•".repeat(32);
   const url = s.url ?? "http://127.0.0.1:47653/mcp";
   const claude = `claude mcp add --transport http ardutune ${url} --header "Authorization: Bearer ${s.token}"`;
   const json = JSON.stringify({ mcpServers: { ardutune: { type: "http", url, headers: { Authorization: `Bearer ${s.token}` } } } }, null, 2);
-  const copy = (what, text) => `<button class="btn small" data-action="copyText" data-text="${esc(text)}">Copy</button>`;
+  const copy = (text) => `<button class="btn small" data-action="copyText" data-text="${esc(text)}">${esc(t("ai-copy"))}</button>`;
   return `${head}
     <div class="card">
-      <h2>Server ${s.running ? chip("pass", "on") : chip("info", "off")}</h2>
-      <p class="muted">${
-        s.running
-          ? `Listening on <code>${esc(url)}</code>, on this computer only. Clients need the token below.`
-          : "Off: no AI assistant can reach ArduTune. Turn it on to connect one; it stays on across restarts until you turn it off."
-      }</p>
+      <h2>${esc(t("ai-server"))} ${s.running ? chip("pass", t("at-on")) : chip("info", t("at-off"))}</h2>
+      <p class="muted">${s.running ? t("ai-listening-html", { url: `<code>${esc(url)}</code>` }) : esc(t("ai-off"))}</p>
       <div class="actions">
-        <button class="btn ${s.running ? "" : "primary"}" data-action="mcpToggle" data-on="${!s.running}">${s.running ? "Turn off" : "Turn on"}</button>
+        <button class="btn ${s.running ? "" : "primary"}" data-action="mcpToggle" data-on="${!s.running}">${esc(t(s.running ? "ai-turn-off" : "ai-turn-on"))}</button>
       </div>
     </div>
     <div class="card">
-      <h2>Connect an assistant</h2>
+      <h2>${esc(t("ai-connect"))}</h2>
       <div class="form gpsform">
-        <label>Token</label><div><code>${esc(token)}</code> <button class="link" data-action="mcpShowToken">${state.mcp.showToken ? "hide" : "show"}</button> ${copy("token", s.token)} <button class="link" data-action="mcpNewToken">new token</button></div>
+        <label>${esc(t("ai-token"))}</label><div><code>${esc(token)}</code> <button class="link" data-action="mcpShowToken">${esc(t(state.mcp.showToken ? "hide" : "show"))}</button> ${copy(s.token)} <button class="link" data-action="mcpNewToken">${esc(t("ai-new-token"))}</button></div>
       </div>
       <h3>Claude Code</h3>
-      <p class="muted">Run once in a terminal, then ask Claude about your drone.</p>
+      <p class="muted">${esc(t("ai-claude-code"))}</p>
       <pre class="snippet">${esc(claude.replace(s.token, state.mcp.showToken ? s.token : "<token>"))}</pre>
-      <div class="actions">${copy("command", claude)}</div>
-      <h3>Other MCP clients</h3>
-      <p class="muted">Streamable HTTP with a bearer token. Most clients take a configuration like this:</p>
+      <div class="actions">${copy(claude)}</div>
+      <h3>${esc(t("ai-other"))}</h3>
+      <p class="muted">${esc(t("ai-other-how"))}</p>
       <pre class="snippet">${esc(state.mcp.showToken ? json : json.replace(s.token, "<token>"))}</pre>
-      <div class="actions">${copy("config", json)}</div>
-      <p class="muted">A new token disconnects clients set up with the old one. The token lets a program on this computer read the vehicle and propose changes; keep it to yourself.</p>
+      <div class="actions">${copy(json)}</div>
+      <p class="muted">${esc(t("ai-token-note"))}</p>
     </div>
     <div class="card">
-      <h2>What it can do</h2>
+      <h2>${esc(t("ai-can-do"))}</h2>
       <ul class="plain">
-        <li>Read the vehicle: status, parameters with ArduPilot's descriptions, setup guide, pre-arm, GPS, RC, serial ports, frame and hardware, AutoTune readiness.</li>
-        <li>Download logs from the vehicle, read your flight history and run ArduTune's analyses (readiness, noise, filters, PIDs, crash diagnosis).</li>
-        <li>Propose changes, which open here for review. It can't arm, run motors, reboot, calibrate or flash firmware.</li>
+        <li>${esc(t("ai-can-1"))}</li>
+        <li>${esc(t("ai-can-2"))}</li>
+        <li>${esc(t("ai-can-3"))}</li>
       </ul>
     </div>
     <div class="card">
-      <h2>Recent activity</h2>
+      <h2>${esc(t("ai-activity"))}</h2>
       ${
         s.activity.length
-          ? `<table class="ports"><tr><th>Time (UTC)</th><th>Tool</th><th></th></tr>${s.activity
-              .map((a) => `<tr><td class="muted">${esc(a.time)}</td><td class="mono">${esc(a.tool)}</td><td>${a.ok ? chip("pass", "ok") : chip("warn", "error")}</td></tr>`)
+          ? `<table class="ports"><tr><th>${esc(t("ai-time"))}</th><th>${esc(t("ai-tool"))}</th><th></th></tr>${s.activity
+              .map((a) => `<tr><td class="muted">${esc(a.time)}</td><td class="mono">${esc(a.tool)}</td><td>${a.ok ? chip("pass", "ok") : chip("warn", t("ai-error"))}</td></tr>`)
               .join("")}</table>`
-          : `<p class="muted">Nothing yet.</p>`
+          : `<p class="muted">${esc(t("ai-nothing"))}</p>`
       }
     </div>`;
 }
@@ -2697,7 +2698,7 @@ const calStatus = (s) => {
 /** The 80 directions the calibration wants to see, filled as they are covered. */
 function coverage(mask) {
   const cells = Array.from({ length: 80 }, (_, i) => (mask[i >> 3] >> (i & 7)) & 1);
-  return `<div class="coverage" title="Directions covered">${cells.map((on) => `<span class="${on ? "on" : ""}"></span>`).join("")}</div>`;
+  return `<div class="coverage" title="${esc(t("compass-coverage"))}">${cells.map((on) => `<span class="${on ? "on" : ""}"></span>`).join("")}</div>`;
 }
 
 /** Compass calibration, then the GPS: one setup step, compass first. */
@@ -3194,7 +3195,7 @@ async function compareAddLog() {
 
 async function runCompare() {
   const c = state.compare;
-  if (c.selected.length < 2) return toast("Pick at least two flights.");
+  if (c.selected.length < 2) return toast(t("toast-pick-two"));
   const reference = Math.max(0, c.selected.indexOf(c.reference));
   set({ compare: { ...c, running: true } });
   try {
@@ -3540,18 +3541,21 @@ function backupGroups(backups) {
 function backupTable(list, untagged) {
   const v = state.vehicle;
   const busyNow = !!state.vehicleBusy;
-  return `<table><tr><th>Saved (UTC)</th><th>Note</th><th class="num">Values</th><th></th></tr>
+  return `<table><tr><th>${esc(t("backups-saved"))}</th><th>${esc(t("backups-note"))}</th><th class="num">${esc(t("backups-values"))}</th><th></th></tr>
     ${list
       .map((b) => {
-        const match = untagged && b.match ? `${chip(b.match.level === "same" ? "pass" : "info", b.match.level === "same" ? "this vehicle" : "probably this vehicle")} <span class="muted">${esc(b.match.why)}</span>` : "";
+        const match =
+          untagged && b.match
+            ? `${chip(b.match.level === "same" ? "pass" : "info", t(b.match.level === "same" ? "backups-this-vehicle" : "backups-probably"))} <span class="muted">${esc(b.match.why)}</span>`
+            : "";
         return `<tr>
-          <td style="white-space:nowrap">${b.saved ? esc(b.saved) : `<code>${esc(b.file_name)}</code>`}${untagged && b.system_id !== null && b.system_id !== undefined ? `<div class="muted">system ${b.system_id}</div>` : ""}</td>
+          <td style="white-space:nowrap">${b.saved ? esc(b.saved) : `<code>${esc(b.file_name)}</code>`}${untagged && b.system_id !== null && b.system_id !== undefined ? `<div class="muted">${esc(t("backups-system", { id: b.system_id }))}</div>` : ""}</td>
           <td>${esc(b.reason ?? "")}</td>
           <td class="num">${b.params}</td>
           <td class="num" style="white-space:nowrap">
-            ${match ? `<button class="btn" data-action="assignBackup" data-path="${esc(b.path)}" title="Mark it as a backup of ${esc(v?.label ?? "")}">Assign</button>` : ""}
-            <button class="btn" data-action="restoreBackup" data-path="${esc(b.path)}" ${!v || busyNow ? "disabled" : ""}>Restore…</button>
-            <button class="btn danger" data-action="askDeleteBackup" data-path="${esc(b.path)}">Delete</button></td></tr>
+            ${match ? `<button class="btn" data-action="assignBackup" data-path="${esc(b.path)}" title="${esc(t("backups-assign-title", { name: v?.label ?? "" }))}">${esc(t("backups-assign"))}</button>` : ""}
+            <button class="btn" data-action="restoreBackup" data-path="${esc(b.path)}" ${!v || busyNow ? "disabled" : ""}>${esc(t("backups-restore"))}</button>
+            <button class="btn danger" data-action="askDeleteBackup" data-path="${esc(b.path)}">${esc(t("delete"))}</button></td></tr>
           ${match ? `<tr class="note"><td colspan="4">${match}</td></tr>` : ""}`;
       })
       .join("")}</table>`;
@@ -3565,40 +3569,40 @@ function paramsView() {
     ? backupGroups(backups)
         .map(({ uid, list }) => {
           if (!uid)
-            return `<div class="card"><h2>Not tagged with a vehicle</h2>
-              <p class="muted">Made before ArduTune recorded which vehicle a backup is from, or by another program.${v?.uid ? " Ones that look like the connected vehicle are marked; Assign files them under it." : " Connect a vehicle to see which of these look like it."}</p>
+            return `<div class="card"><h2>${esc(t("backups-untagged"))}</h2>
+              <p class="muted">${esc(t("backups-untagged-why"))} ${esc(t(v?.uid ? "backups-untagged-marked" : "backups-untagged-connect"))}</p>
               ${backupTable(list, true)}</div>`;
           const b = list[0];
           const here = uid === v?.uid;
           const name = here ? v.label : b.vehicle;
-          return `<div class="card"><h2>${esc(name)} ${here ? chip("pass", "connected") : ""}</h2>
-            <p class="muted">${esc(b.board ?? "unknown board")} · ID …${esc(shortId(uid))} · ${list.length} backup${list.length === 1 ? "" : "s"}
-              · <button class="link" data-action="askNameDrone" data-uid="${esc(uid)}" data-name="${esc(here ? (v.name ?? "") : b.vehicle)}">${here && !v.name ? "Name" : "Rename"}</button></p>
-            ${here || !v ? "" : `<p class="muted">Not the connected vehicle: restoring one of these copies that vehicle's setup.</p>`}
+          return `<div class="card"><h2>${esc(name)} ${here ? chip("pass", t("history-connected")) : ""}</h2>
+            <p class="muted">${esc(b.board ?? t("backups-unknown-board"))} · ID …${esc(shortId(uid))} · ${esc(t("backups-n", { n: list.length }))}
+              · <button class="link" data-action="askNameDrone" data-uid="${esc(uid)}" data-name="${esc(here ? (v.name ?? "") : b.vehicle)}">${esc(t(here && !v.name ? "history-name" : "history-rename"))}</button></p>
+            ${here || !v ? "" : `<p class="muted">${esc(t("backups-other-vehicle"))}</p>`}
             ${backupTable(list, false)}</div>`;
         })
         .join("")
     : backups
-      ? `<div class="card"><h2>Backups</h2><div class="muted">No backups yet.</div></div>`
-      : busy("Reading backups…");
+      ? `<div class="card"><h2>${esc(navLabel("params"))}</h2><div class="muted">${esc(t("backups-none"))}</div></div>`
+      : busy(t("backups-reading"));
   return `
-    <h1>Backups</h1>
-    <p class="lead">Back up all of a vehicle's parameters before you experiment, and put any of them back later. Each backup records which vehicle it came from, by its flight controller's chip ID. When writing changes you can also choose "Back up and write". Backups are kept in Documents/ArduTune/backups.</p>
+    <h1>${esc(navLabel("params"))}</h1>
+    <p class="lead">${esc(t("backups-lead"))}</p>
     ${
       v
-        ? `<div class="card"><h2>Back up ${esc(v.label ?? "now")}</h2>
+        ? `<div class="card"><h2>${esc(v.label ? t("backups-back-up-name", { name: v.label }) : t("backups-back-up-now"))}</h2>
           <div class="actions" style="margin-top:0">
-            <input type="text" id="note" spellcheck="false" placeholder="Note (optional), e.g. before changing filters">
-            <button class="btn primary" data-action="backupNow" ${busyNow ? "disabled" : ""}>Back up</button>
+            <input type="text" id="note" spellcheck="false" placeholder="${esc(t("backups-note-placeholder"))}">
+            <button class="btn primary" data-action="backupNow" ${busyNow ? "disabled" : ""}>${esc(t("backups-back-up"))}</button>
           </div>
-          <div class="actions"><span class="hint">Reads every parameter from the vehicle again, so the backup matches it exactly.</span></div>
+          <div class="actions"><span class="hint">${esc(t("backups-reads-again"))}</span></div>
         </div>`
-        : `<div class="banner info">Connect to a vehicle to back up or restore parameters. <button class="link" data-action="go" data-view="connection">Connect…</button></div>`
+        : `<div class="banner info">${esc(t("backups-connect"))} <button class="link" data-action="go" data-view="connection">${esc(t("connect-ellipsis"))}</button></div>`
     }
     ${state.vehicleBusy ? busy(state.vehicleBusy) : ""}
     ${groups}
-    <div class="actions"><button class="btn" data-action="pickParamFile" ${!v || busyNow ? "disabled" : ""}>Restore from another file…</button>
-      <span class="hint">Restoring shows every difference first, and you choose which values to write.</span></div>`;
+    <div class="actions"><button class="btn" data-action="pickParamFile" ${!v || busyNow ? "disabled" : ""}>${esc(t("backups-restore-file"))}</button>
+      <span class="hint">${esc(t("backups-restore-hint"))}</span></div>`;
 }
 
 /** When a backup before writing is worth it, and how to make one. */
@@ -3677,9 +3681,9 @@ function modal() {
         <div class="actions"><button class="btn" data-action="go" data-view="connection">${esc(t("fw-connection"))}</button><button class="btn" data-action="closeModal">${esc(t("close"))}</button></div>`;
       break;
     case "deleteBackup":
-      body = `<p>The backup file is deleted from this computer. This can't be undone.</p>
-        <div class="actions"><button class="btn destroy" data-action="confirmDeleteBackup">Delete</button>
-        <button class="btn" data-action="closeModal">Cancel</button></div>`;
+      body = `<p>${esc(t("backups-delete-body"))}</p>
+        <div class="actions"><button class="btn destroy" data-action="confirmDeleteBackup">${esc(t("delete"))}</button>
+        <button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
       break;
     case "planning":
       body = busy(t("modal-comparing"));
@@ -3855,11 +3859,11 @@ function modal() {
         <div class="actions"><button class="btn primary" data-action="finishRcCalibration">${esc(t("done"))}</button><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
       break;
     case "nameDrone":
-      body = `<p class="muted">Backups made on this flight controller are listed under this name.</p>
+      body = `<p class="muted">${esc(t("name-backups-under"))}</p>
         <div class="actions" style="margin-top:0">
           <input type="text" id="droneName" value="${esc(m.name)}" spellcheck="false" maxlength="40" autofocus>
-          <button class="btn primary" data-action="saveDroneName" data-uid="${esc(m.uid)}">Save</button>
-          <button class="btn" data-action="closeModal">Cancel</button>
+          <button class="btn primary" data-action="saveDroneName" data-uid="${esc(m.uid)}">${esc(t("save"))}</button>
+          <button class="btn" data-action="closeModal">${esc(t("cancel"))}</button>
         </div>`;
       break;
     case "confirm": {

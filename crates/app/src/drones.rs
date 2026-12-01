@@ -59,7 +59,7 @@ impl Drone {
         match (&self.name, &self.board) {
             (Some(n), _) => n.clone(),
             (None, Some(b)) => format!("{b} …{}", short(self.key())),
-            (None, None) => format!("Flight controller …{}", short(self.key())),
+            (None, None) => ardutune_core::t!("app-fc-short", id = short(self.key()).to_string()),
         }
     }
 }
@@ -156,14 +156,14 @@ pub async fn name_drone<R: Runtime>(
     blocking(app, move |app| {
         let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
         if name.is_empty() {
-            return Err("Give the vehicle a name.".to_owned());
+            return Err(ardutune_core::t!("app-give-name"));
         }
         if name.chars().count() > 40 {
-            return Err("Keep the name under 40 characters.".to_owned());
+            return Err(ardutune_core::t!("app-name-long"));
         }
         let mut drones = load(app)?;
         if drones.iter().any(|d| !d.is(&uid) && d.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(&name))) {
-            return Err(format!("Another vehicle is already called \"{name}\"."));
+            return Err(ardutune_core::t!("app-name-taken", name = name.to_string()));
         }
         match drones.iter_mut().find(|d| d.is(&uid)) {
             Some(d) => d.name = Some(name),

@@ -73,7 +73,7 @@ pub async fn analysis<R: Runtime>(app: AppHandle<R>, kind: String) -> CmdResult<
         let state = app.state::<AppState>();
         let (id, log) = {
             let slot = lock(&state.log);
-            let loaded = slot.as_ref().ok_or("Open a log first.")?;
+            let loaded = slot.as_ref().ok_or_else(|| ardutune_core::t!("app-open-log"))?;
             if let Some(v) = loaded.views.get(&kind) {
                 return v.clone();
             }

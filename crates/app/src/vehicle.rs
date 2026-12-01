@@ -133,7 +133,7 @@ pub(crate) fn check<T>(slot: &mut Option<Connected>, r: ardutune_link::Result<T>
 }
 
 pub(crate) fn connected(slot: &mut Option<Connected>) -> CmdResult<&mut Connected> {
-    slot.as_mut().ok_or_else(|| "Not connected to a vehicle.".to_owned())
+    slot.as_mut().ok_or_else(|| ardutune_core::t!("app-not-connected"))
 }
 
 /// Reads all parameters again, e.g. before a backup, in case another ground
@@ -298,7 +298,7 @@ pub async fn delete_vehicle_log<R: Runtime>(app: AppHandle<R>, id: u16, reboot_f
         let mut slot = lock(&state.vehicle);
         let rebooted = reboot_first.unwrap_or(false);
         if rebooted {
-            let c = slot.take().ok_or("Not connected to a vehicle.")?;
+            let c = slot.take().ok_or_else(|| ardutune_core::t!("app-not-connected"))?;
             let link = c.link.reboot_and_reconnect(&c.address, REBOOT_TIMEOUT).map_err(|e| format!("{e} (after rebooting)"))?;
             *slot = Some(Connected { link, ..c });
         }
@@ -331,7 +331,7 @@ pub async fn download_vehicle_log<R: Runtime>(app: AppHandle<R>, id: u16) -> Cmd
         let mut slot = lock(&state.vehicle);
         let r = connected(&mut slot)?.link.list_logs();
         let entries = check(&mut slot, r)?;
-        let entry = entries.into_iter().find(|e| e.id == id).ok_or(format!("The vehicle has no log {id}."))?;
+        let entry = entries.into_iter().find(|e| e.id == id).ok_or_else(|| ardutune_core::t!("app-no-log", id = id.to_string()))?;
         let mut progress = Reporter::new(app, "Downloading log");
         let r = connected(&mut slot)?.link.download_log(&entry, &mut |done, total| progress.update(done, total));
         let data = check(&mut slot, r)?;
@@ -414,20 +414,20 @@ pub async fn prepare_changes<R: Runtime>(
                 })
                 .collect(),
             _ if source == "initial_tune" => {
-                let t = tune.ok_or("No prop size given.")?;
+                let t = tune.ok_or_else(|| ardutune_core::t!("app-no-prop"))?;
                 initial(&c.params, &t)?.changes.into_iter().map(|c| (c.name, c.value, Some(c.reason))).collect()
             }
             _ if source == "rc_calibration" => {
-                let captured = captured.ok_or("No radio calibration captured.")?;
+                let captured = captured.ok_or_else(|| ardutune_core::t!("app-no-rc-cal"))?;
                 rc::calibration(|n| c.params.get(n).map(|p| p.value as f64), &captured)?.into_iter().map(|c| (c.name, c.value, Some(c.reason))).collect()
             }
             _ if source == "motors" => {
-                let seen = observations.ok_or("No motor test results given.")?;
+                let seen = observations.ok_or_else(|| ardutune_core::t!("app-no-motor-results"))?;
                 motor_verdict(&c.params, &seen)?.changes.into_iter().map(|c| (c.name, c.value, Some(c.reason))).collect()
             }
             // Battery sensor calibration: (read, measured) volts or (counted, charged) mAh.
             _ if source == "battery_volts" || source == "battery_current" => {
-                let (read, measured) = readings.ok_or("No readings given.")?;
+                let (read, measured) = readings.ok_or_else(|| ardutune_core::t!("app-no-readings"))?;
                 let p = |n: &str| c.params.get(n).map(|p| p.value as f64);
                 let ch =
                     if source == "battery_volts" { battery::voltage_calibration(p, read, measured)? } else { battery::current_calibration(p, read, measured)? };
@@ -474,7 +474,7 @@ fn wanted<R: Runtime>(app: &AppHandle<R>, c: &Connected, source: &str, path: Opt
         return r;
     }
     if source == "file" {
-        let path = path.ok_or("No parameter file given.")?;
+        let path = path.ok_or_else(|| ardutune_core::t!("app-no-param-file"))?;
         let text = std::fs::read_to_string(&path).map_err(|e| format!("reading {path}: {e}"))?;
         return Ok(params::parse(&text)?.into_iter().map(|(n, v)| (n, v, None)).collect());
     }
@@ -492,8 +492,8 @@ fn wanted<R: Runtime>(app: &AppHandle<R>, c: &Connected, source: &str, path: Opt
     }
     let state = app.state::<AppState>();
     let slot = lock(&state.log);
-    let loaded = slot.as_ref().ok_or("Open a log first.")?;
-    let not_run = |what: &str| format!("Run the {what} analysis first.");
+    let loaded = slot.as_ref().ok_or_else(|| ardutune_core::t!("app-open-log"))?;
+    let not_run = |what: &str| ardutune_core::t!("app-run-analysis", what = what.to_owned());
     Ok(match source {
         // Recomputed against the live values: they may have changed since the flight.
         "readiness" => {
@@ -776,7 +776,7 @@ pub async fn save_drone_profile<R: Runtime>(app: AppHandle<R>, profile: profile:
         let state = app.state::<AppState>();
         let mut slot = lock(&state.vehicle);
         let c = connected(&mut slot)?;
-        let d = c.drone.as_ref().ok_or("This flight controller doesn't report a chip ID, so ArduTune can't remember its build.")?;
+        let d = c.drone.as_ref().ok_or_else(|| ardutune_core::t!("app-no-chip-build"))?;
         let stored = profile::Profile { updated: Some(date_time(now())), ..profile };
         c.drone = drones::set_profile(app, d.key(), stored.clone())?;
         Ok(profile::view(|n| c.params.get(n).map(|p| p.value as f64), &stored))
@@ -792,8 +792,8 @@ pub async fn gps_accept_position<R: Runtime>(app: AppHandle<R>) -> CmdResult<()>
         let state = app.state::<AppState>();
         let mut slot = lock(&state.vehicle);
         let c = connected(&mut slot)?;
-        let d = c.drone.as_ref().ok_or("This flight controller doesn't report a chip ID, so ArduTune can't remember its position.")?;
-        let at = c.last_gps.as_ref().and_then(|p| p.units.iter().find_map(|u| u.position)).ok_or("No GPS position yet.")?;
+        let d = c.drone.as_ref().ok_or_else(|| ardutune_core::t!("app-no-chip-position"))?;
+        let at = c.last_gps.as_ref().and_then(|p| p.units.iter().find_map(|u| u.position)).ok_or_else(|| ardutune_core::t!("app-no-gps-position"))?;
         let today = date_time(now())[..10].to_owned();
         c.drone = drones::set_position(app, d.key(), Some(gps::Known { lat: at.0, lon: at.1, when: today }))?;
         Ok(())
@@ -855,7 +855,7 @@ pub async fn compass_cal_poll<R: Runtime>(app: AppHandle<R>) -> CmdResult<Compas
         let state = app.state::<AppState>();
         let mut slot = lock(&state.vehicle);
         let c = connected(&mut slot)?;
-        let mut cal = c.compass_cal.take().ok_or("No compass calibration is running.")?;
+        let mut cal = c.compass_cal.take().ok_or_else(|| ardutune_core::t!("app-no-compass-cal"))?;
         let r = c.link.compass_cal_poll(&mut cal, Duration::from_millis(400));
         connected(&mut slot)?.compass_cal = Some(cal.clone());
         check(&mut slot, r)?;
@@ -934,7 +934,7 @@ pub async fn accel_cal_poll<R: Runtime>(app: AppHandle<R>) -> CmdResult<ardutune
         let state = app.state::<AppState>();
         let mut slot = lock(&state.vehicle);
         let c = connected(&mut slot)?;
-        let mut cal = c.accel_cal.take().ok_or("No accelerometer calibration is running.")?;
+        let mut cal = c.accel_cal.take().ok_or_else(|| ardutune_core::t!("app-no-accel-cal"))?;
         let r = c.link.accel_cal_poll(&mut cal, Duration::from_millis(400));
         check(&mut slot, r)?;
         if cal.done.is_some() {
@@ -1002,7 +1002,7 @@ pub async fn apply_changes<R: Runtime>(app: AppHandle<R>, names: Option<Vec<Stri
     blocking(app, move |app| {
         let state = app.state::<AppState>();
         let mut slot = lock(&state.vehicle);
-        let pending = lock(&state.pending).take().ok_or("Nothing to write.")?;
+        let pending = lock(&state.pending).take().ok_or_else(|| ardutune_core::t!("app-nothing-to-write"))?;
         let c = connected(&mut slot)?;
         let mut changes = plan(&c.params, &pending.wanted).changes;
         if let Some(names) = &names {
@@ -1148,7 +1148,7 @@ pub async fn reboot<R: Runtime>(app: AppHandle<R>, reconnect: Option<bool>) -> C
             *slot = None;
             return Ok(None);
         }
-        let c = slot.take().ok_or("Not connected to a vehicle.")?;
+        let c = slot.take().ok_or_else(|| ardutune_core::t!("app-not-connected"))?;
         let link = c.link.reboot_and_reconnect(&c.address, REBOOT_TIMEOUT).map_err(|e| format!("{e} (after rebooting: reconnect by hand)"))?;
         *slot = Some(Connected { link, ..c });
         let mut progress = Reporter::new(app, "Reading parameters after the reboot");

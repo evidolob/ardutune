@@ -220,7 +220,7 @@ pub async fn import_log<R: Runtime>(app: AppHandle<R>, path: String) -> CmdResul
         if src.parent().and_then(|p| p.canonicalize().ok()) == dir.canonicalize().ok() {
             return Ok(path);
         }
-        let name = src.file_name().ok_or("Not a file.")?.to_string_lossy().into_owned();
+        let name = src.file_name().ok_or_else(|| ardutune_core::t!("app-not-file"))?.to_string_lossy().into_owned();
         let stem = name.trim_end_matches(".bin").trim_end_matches(".BIN");
         let dest =
             (0..).map(|n| dir.join(if n == 0 { format!("{stem}.bin") } else { format!("{stem}-{n}.bin") })).find(|p| !p.exists()).expect("a free file name");

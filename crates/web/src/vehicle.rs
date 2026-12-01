@@ -133,7 +133,7 @@ pub fn call(session: &mut Option<Session>, cmd: &str, args: &Value, log: Option<
         }
         _ => {}
     }
-    let s = session.as_mut().ok_or("Not connected to a vehicle.")?;
+    let s = session.as_mut().ok_or_else(|| ardutune_core::t!("app-not-connected"))?;
     match run(s, cmd, args, log) {
         Err(Failure::Link(e)) => gone(session, e),
         Err(Failure::Other(e)) => Err(e),
@@ -201,7 +201,7 @@ fn run(s: &mut Session, cmd: &str, args: &Value, log: Option<&Loaded>) -> Result
         }
         "prepare_changes" => prepare(s, args, log)?,
         "apply_changes" => {
-            let wanted = s.pending.take().ok_or("Nothing to write.")?;
+            let wanted = s.pending.take().ok_or_else(|| ardutune_core::t!("app-nothing-to-write"))?;
             let names: Option<Vec<String>> = arg(args, "names")?;
             let mut changes = plan(&s.params, &wanted).changes;
             if let Some(names) = &names {
@@ -237,7 +237,7 @@ fn run(s: &mut Session, cmd: &str, args: &Value, log: Option<&Loaded>) -> Result
             Value::Null
         }
         "accel_cal_poll" => {
-            let mut cal = s.accel_cal.take().ok_or("No accelerometer calibration is running.")?;
+            let mut cal = s.accel_cal.take().ok_or_else(|| ardutune_core::t!("app-no-accel-cal"))?;
             s.link.accel_cal_poll(&mut cal, std::time::Duration::from_millis(400))?;
             match cal.done {
                 // The new calibration, for the checks.
@@ -267,7 +267,7 @@ fn run(s: &mut Session, cmd: &str, args: &Value, log: Option<&Loaded>) -> Result
             Value::Null
         }
         "compass_cal_poll" => {
-            let mut cal = s.compass_cal.take().ok_or("No compass calibration is running.")?;
+            let mut cal = s.compass_cal.take().ok_or_else(|| ardutune_core::t!("app-no-compass-cal"))?;
             let r = s.link.compass_cal_poll(&mut cal, std::time::Duration::from_millis(400));
             s.compass_cal = Some(cal.clone());
             r?;
@@ -387,9 +387,7 @@ fn run(s: &mut Session, cmd: &str, args: &Value, log: Option<&Loaded>) -> Result
             // The newest log stays open on the vehicle until a reboot; the
             // web version can't reconnect by itself after one.
             if arg::<Option<bool>>(args, "rebootFirst")?.unwrap_or(false) {
-                return Err(Failure::Other(
-                    "The newest log is still open on the vehicle: reboot it (Connection page), connect again, then delete it.".to_owned(),
-                ));
+                return Err(Failure::Other(ardutune_core::t!("app-newest-open")));
             }
             s.link.delete_log(arg(args, "id")?, false)?;
             log_list(s)?
@@ -431,9 +429,9 @@ fn log_list(s: &mut Session) -> Result<Value, Failure> {
 /// power-up count (the clock is only right after a GPS fix), like the
 /// desktop app's.
 pub fn download_log(session: &mut Option<Session>, id: u16, progress: &mut dyn FnMut(usize, usize)) -> Result<(String, Vec<u8>), String> {
-    let s = session.as_mut().ok_or("Not connected to a vehicle.")?;
+    let s = session.as_mut().ok_or_else(|| ardutune_core::t!("app-not-connected"))?;
     let result = (|| -> Result<(String, Vec<u8>), Failure> {
-        let entry = s.link.list_logs()?.into_iter().find(|e| e.id == id).ok_or(format!("The vehicle has no log {id}."))?;
+        let entry = s.link.list_logs()?.into_iter().find(|e| e.id == id).ok_or_else(|| ardutune_core::t!("app-no-log", id = id.to_string()))?;
         let data = s.link.download_log(&entry, progress)?;
         let boot = ardutune_core::log::Log::from_bytes(&data).param("STAT_BOOTCNT").filter(|b| *b > 0.0);
         let who = s.board.as_deref().zip(s.uid.as_deref()).map(|(b, u)| format!("_{b}-{}", &u[u.len().saturating_sub(6)..])).unwrap_or_default();
@@ -466,15 +464,15 @@ fn prepare(s: &mut Session, args: &Value, log: Option<&Loaded>) -> Result<Value,
             })
             .collect(),
         _ if source == "initial_tune" => {
-            let t = inputs.tune.ok_or("No prop size given.")?;
+            let t = inputs.tune.ok_or_else(|| ardutune_core::t!("app-no-prop"))?;
             reasons(tune::initial_tune_with(&p, t.prop_in, t.cells, t.chemistry, &tune::Motors { blades: t.blades, kv: t.motor_kv })?.changes)
         }
-        _ if source == "rc_calibration" => reasons(rc::calibration(&p, &inputs.captured.ok_or("No radio calibration captured.")?)?),
-        _ if source == "motors" => reasons(motors::check(&p, &inputs.observations.ok_or("No motor test results given.")?)?.changes),
+        _ if source == "rc_calibration" => reasons(rc::calibration(&p, &inputs.captured.ok_or_else(|| ardutune_core::t!("app-no-rc-cal"))?)?),
+        _ if source == "motors" => reasons(motors::check(&p, &inputs.observations.ok_or_else(|| ardutune_core::t!("app-no-motor-results"))?)?.changes),
         _ if source == "profile" => reasons(profile::view(&p, &s.profile).changes),
         _ if source == "battery" => reasons(battery::page(&p, &s.profile, battery::Live::default()).changes),
         _ if source == "battery_volts" || source == "battery_current" => {
-            let (read, measured) = inputs.readings.ok_or("No readings given.")?;
+            let (read, measured) = inputs.readings.ok_or_else(|| ardutune_core::t!("app-no-readings"))?;
             let ch =
                 if source == "battery_volts" { battery::voltage_calibration(&p, read, measured)? } else { battery::current_calibration(&p, read, measured)? };
             reasons(vec![ch])
@@ -508,8 +506,8 @@ fn reasons(changes: Vec<ardutune_core::readiness::ParamChange>) -> Vec<Wanted> {
 
 /// Changes recommended by the open log's analyses.
 fn log_source(p: &impl Fn(&str) -> Option<f64>, source: &str, log: Option<&Loaded>) -> Result<Vec<Wanted>, String> {
-    let loaded = log.ok_or("Open a log first.")?;
-    let not_run = |what: &str| format!("Run the {what} analysis first.");
+    let loaded = log.ok_or_else(|| ardutune_core::t!("app-open-log"))?;
+    let not_run = |what: &str| ardutune_core::t!("app-run-analysis", what = what.to_owned());
     Ok(match source {
         "readiness" => reasons(loaded.readiness.recommendations_for(p)),
         "filters" | "filters_quieter" => {

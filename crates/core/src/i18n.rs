@@ -6,10 +6,10 @@ use std::cell::Cell;
 use std::sync::OnceLock;
 
 use fluent_bundle::concurrent::FluentBundle;
-use fluent_bundle::{FluentArgs, FluentResource};
+use fluent_bundle::FluentResource;
 use serde::{Deserialize, Serialize};
 
-pub use fluent_bundle::FluentValue;
+pub use fluent_bundle::{FluentArgs, FluentValue};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -106,7 +106,7 @@ macro_rules! t {
         $crate::i18n::message($id, None)
     };
     ($id:expr, $($key:ident = $value:expr),+ $(,)?) => {{
-        let mut args = ::fluent_bundle::FluentArgs::new();
+        let mut args = $crate::i18n::FluentArgs::new();
         $(args.set(stringify!($key), $crate::i18n::FluentValue::from($value));)+
         $crate::i18n::message($id, Some(&args))
     }};

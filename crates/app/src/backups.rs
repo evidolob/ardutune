@@ -111,8 +111,8 @@ pub async fn backup_params<R: Runtime>(app: AppHandle<R>, note: Option<String>) 
         let mut slot = lock(&state.vehicle);
         let mut progress = Reporter::new(app, "Reading parameters");
         let info = vehicle::refresh_params(&mut slot, &mut |got, total| progress.update(got, total))?;
-        let c = slot.as_ref().ok_or("Not connected to a vehicle.")?;
-        let reason = note.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Manual backup".to_owned());
+        let c = slot.as_ref().ok_or_else(|| ardutune_core::t!("app-not-connected"))?;
+        let reason = note.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| ardutune_core::t!("app-manual-backup"));
         save(app, c, &reason)?;
         Ok(info)
     })
@@ -229,7 +229,7 @@ fn match_vehicle(backup: &[(String, f64)], live: &HashMap<String, f32>) -> Optio
     // Uncalibrated values (0 offsets, 1 scales) prove nothing.
     let calibrated = cal.iter().filter(|(b, _)| *b != 0.0 && *b != 1.0).count();
     if calibrated >= 3 && cal.iter().all(|(b, l)| same(*b, *l)) {
-        return Some(Match { level: "same", why: "Its accelerometer calibration is identical to the connected vehicle's.".to_owned() });
+        return Some(Match { level: "same", why: ardutune_core::t!("app-same-accel") });
     }
     let shared: Vec<(f32, f32)> = backup.iter().filter_map(|(n, v)| Some((*v as f32, *live.get(n)?))).collect();
     if backup.is_empty() || shared.len() * 10 < backup.len() * 9 {
@@ -251,12 +251,12 @@ pub async fn assign_backup<R: Runtime>(app: AppHandle<R>, path: String) -> CmdRe
         let drone = {
             let state = app.state::<AppState>();
             let slot = lock(&state.vehicle);
-            let c = slot.as_ref().ok_or("Not connected to a vehicle.")?;
-            c.drone.clone().ok_or("The connected flight controller doesn't report a chip ID.")?
+            let c = slot.as_ref().ok_or_else(|| ardutune_core::t!("app-not-connected"))?;
+            c.drone.clone().ok_or_else(|| ardutune_core::t!("app-no-chip"))?
         };
         let text = std::fs::read_to_string(&file).map_err(|e| format!("reading {path}: {e}"))?;
         if read_header(&text).uid.is_some() {
-            return Err("This backup already belongs to a vehicle.".to_owned());
+            return Err(ardutune_core::t!("app-backup-owned"));
         }
         let tag: String = vehicle_lines(&drone).lines().map(|l| format!("# {l}\n")).collect();
         // After our title line if there is one, else at the top.
@@ -274,7 +274,7 @@ fn in_backups<R: Runtime>(app: &AppHandle<R>, path: &str) -> CmdResult<PathBuf> 
     let dir = data_dir(app, "backups")?.canonicalize().map_err(|e| e.to_string())?;
     let file = Path::new(path).canonicalize().map_err(|e| format!("{path}: {e}"))?;
     if file.parent() != Some(dir.as_path()) {
-        return Err("Only files in the backups folder can be changed here.".to_owned());
+        return Err(ardutune_core::t!("app-backups-folder"));
     }
     Ok(file)
 }

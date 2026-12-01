@@ -103,18 +103,18 @@ pub async fn firmware_prepare<R: Runtime>(app: AppHandle<R>, source: String, pat
             check(&mut slot, r)?
         };
         let (bytes, label) = if source == "file" {
-            let path = path.ok_or("No firmware file given.")?;
+            let path = path.ok_or_else(|| ardutune_core::t!("app-no-fw-file"))?;
             let name = std::path::Path::new(&path).file_name().map_or(path.clone(), |n| n.to_string_lossy().into_owned());
             (std::fs::read(&path).map_err(|e| format!("reading {path}: {e}"))?, name)
         } else {
             let channel = Channel::from_dir(&source).ok_or(format!("unknown channel {source}"))?;
-            let board = info.board.clone().ok_or("The vehicle didn't report its board name, so ArduTune can't pick its firmware.")?;
+            let board = info.board.clone().ok_or_else(|| ardutune_core::t!("app-no-board-name"))?;
             let _ = app.emit("progress", crate::Progress { task: "Downloading firmware", done: 0, total: 0 });
             (firmware::download(channel, &board)?, format!("{} firmware for {board}", channel.dir()))
         };
         let apj = Apj::parse(&bytes)?;
         if apj.has_external_flash {
-            return Err("This firmware also needs external flash, which ArduTune can't write yet.".to_owned());
+            return Err(ardutune_core::t!("app-external-flash"));
         }
         let prepared = Prepared {
             label: label.clone(),
@@ -126,11 +126,11 @@ pub async fn firmware_prepare<R: Runtime>(app: AppHandle<R>, source: String, pat
             vehicle_board_id: info.board_id,
         };
         if prepared.matches_board == Some(false) {
-            return Err(format!(
-                "This firmware is for board ID {} ({}) but the flight controller is board ID {}. It would not run, so ArduTune won't flash it.",
-                apj.board_id,
-                apj.summary.as_deref().unwrap_or("another board"),
-                info.board_id.unwrap_or(0)
+            return Err(ardutune_core::t!(
+                "app-board-mismatch",
+                fw = apj.board_id.to_string(),
+                name = apj.summary.clone().unwrap_or_else(|| ardutune_core::t!("app-another-board")),
+                fc = info.board_id.unwrap_or(0).to_string()
             ));
         }
         *lock(&state.firmware) = Some(PendingFirmware { apj, label });
@@ -171,13 +171,13 @@ fn stage_task(stage: Stage) -> (&'static str, usize, usize) {
 pub async fn firmware_flash<R: Runtime>(app: AppHandle<R>, backup: Option<bool>) -> CmdResult<Flashed> {
     blocking(app, move |app| {
         let state = app.state::<AppState>();
-        let pending = lock(&state.firmware).take().ok_or("No firmware prepared.")?;
+        let pending = lock(&state.firmware).take().ok_or_else(|| ardutune_core::t!("app-no-fw-prepared"))?;
         let mut slot = lock(&state.vehicle);
         let r = connected(&mut slot)?.link.refresh_armed();
         if check(&mut slot, r)? {
-            return Err("The vehicle is armed; disarm before flashing.".to_owned());
+            return Err(ardutune_core::t!("app-armed-flash"));
         }
-        let c = slot.take().ok_or("Not connected to a vehicle.")?;
+        let c = slot.take().ok_or_else(|| ardutune_core::t!("app-not-connected"))?;
         let before = c.params.clone();
         let backup = match backup {
             Some(true) => Some(backups::save(app, &c, &format!("Before flashing {}", pending.label))?.display().to_string()),
