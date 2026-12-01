@@ -4,7 +4,8 @@
 #   arm / disarm — заармити / дизармити; armed / disarmed — заармлено / дизармлено;
 #     arming — армінг; pre-arm check — перевірка перед армінгом
 #   vehicle — дрон; flight controller — польотний контролер; log — лог
-#   failsafe — аварійна дія; Radio (RC) — пульт; parameter — параметр
+#   failsafe — аварійна дія; Radio (RC page) — канали; parameter — параметр
+#   Initial setup — налаштування; Tuning — тюнінг; Drone build — характеристики дрона
 
 test-hello = Привіт, { $name }
 test-flights = { $n ->

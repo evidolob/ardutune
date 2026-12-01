@@ -4,7 +4,8 @@
 #   arm / disarm — заармити / дизармити; armed / disarmed — заармлено / дизармлено;
 #     arming — армінг; pre-arm check — перевірка перед армінгом
 #   vehicle — дрон; flight controller — польотний контролер; log — лог
-#   failsafe — аварійна дія; Radio (RC) — пульт; parameter — параметр
+#   failsafe — аварійна дія; Radio (RC page) — канали; parameter — параметр
+#   Initial setup — налаштування; Tuning — тюнінг; Drone build — характеристики дрона
 
 vehicle = Дрон
 open-page = Відкрити: { $page }
@@ -17,19 +18,19 @@ header-disarmed = дизармлено
 header-language = Мова
 
 ## Бічна панель
-nav-section-initial-setup = Початкове налаштування
+nav-section-initial-setup = Налаштування
 nav-section-configuration = Конфігурація
-nav-section-tuning = Налаштування польоту
+nav-section-tuning = Тюнінг
 nav-section-log-analysis = Аналіз логів
 nav-section-troubleshoot = Несправності
 nav-section-assistant = Помічник
-nav-setup = Огляд налаштування
+nav-setup = Огляд
 nav-firmware = Прошивка
-nav-build = Збірка дрона
+nav-build = Характеристики дрона
 nav-config = Рама та обладнання
 nav-ports = Послідовні порти
 nav-motors = Перевірка моторів
-nav-rc = Пульт
+nav-rc = Канали
 nav-accel = Акселерометр
 nav-compass = Компас і GPS
 nav-battery = Батарея та аварійні дії
@@ -55,8 +56,8 @@ navlog-open-another = Відкрити інший
 navlog-close = Закрити
 navlog-open-one = відкрийте лог
 navlog-none-html = Лог не відкрито: { $open } або виберіть в { $history }
-navdrone-no-build = Збірку ще не описано
-navdrone-edit-build = Змінити збірку
+navdrone-no-build = Характеристики ще не вказано
+navdrone-edit-build = Змінити характеристики
 navdrone-to-fill = { $n ->
     [one] { $n } поле заповнити
     [few] { $n } поля заповнити
@@ -83,14 +84,14 @@ nc-compass-gps = відкалібрувати компас і побачити G
 nc-compass = відкалібрувати компас
 nc-setup = перевірити налаштування
 nc-prearm = з'ясувати, чому він не армиться
-nc-build = описати збірку
+nc-build = вказати його характеристики
 nc-logs = завантажити логи
 nc-autotune = підготувати AutoTune
 nc-params = переглянути й змінити параметри
 nc-firmware = переглянути й оновити прошивку
 nc-gps = побачити GPS
 nc-config = переглянути конфігурацію
-nc-rc = побачити канали пульта
+nc-rc = побачити його канали
 nc-ports = побачити послідовні порти
 nc-battery = налаштувати батарею та аварійні дії
 nc-motors = перевірити мотори
