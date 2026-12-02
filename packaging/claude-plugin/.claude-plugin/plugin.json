@@ -1,0 +1,27 @@
+{
+  "name": "ardutune",
+  "displayName": "ArduTune",
+  "version": "0.3.0",
+  "description": "Set up, diagnose and tune ArduPilot multicopters through the ArduTune desktop app: the vehicle, its parameters, live checks and flight-log analyses. Changes are only proposed; you confirm them in the app.",
+  "author": { "name": "Yevhen Vydolob" },
+  "homepage": "https://github.com/evidolob/ardutune",
+  "repository": "https://github.com/evidolob/ardutune",
+  "license": "GPL-3.0-or-later",
+  "privacyPolicyUrl": "https://github.com/evidolob/ardutune#ai-assistant-mcp",
+  "keywords": ["ardupilot", "drone", "multicopter", "pid", "tuning", "mavlink"],
+  "userConfig": {
+    "token": {
+      "type": "string",
+      "title": "ArduTune token",
+      "description": "The token on ArduTune's AI assistant page (turn the server on there first).",
+      "sensitive": true,
+      "required": true
+    },
+    "server_url": {
+      "type": "string",
+      "title": "Server address",
+      "description": "The address on ArduTune's AI assistant page. Change it only if the page shows another port.",
+      "default": "http://127.0.0.1:47653/mcp"
+    }
+  }
+}

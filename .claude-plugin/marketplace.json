@@ -1,0 +1,12 @@
+{
+  "name": "ardutune",
+  "description": "ArduTune for Claude: set up, diagnose and tune ArduPilot multicopters with the ArduTune desktop app.",
+  "owner": { "name": "Yevhen Vydolob" },
+  "plugins": [
+    {
+      "name": "ardutune",
+      "source": "./packaging/claude-plugin",
+      "description": "Connects Claude Code to the ArduTune desktop app's AI assistant server, with a skill for the tuning workflow and its safety rules."
+    }
+  ]
+}

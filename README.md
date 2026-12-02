@@ -274,17 +274,44 @@ log analyses. It can also read the raw log messages (any type, filtered by
 time or instance, thinned or summarised) to check ArduTune's analyses
 against the data. It can only **propose** changes. They open in the app's usual
 review, where you confirm them, with backup and read-back. It can't arm,
-run motors, reboot, calibrate or flash firmware.
+run motors, reboot, calibrate or flash firmware. Tick **Read-only** on the
+AI assistant page and it can't propose changes either.
 
 Turn it on under **AI assistant** in the app (it's off by default and only
-listens on 127.0.0.1, with a token). Then, for Claude Code:
+listens on 127.0.0.1, with a token). Then connect your assistant:
 
-```bash
-claude mcp add --transport http ardutune http://127.0.0.1:47653/mcp --header "Authorization: Bearer <token>"
-```
+- **Claude Code:** install the ArduTune plugin. It asks for the token,
+  connects to the app and adds a skill with the tuning workflow and its
+  safety rules.
 
-The page shows the command with your token, a configuration for other MCP
-clients, and the assistant's recent activity.
+  ```
+  /plugin install ardutune --marketplace evidolob/ardutune
+  ```
+
+  Or connect without the plugin:
+
+  ```bash
+  claude mcp add --transport http ardutune http://127.0.0.1:47653/mcp --header "Authorization: Bearer <token>"
+  ```
+
+- **Claude Desktop:** download `ArduTune.mcpb` from
+  [Releases](https://github.com/evidolob/ardutune/releases), open it (or
+  Settings > Extensions > Install Extension), and paste the token. It
+  includes `ardutune mcp`, a small bridge to the running app.
+- **Other MCP clients:** Streamable HTTP at the address on the AI assistant
+  page with `Authorization: Bearer <token>`, or for clients that only
+  launch local servers, the command `ardutune mcp` with
+  `ARDUTUNE_MCP_TOKEN` set.
+
+The server also offers prompts for common jobs (why won't it arm, tune the
+filters from a log, prepare for AutoTune, what changed between flights, why
+did it crash) and resources (the drone build, flight history, the open log,
+any parameter's documentation).
+
+**Privacy:** the server only listens on this computer and needs the token.
+ArduTune sends nothing anywhere; what your AI client sends to its model
+is up to that client and its provider. The AI assistant page lists the
+assistant's recent activity.
 
 ## Command line
 
