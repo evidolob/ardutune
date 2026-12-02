@@ -33,6 +33,9 @@ struct Settings {
     enabled: bool,
     token: String,
     port: u16,
+    /// The assistant can read but not propose changes.
+    #[serde(default)]
+    read_only: bool,
 }
 
 /// The server's state in `AppState`.
@@ -55,6 +58,7 @@ struct Activity {
 #[derive(Serialize)]
 pub struct Status {
     enabled: bool,
+    read_only: bool,
     running: bool,
     url: Option<String>,
     token: String,
@@ -76,6 +80,7 @@ fn load<R: Runtime>(app: &AppHandle<R>) -> Settings {
         enabled: false,
         token: new_token(),
         port: DEFAULT_PORT,
+        read_only: false,
     })
 }
 
@@ -90,6 +95,7 @@ fn status<R: Runtime>(app: &AppHandle<R>) -> Status {
     let st = lock(&state.mcp);
     Status {
         enabled: s.enabled,
+        read_only: s.read_only,
         running: st.stop.is_some(),
         url: st.port.map(|p| format!("http://127.0.0.1:{p}/mcp")),
         token: s.token,
@@ -160,6 +166,17 @@ pub fn mcp_set_enabled<R: Runtime>(app: AppHandle<R>, enabled: bool) -> CmdResul
     } else {
         stop(&app);
     }
+    Ok(status(&app))
+}
+
+/// Read-only: the assistant reads everything but can't propose changes.
+/// Takes effect with the next request; clients see the shorter tool list
+/// when they list the tools again.
+#[tauri::command]
+pub fn mcp_set_read_only<R: Runtime>(app: AppHandle<R>, read_only: bool) -> CmdResult<Status> {
+    let mut s = load(&app);
+    s.read_only = read_only;
+    store(&app, &s)?;
     Ok(status(&app))
 }
 
@@ -265,6 +282,8 @@ const INSTRUCTIONS: &str = "ArduTune is a desktop app for setting up, diagnosing
 Changing anything goes through propose_changes or propose_recommendation: the changes open in the app for the user to review, untick and confirm, with a backup and read-back; nothing is written until they do. Ask last_write_result afterwards. You cannot arm, run motors, reboot, calibrate or flash firmware: tell the user to do that in the app. \
 Workflow: vehicle_status (connect_vehicle if needed), then the relevant check; for tuning, flight_history and analyse_log on the right flight. ArduTune's analyses can be wrong: when a result looks odd, check it against the raw messages with log_message_types, log_query and log_parameters. Make small changes, one area at a time, and say what to look for on the next flight.";
 
+const READ_ONLY_NOTE: &str = "The user has set the assistant to read-only: there are no propose tools; describe any changes for the user to make in the app.";
+
 /// Handles one JSON-RPC message; `None` for notifications.
 pub fn handle<R: Runtime>(app: &AppHandle<R>, request: Value) -> Option<Value> {
     let id = request.get("id").cloned();
@@ -277,22 +296,55 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, request: Value) -> Option<Value> {
             let version = PROTOCOL_VERSIONS.iter().find(|v| **v == asked).copied().unwrap_or(PROTOCOL_VERSIONS[0]);
             Ok(json!({
                 "protocolVersion": version,
-                "capabilities": { "tools": { "listChanged": false } },
+                "capabilities": {
+                    "tools": { "listChanged": false },
+                    "prompts": { "listChanged": false },
+                    "resources": { "listChanged": false, "subscribe": false },
+                },
                 "serverInfo": { "name": "ardutune", "title": "ArduTune", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": INSTRUCTIONS,
+                "instructions": if load(app).read_only { format!("{INSTRUCTIONS} {READ_ONLY_NOTE}") } else { INSTRUCTIONS.to_owned() },
             }))
         }
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools() })),
+        "tools/list" => {
+            let read_only = load(app).read_only;
+            Ok(json!({ "tools": tools().into_iter().filter(|t| !(read_only && changes(t["name"].as_str().unwrap_or_default()))).collect::<Vec<_>>() }))
+        }
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            let outcome = call_tool(app, &name, &args);
+            let outcome = if changes(&name) && load(app).read_only {
+                Err("ArduTune's AI assistant is set to read-only: describe the changes to the user instead, who can make them in the app.".to_owned())
+            } else {
+                call_tool(app, &name, &args)
+            };
             record(app, &name, outcome.is_ok());
             Ok(match outcome {
                 Ok(v) => json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&v).unwrap_or_default() }], "isError": false }),
                 Err(e) => json!({ "content": [{ "type": "text", "text": e }], "isError": true }),
             })
+        }
+        "prompts/list" => Ok(json!({ "prompts": prompts() })),
+        "prompts/get" => {
+            let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
+            let args = params.get("arguments").cloned().unwrap_or(json!({}));
+            prompt(name, &args, load(app).read_only).map_err(|e| (-32602, e))
+        }
+        "resources/list" => Ok(json!({ "resources": resources() })),
+        "resources/templates/list" => Ok(json!({ "resourceTemplates": [{
+            "uriTemplate": "ardutune://parameter/{name}",
+            "name": "parameter",
+            "title": "ArduPilot parameter",
+            "description": "One parameter's ArduPilot documentation (name, description, units, range, values, bits, reboot), with the connected vehicle's value and default when there is one.",
+            "mimeType": "application/json",
+        }] })),
+        "resources/read" => {
+            let uri = params.get("uri").and_then(Value::as_str).unwrap_or_default().to_owned();
+            let outcome = read_resource(app, &uri);
+            record(app, &uri, outcome.is_ok());
+            outcome
+                .map(|v| json!({ "contents": [{ "uri": uri, "mimeType": "application/json", "text": serde_json::to_string_pretty(&v).unwrap_or_default() }] }))
+                .map_err(|e| (-32002, e))
         }
         other => Err((-32601, format!("method not found: {other}"))),
     };
@@ -300,6 +352,11 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, request: Value) -> Option<Value> {
         Ok(r) => json!({ "jsonrpc": "2.0", "id": id, "result": r }),
         Err((code, msg)) => rpc_error(id, code, &msg),
     })
+}
+
+/// Tools that propose changes, left out in read-only mode.
+fn changes(tool: &str) -> bool {
+    matches!(tool, "propose_changes" | "propose_recommendation" | "last_write_result")
 }
 
 fn record<R: Runtime>(app: &AppHandle<R>, tool: &str, ok: bool) {
@@ -440,6 +497,101 @@ fn tools() -> Vec<Value> {
         ),
         tool("last_write_result", "What the user wrote after the latest review: each parameter's verified value or error, and the backup made.", none, &[]),
     ]
+}
+
+// ---- Prompts and resources ----
+
+/// Prompts for common jobs: each names the tools to use and the order.
+fn prompts() -> Vec<Value> {
+    let log_arg =
+        json!([{ "name": "log", "description": "Path of a downloaded log (from flight_history); the latest flight when left out.", "required": false }]);
+    vec![
+        json!({ "name": "why_wont_it_arm", "title": "Why won't it arm?", "description": "Find what blocks arming on the connected vehicle and how to fix it." }),
+        json!({ "name": "tune_filters", "title": "Tune the filters from a log", "description": "Check a hover log's gyro noise and set the harmonic notch and low-pass filters.", "arguments": log_arg }),
+        json!({ "name": "prepare_autotune", "title": "Prepare for AutoTune", "description": "Get the vehicle ready for ArduPilot's AutoTune and explain how to fly it." }),
+        json!({ "name": "compare_flights", "title": "What changed between flights?", "description": "Compare recent flights of one drone and explain what the changes did.", "arguments": [{ "name": "drone", "description": "The drone's name as flight_history shows it; the connected one when left out.", "required": false }] }),
+        json!({ "name": "diagnose_crash", "title": "Why did it crash?", "description": "Find the loss of control in a log and its likely cause, checked against the raw data.", "arguments": log_arg }),
+    ]
+}
+
+fn prompt(name: &str, args: &Value, read_only: bool) -> Result<Value, String> {
+    let arg = |k: &str| args.get(k).and_then(Value::as_str).filter(|s| !s.trim().is_empty());
+    let log = arg("log").map_or_else(
+        || "Use flight_history to find this drone's latest flight and open it with open_log.".to_owned(),
+        |p| format!("Open the log {p} with open_log."),
+    );
+    let fix = if read_only {
+        "ArduTune is read-only for you: list the changes with their reasons for the user to make in the app."
+    } else {
+        "Propose fixes with propose_recommendation (ArduTune's own) or propose_changes; the user confirms them in the app. Check last_write_result afterwards."
+    };
+    let (description, text) = match name {
+        "why_wont_it_arm" => ("Why won't it arm?", format!(
+            "My drone won't arm. Check vehicle_status (connect_vehicle if needed), then run prearm_check and ask me to try arming while it listens. Explain each problem in the order to fix it, in plain words. If GPS is involved, also look at gps_status. {fix} Remind me to remove the propellers before trying to arm on the bench."
+        )),
+        "tune_filters" => ("Tune the filters from a log", format!(
+            "Help me tune the gyro filters. {log} Check analyse_log readiness first: the log needs high-rate gyro data and a steady hover; if it doesn't have them, tell me what to log and how to fly the next test (propose_recommendation with source logging:tuning can switch the logging). Then run analyse_log noise and analyse_log filters, and use drone_profile for the prop size and blade count. Explain the noise peaks and what the recommended notch and low-pass settings change. If anything looks odd, check it against log_query. {fix} Say what to look for on the next flight."
+        )),
+        "prepare_autotune" => ("Prepare for AutoTune", format!(
+            "Get my drone ready for AutoTune. Read drone_profile for the build, then autotune_status with its prop size, and go through the steps and checks it lists: the noise filter set from a hover log first, voltage compensation, thrust curve, spin minimum, a hover mode and AutoTune on switches. {fix} Then explain how to fly it: start from Loiter (or AltHold without GPS), how to pause and stop, and how to keep or discard the tune at the disarm."
+        )),
+        "compare_flights" => {
+            let who = arg("drone").map_or_else(|| "the connected drone (vehicle_status)".to_owned(), |d| format!("the drone \"{d}\""));
+            ("What changed between flights?", format!(
+                "Compare recent flights of {who}. Use flight_history to pick them: usually the flights just before and after a tuning change. Run compare_flights with the flight before the change as the reference, and explain in plain words what was changed and what it did to noise, vibration, hover and the step response. Say whether the change helped and what to try next. {fix}"
+            ))
+        }
+        "diagnose_crash" => ("Why did it crash?", format!(
+            "My drone lost control or crashed. {log} Run analyse_log diagnose and go through each incident: the timeline, the likely causes and what was ruled out. Check the top cause against the raw data with log_query (ESC telemetry, motor outputs RCOU, battery BAT, vibration VIBE, attitude ATT around the onset). Tell me what to inspect on the drone before flying again. {fix}"
+        )),
+        other => return Err(format!("unknown prompt {other}")),
+    };
+    Ok(json!({ "description": description, "messages": [{ "role": "user", "content": { "type": "text", "text": text } }] }))
+}
+
+fn resources() -> Vec<Value> {
+    let r = |uri: &str, name: &str, title: &str, description: &str| json!({ "uri": uri, "name": name, "title": title, "description": description, "mimeType": "application/json" });
+    vec![
+        r("ardutune://vehicle", "vehicle", "Connected vehicle", "The connected vehicle (type, board, flight controller ID, armed, parameter count), or null."),
+        r(
+            "ardutune://drone/profile",
+            "drone-profile",
+            "Drone build",
+            "The connected drone's build: frame, props and blades, motor KV, ESC firmware, battery, weight, with missing fields and implied changes.",
+        ),
+        r(
+            "ardutune://flights",
+            "flights",
+            "Flight history",
+            "Downloaded flights grouped by drone, with per-flight summaries and the parameter changes between flights.",
+        ),
+        r("ardutune://log", "open-log", "Open log", "The log open in the app: file, flight time, vehicle and its readiness for filter and PID tuning."),
+    ]
+}
+
+fn read_resource<R: Runtime>(app: &AppHandle<R>, uri: &str) -> Result<Value, String> {
+    let app = app.clone();
+    match uri {
+        "ardutune://vehicle" => block(vehicle::vehicle_status(app)),
+        "ardutune://drone/profile" => block(vehicle::drone_profile(app)),
+        "ardutune://flights" => block(history::flight_history(app)),
+        "ardutune://log" => {
+            let state = app.state::<AppState>();
+            let slot = lock(&state.log);
+            Ok(slot.as_ref().map_or(Value::Null, |l| l.overview.clone()))
+        }
+        _ => {
+            let name = uri.strip_prefix("ardutune://parameter/").ok_or_else(|| format!("unknown resource {uri}"))?;
+            let doc = paramdoc::doc(name);
+            let state = app.state::<AppState>();
+            let slot = lock(&state.vehicle);
+            let (value, default) = slot.as_ref().map_or((None, None), |c| (c.params().get(name).map(|p| p.value as f64), c.default_of(name)));
+            if doc.is_none() && value.is_none() {
+                return Err(format!("no parameter {name} in ArduPilot's documentation or on the vehicle"));
+            }
+            Ok(json!({ "name": name, "doc": doc, "value": value, "default": default }))
+        }
+    }
 }
 
 fn block<T: Serialize>(f: impl std::future::Future<Output = CmdResult<T>>) -> Result<Value, String> {

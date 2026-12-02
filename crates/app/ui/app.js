@@ -1069,6 +1069,13 @@ const actions = {
       toast(e);
     }
   },
+  mcpReadOnly: async (d) => {
+    try {
+      set({ mcp: { ...state.mcp, status: await invoke("mcp_set_read_only", { readOnly: d.on === "true" }) } });
+    } catch (e) {
+      toast(e);
+    }
+  },
   mcpNewToken: async () => {
     try {
       set({ mcp: { ...state.mcp, status: await invoke("mcp_new_token") } });
@@ -2372,6 +2379,8 @@ function assistantView() {
       <div class="actions">
         <button class="btn ${s.running ? "" : "primary"}" data-action="mcpToggle" data-on="${!s.running}">${esc(t(s.running ? "ai-turn-off" : "ai-turn-on"))}</button>
       </div>
+      <label class="check" style="margin-top:12px"><input type="checkbox" data-action="mcpReadOnly" data-on="${!s.read_only}" ${s.read_only ? "checked" : ""}> <b>${esc(t("ai-read-only"))}</b></label>
+      <p class="muted" style="margin:4px 0 0">${esc(t(s.read_only ? "ai-read-only-on" : "ai-read-only-off"))}</p>
     </div>
     <div class="card">
       <h2>${esc(t("ai-connect"))}</h2>
@@ -2393,7 +2402,7 @@ function assistantView() {
       <ul class="plain">
         <li>${esc(t("ai-can-1"))}</li>
         <li>${esc(t("ai-can-2"))}</li>
-        <li>${esc(t("ai-can-3"))}</li>
+        <li>${esc(t(s.read_only ? "ai-can-3-read-only" : "ai-can-3"))}</li>
       </ul>
     </div>
     <div class="card">

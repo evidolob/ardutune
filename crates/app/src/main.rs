@@ -134,6 +134,7 @@ fn setup<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             mcp::mcp_status,
             mcp::mcp_set_enabled,
             mcp::mcp_new_token,
+            mcp::mcp_set_read_only,
             pick_file,
             analysis::open_log,
             analysis::close_log,

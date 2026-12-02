@@ -1230,3 +1230,9 @@ toast-connect-first = Connect to the vehicle first (Connect, at the top of the s
 compass-coverage = Directions covered
 toast-pick-two = Pick at least two flights.
 progress-fw-starting = Starting the new firmware
+
+## AI assistant read-only
+ai-read-only = Read-only
+ai-read-only-on = The assistant reads everything but can't propose changes: it describes them, and you make them in the app.
+ai-read-only-off = The assistant can propose changes, which open here for your review. Tick to let it read only.
+ai-can-3-read-only = Read-only is on: it can't propose changes. It can never arm, run motors, reboot, calibrate or flash firmware.

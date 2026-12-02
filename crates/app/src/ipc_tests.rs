@@ -182,6 +182,35 @@ fn analyse_connect_download_write_and_reboot() {
     let unknown = tool(7, "motor_test", json!({}));
     assert_eq!(unknown["result"]["isError"], json!(true));
     assert_eq!(call("mcp_status", json!({})).unwrap()["activity"].as_array().unwrap().len(), 7);
+    // Prompts for common jobs, and resources to read.
+    assert!(init["result"]["capabilities"]["prompts"].is_object() && init["result"]["capabilities"]["resources"].is_object(), "{init}");
+    let (_, prompts) = mcp_post(port, &token, &json!({ "jsonrpc": "2.0", "id": 10, "method": "prompts/list" }));
+    assert!(prompts["result"]["prompts"].as_array().unwrap().iter().any(|p| p["name"] == "why_wont_it_arm"), "{prompts}");
+    let (_, arm) = mcp_post(
+        port,
+        &token,
+        &json!({ "jsonrpc": "2.0", "id": 11, "method": "prompts/get", "params": { "name": "tune_filters", "arguments": { "log": "/l/log_9.bin" } } }),
+    );
+    let text = arm["result"]["messages"][0]["content"]["text"].as_str().unwrap();
+    assert!(text.contains("/l/log_9.bin") && text.contains("analyse_log filters") && text.contains("propose_recommendation"), "{text}");
+    let (_, res) = mcp_post(
+        port,
+        &token,
+        &json!({ "jsonrpc": "2.0", "id": 12, "method": "resources/read", "params": { "uri": "ardutune://parameter/SERIAL4_PROTOCOL" } }),
+    );
+    let text = res["result"]["contents"][0]["text"].as_str().unwrap();
+    assert!(text.contains("\"value\": 16.0") && text.contains("\"doc\""), "{text}");
+    let (_, missing) = mcp_post(port, &token, &json!({ "jsonrpc": "2.0", "id": 13, "method": "resources/read", "params": { "uri": "ardutune://nothing" } }));
+    assert!(missing["error"].is_object(), "{missing}");
+    // Read-only: no propose tools listed, and calling one is refused.
+    call("mcp_set_read_only", json!({ "readOnly": true })).unwrap();
+    let (_, list) = mcp_post(port, &token, &json!({ "jsonrpc": "2.0", "id": 14, "method": "tools/list" }));
+    let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert!(!names.contains(&"propose_changes") && names.contains(&"analyse_log"), "{names:?}");
+    let refused = tool(15, "propose_changes", json!({ "title": "x", "changes": [{ "name": "SERIAL4_PROTOCOL", "value": 16 }] }));
+    assert_eq!(refused["result"]["isError"], json!(true), "{refused}");
+    assert!(call("mcp_status", json!({})).unwrap()["read_only"] == json!(true));
+    call("mcp_set_read_only", json!({ "readOnly": false })).unwrap();
     call("mcp_set_enabled", json!({ "enabled": false })).unwrap();
     assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err() || call("mcp_status", json!({})).unwrap()["running"] == json!(false));
     call("prepare_changes", json!({ "source": "edits", "label": "undo", "values": [["SERIAL4_PROTOCOL", -1.0]] })).unwrap();

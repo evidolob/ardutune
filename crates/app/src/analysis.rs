@@ -22,6 +22,8 @@ pub struct Loaded {
     pub readiness: Report,
     pub filters: Option<Arc<FilterReport>>,
     pub pid: Option<Arc<PidReport>>,
+    /// What opening it returned (file, flight, vehicle, readiness), for the AI assistant.
+    pub overview: Value,
     views: HashMap<String, CmdResult<View>>,
 }
 
@@ -59,7 +61,7 @@ pub fn load<R: Runtime>(app: &AppHandle<R>, path: PathBuf) -> CmdResult<Value> {
     let state = app.state::<AppState>();
     let mut slot = lock(&state.log);
     let id = slot.as_ref().map_or(1, |l| l.id + 1);
-    *slot = Some(Loaded { id, log: Arc::new(log), readiness, filters: None, pid: None, views: HashMap::new() });
+    *slot = Some(Loaded { id, log: Arc::new(log), readiness, filters: None, pid: None, overview: overview.clone(), views: HashMap::new() });
     Ok(overview)
 }
 
