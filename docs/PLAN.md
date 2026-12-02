@@ -771,11 +771,18 @@ Done:
 - The AI assistant page has the on/off switch, the token, the Claude Code
   command, a config for other clients and recent activity.
 
-Not yet:
-- a Claude Desktop extension bundle and a Claude Code plugin with a tuning
-  skill;
-- MCP prompts and resources;
-- a read-only mode switch.
+- Read-only mode (a switch on the AI assistant page): the propose tools
+  are left out and refused.
+- Prompts for common jobs (why won't it arm, tune the filters, prepare for
+  AutoTune, compare flights, diagnose a crash) and resources (vehicle,
+  drone build, flight history, open log, any parameter's docs).
+- `ardutune mcp`: a stdio bridge to the app's server, for clients that
+  only launch local servers.
+- A Claude Code plugin (`packaging/claude-plugin`, with the repository as
+  its marketplace) that asks for the token and adds a tuning skill; a
+  Claude Desktop extension (`ArduTune.mcpb`, built by the release workflow
+  from `packaging/claude-desktop/manifest.json` and the CLI for macOS and
+  Windows).
 
 ## Localization: English and Ukrainian
 

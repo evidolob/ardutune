@@ -125,10 +125,40 @@ jobs:
           path: ArduTune.flatpak
           if-no-files-found: error
 
+  claude-desktop:
+    # A Claude Desktop extension (MCPB: a zip with a manifest) holding
+    # `ardutune mcp`, the stdio bridge to the app, for macOS and Windows.
+    name: Claude Desktop extension
+    needs: [desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ArduTune-{macOS,Windows}
+          path: cli
+          merge-multiple: true
+      - name: Pack ArduTune.mcpb
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          mkdir -p bundle/server dist
+          tar -xzf cli/ardutune-cli-macos-universal.tar.gz -C bundle/server
+          unzip -j cli/ardutune-cli-windows-x64.zip -d bundle/server
+          chmod +x bundle/server/ardutune
+          jq --arg v "$version" '.version = $v' packaging/claude-desktop/manifest.json > bundle/manifest.json
+          cp crates/app/icons/icon.png bundle/icon.png
+          (cd bundle && zip -r -X ../dist/ArduTune.mcpb manifest.json icon.png server)
+          unzip -l dist/ArduTune.mcpb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArduTune-Claude-Desktop
+          path: dist/ArduTune.mcpb
+          if-no-files-found: error
+
   release:
     name: Draft the GitHub release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [desktop, flatpak]
+    needs: [desktop, flatpak, claude-desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write

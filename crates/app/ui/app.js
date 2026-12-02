@@ -2372,6 +2372,7 @@ function assistantView() {
   const claude = `claude mcp add --transport http ardutune ${url} --header "Authorization: Bearer ${s.token}"`;
   const json = JSON.stringify({ mcpServers: { ardutune: { type: "http", url, headers: { Authorization: `Bearer ${s.token}` } } } }, null, 2);
   const copy = (text) => `<button class="btn small" data-action="copyText" data-text="${esc(text)}">${esc(t("ai-copy"))}</button>`;
+  const plugin = "/plugin install ardutune --marketplace evidolob/ardutune";
   return `${head}
     <div class="card">
       <h2>${esc(t("ai-server"))} ${s.running ? chip("pass", t("at-on")) : chip("info", t("at-off"))}</h2>
@@ -2388,13 +2389,19 @@ function assistantView() {
         <label>${esc(t("ai-token"))}</label><div><code>${esc(token)}</code> <button class="link" data-action="mcpShowToken">${esc(t(state.mcp.showToken ? "hide" : "show"))}</button> ${copy(s.token)} <button class="link" data-action="mcpNewToken">${esc(t("ai-new-token"))}</button></div>
       </div>
       <h3>Claude Code</h3>
+      <p class="muted">${esc(t("ai-plugin"))}</p>
+      <pre class="snippet">${esc(plugin)}</pre>
+      <div class="actions">${copy(plugin)}</div>
       <p class="muted">${esc(t("ai-claude-code"))}</p>
       <pre class="snippet">${esc(claude.replace(s.token, state.mcp.showToken ? s.token : "<token>"))}</pre>
       <div class="actions">${copy(claude)}</div>
+      <h3>Claude Desktop</h3>
+      <p class="muted">${t("ai-desktop-html", { file: "<code>ArduTune.mcpb</code>", link: `<code>github.com/evidolob/ardutune/releases</code>` })}</p>
       <h3>${esc(t("ai-other"))}</h3>
       <p class="muted">${esc(t("ai-other-how"))}</p>
       <pre class="snippet">${esc(state.mcp.showToken ? json : json.replace(s.token, "<token>"))}</pre>
       <div class="actions">${copy(json)}</div>
+      <p class="muted">${t("ai-stdio-html", { cmd: "<code>ardutune mcp</code>", env: "<code>ARDUTUNE_MCP_TOKEN</code>" })}</p>
       <p class="muted">${esc(t("ai-token-note"))}</p>
     </div>
     <div class="card">

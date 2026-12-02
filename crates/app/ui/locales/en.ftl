@@ -1202,7 +1202,6 @@ ai-turn-on = Turn on
 ai-connect = Connect an assistant
 ai-token = Token
 ai-new-token = new token
-ai-claude-code = Run once in a terminal, then ask Claude about your drone.
 ai-other = Other MCP clients
 ai-other-how = Streamable HTTP with a bearer token. Most clients take a configuration like this:
 ai-token-note = A new token disconnects clients set up with the old one. The token lets a program on this computer read the vehicle and propose changes; keep it to yourself.
@@ -1236,3 +1235,9 @@ ai-read-only = Read-only
 ai-read-only-on = The assistant reads everything but can't propose changes: it describes them, and you make them in the app.
 ai-read-only-off = The assistant can propose changes, which open here for your review. Tick to let it read only.
 ai-can-3-read-only = Read-only is on: it can't propose changes. It can never arm, run motors, reboot, calibrate or flash firmware.
+
+## AI assistant: plugin and Claude Desktop
+ai-plugin = Install the ArduTune plugin in Claude Code: it asks for the token, connects, and adds a skill with the tuning workflow and its safety rules.
+ai-claude-code = Or connect without the plugin: run once in a terminal, then ask Claude about your drone.
+ai-desktop-html = Download { $file } from { $link }, open it to install the extension, and paste the token when Claude Desktop asks for it.
+ai-stdio-html = For clients that only launch local servers: the command { $cmd } with { $env } set to the token.

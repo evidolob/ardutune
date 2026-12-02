@@ -1,0 +1,50 @@
+{
+  "manifest_version": "0.3",
+  "name": "ardutune",
+  "display_name": "ArduTune",
+  "version": "0.0.0",
+  "description": "Set up, diagnose and tune ArduPilot multicopters through the ArduTune desktop app.",
+  "long_description": "Connects Claude to the ArduTune desktop app's AI assistant server: the connected vehicle and its parameters with ArduPilot's descriptions, live checks (setup guide, pre-arm, GPS, RC, serial ports, frame and hardware, AutoTune readiness) and flight logs with ArduTune's analyses (readiness, noise, filters, PIDs, crash diagnosis). Changes are only proposed: they open in ArduTune for you to review and confirm. ArduTune must be running with its AI assistant turned on (AI assistant page).",
+  "author": { "name": "Yevhen Vydolob", "url": "https://github.com/evidolob" },
+  "homepage": "https://github.com/evidolob/ardutune",
+  "repository": { "type": "git", "url": "https://github.com/evidolob/ardutune" },
+  "support": "https://github.com/evidolob/ardutune/issues",
+  "license": "GPL-3.0-or-later",
+  "icon": "icon.png",
+  "keywords": ["ardupilot", "drone", "multicopter", "pid", "tuning", "mavlink"],
+  "privacy_policies": ["https://github.com/evidolob/ardutune#ai-assistant-mcp"],
+  "server": {
+    "type": "binary",
+    "entry_point": "server/ardutune",
+    "mcp_config": {
+      "command": "${__dirname}/server/ardutune",
+      "args": ["mcp"],
+      "env": {
+        "ARDUTUNE_MCP_TOKEN": "${user_config.token}",
+        "ARDUTUNE_MCP_URL": "${user_config.server_url}"
+      },
+      "platform_overrides": {
+        "win32": { "command": "${__dirname}/server/ardutune.exe" }
+      }
+    }
+  },
+  "user_config": {
+    "token": {
+      "type": "string",
+      "title": "ArduTune token",
+      "description": "The token on ArduTune's AI assistant page (turn the server on there first).",
+      "sensitive": true,
+      "required": true
+    },
+    "server_url": {
+      "type": "string",
+      "title": "Server address",
+      "description": "The address on ArduTune's AI assistant page. Change it only if the page shows another port.",
+      "default": "http://127.0.0.1:47653/mcp",
+      "required": false
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32"]
+  }
+}
