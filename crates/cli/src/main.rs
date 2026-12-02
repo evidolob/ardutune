@@ -1,3 +1,4 @@
+mod mcp;
 mod vehicle;
 
 use std::path::{Path, PathBuf};
@@ -223,6 +224,17 @@ enum Cmd {
         out: PathBuf,
         #[arg(long, value_enum, default_value_t = SamplePreset::Ready)]
         preset: SamplePreset,
+    },
+    /// MCP server on stdin/stdout for AI assistants that launch local servers
+    /// (Claude Desktop). Forwards to the ArduTune app's AI assistant server:
+    /// the app must be running with it turned on.
+    Mcp {
+        /// The app's AI assistant server, as its AI assistant page shows it.
+        #[arg(long, env = "ARDUTUNE_MCP_URL", default_value = mcp::DEFAULT_URL)]
+        url: String,
+        /// The token from the app's AI assistant page.
+        #[arg(long, env = "ARDUTUNE_MCP_TOKEN", hide_env_values = true)]
+        token: Option<String>,
     },
     /// Run a simulated vehicle, to try the connection commands without hardware
     #[command(hide = true)]
@@ -595,6 +607,7 @@ fn main() -> Result<()> {
             std::fs::write(&out, &bytes).with_context(|| format!("writing {}", out.display()))?;
             println!("Wrote {} ({:.1} MB)", out.display(), bytes.len() as f64 / 1e6);
         }
+        Cmd::Mcp { url, token } => mcp::run(&url, token)?,
         Cmd::MockVehicle { listen } => mock_vehicle(&listen)?,
     }
     Ok(())
