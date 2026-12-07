@@ -937,6 +937,51 @@ Steps:
 4. Hide the unsupported features in the web build: firmware update and
    network connections.
 
+## Android app
+
+An Android app, for the field: analyse the flight just flown, and connect
+to the drone over USB OTG from a phone or tablet. For now it is distributed
+as an APK on GitHub releases, installed by hand ("install unknown apps");
+Google Play can come later.
+
+- **How:** Tauri 2 builds for Android (`tauri android init`, `tauri android
+  build`), so the same UI and Rust core run in a WebView, as on the desktop.
+- **First release, log analysis:** open a log from the phone's storage (the
+  system file picker), readiness, noise, filters, PIDs, crash diagnosis,
+  Compare flights and flight history on downloaded logs. This needs no
+  vehicle link and is the same code as the desktop app.
+- **Then the vehicle over USB OTG:** Android apps can't open serial ports
+  directly (no `/dev/tty*` access), so the link needs the Android USB host
+  API: a small Tauri plugin in Kotlin (the usb-serial-for-android library
+  handles CDC-ACM, which ArduPilot boards use) that feeds the link's
+  pluggable byte transport, the way the web app does over Web Serial. Ask
+  for USB permission when the board is plugged in; open the app on attach.
+- **Not on Android:** firmware flashing at first (the bootloader
+  re-enumerates the USB device), the AI assistant server, and UDP/TCP links
+  until there is a reason.
+- **Layout:** the pages are built for a desktop window. The sidebar becomes a
+  menu on a phone, and tables and the parameter list need a narrow layout;
+  a tablet works first.
+- **Storage:** logs, backups, drone builds and flight history in the app's
+  own storage, with share/export to get files out (Documents isn't writable
+  the same way).
+- **Release build:** the release workflow adds an Android job: Java, the
+  Android SDK and NDK, the Rust Android targets (arm64-v8a first, plus
+  armeabi-v7a and x86_64 for older phones and emulators), and a signed
+  release APK attached to the GitHub release next to the installers.
+  - An APK must be signed even for sideloading. Use one release keystore,
+    kept as a GitHub secret (base64) with its passwords: the same key for
+    every release, or installed copies can't be updated.
+  - The APK's version code comes from the version in Cargo.toml.
+- **Alternative already there:** the web app works on Android Chrome for log
+  analysis, and Web Serial on Android Chrome is rolling out (148), so the
+  APK is mainly for a dependable USB link and offline use without a browser.
+- **Order:**
+  1. Tauri Android project and a signed APK in the release workflow, with
+     log analysis only.
+  2. Phone layout for the analysis pages.
+  3. USB OTG link plugin, then the vehicle pages.
+
 ## Risks
 
 - Bad advice from poor logs → readiness check + confidence on every finding.
