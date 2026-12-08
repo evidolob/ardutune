@@ -450,6 +450,56 @@ localization.
 - Units and warning levels (OSD_UNITS, OSD_W_*), and starting layouts to
   pick from (minimal, full, AutoTune and tuning).
 
+### Live status
+
+A way to see what the vehicle reports right now, like Mission Planner's
+Status tab and its quick view, for the bench and for checking a problem
+before a flight. Today the app shows live values only on the page that
+needs them (GPS, RC, battery, accelerometer, pre-arm).
+
+- **Status bar, always visible while connected:** armed or not, flight
+  mode, battery voltage and remaining, GPS fix and satellites, radio link
+  (RSSI or link quality), EKF health, and a warning sign when the vehicle
+  reports a problem. Each item opens the page that deals with it (GPS,
+  Channels, Battery and failsafes, pre-arm check). In the header of the
+  desktop app, compact on the web and on a phone.
+- **Status page:** every value the vehicle streams, updating live, grouped
+  by message and searchable, like Mission Planner's full list:
+  - attitude (roll, pitch, yaw) and rates;
+  - position, altitude, ground and vertical speed, heading, distance and
+    direction home;
+  - battery voltage, current, used mAh, remaining; cell voltage from the
+    drone build;
+  - GPS: fix, satellites, HDOP, accuracy; the second GPS;
+  - EKF status flags and innovation ratios; vibration and clipping;
+  - RC inputs and servo/motor outputs; ESC telemetry (RPM, temperature,
+    current, voltage, errors) per motor;
+  - system: CPU load, loop rate, board voltage, sensor health from
+    SYS_STATUS, time since boot.
+  Values show in the units of the language, with ArduPilot's field names
+  available for reference.
+- **Quick view:** pin a handful of values (like Mission Planner's Quick
+  tab) shown large on the status page and remembered per drone, e.g.
+  battery voltage, current, altitude and vibration while bench-testing.
+- **Messages:** the vehicle's status texts (STATUSTEXT) as a running list
+  with time and severity, warnings and errors highlighted, kept for the
+  session. ArduTune explains the ones it knows (the pre-arm check already
+  does this for PreArm messages).
+- **Attitude indicator:** a small artificial horizon and heading, to check
+  the board orientation and the level calibration at a glance.
+- **How:**
+  - Request the streams at a modest rate while the page or the bar is
+    open (SET_MESSAGE_INTERVAL or SRx_* rates), and stop when it closes,
+    so the link stays free for parameters and log downloads.
+  - The link already reads HEARTBEAT, SYS_STATUS, GPS, RC, EKF and
+    vibration for other pages: gather the latest of each message in one
+    place in the link, and serve the bar, the page and the other pages
+    from it.
+  - The same in the web app over Web Serial; an MCP tool (`live_status`)
+    so the AI assistant can read it too.
+- **Not a ground station:** no map, mission planning or flight controls.
+  The point is checking the vehicle on the bench and before a flight.
+
 ## UI overhaul, part 1: drone profile and guided first setup
 
 Today every page asks for the build on its own: Initial tune and AutoTune
