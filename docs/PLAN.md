@@ -745,8 +745,7 @@ buttons, placed differently from page to page.
   addresses and the drone's details stay on the Connection page.
 - **Sidebar of tabs:** one icon and a short name per page, always in the
   same place, collapsing to icons only in a narrow window.
-  - Not connected: connect help, Firmware, log analysis, flight history,
-    backups.
+  - Not connected: connect help, Firmware, Logs, Backups.
   - Connected: the setup pages in setup order, then tuning, parameters and
     logs.
   - A mark on a tab that needs attention, as the badges do now.
@@ -766,11 +765,25 @@ buttons, placed differently from page to page.
 - **Setup page:** the first tab when connected: the drone turning live with
   its attitude, calibration buttons, and the key readings beside it, along
   with today's setup overview and the guided setup.
+- **One Logs tab (decided)** in place of Logs on vehicle, Flight history,
+  Compare flights, Readiness, Noise, Filters, PID and Crash diagnosis:
+  - It opens on one list of flights: those on this computer and, when
+    connected, those still on the drone ("Download and open"), plus "Open a
+    file". Ticking two offers to compare them.
+  - An opened flight has its name on top, a way back to all flights, and
+    the tabs Summary, Noise, Filters, Step response and Crash, with a mark
+    on those with something to do. Summary gives one line per result and a
+    short "Do next" list in order.
+  - Suggestions go to the shared save bar. Without the drone they wait until
+    it is connected.
+  - PIDs stays a tab of its own, for editing the gains and filters, and
+    links to the flight its step response comes from.
+  - The open flight is remembered while moving between tabs. Trends over
+    flights and the drone build changes, now on Flight history, need a place
+    in the list.
 - **Theme:** follows the system, as now (decided). A switch in the header
   offers System, Light and Dark, and the choice is remembered.
 - **Settle first, on a mock-up:**
-  - log analysis has no counterpart in those configurators: one "Logs" tab
-    with its own sub-tabs, or tabs of its own;
   - how much of the explanations stays visible for beginners.
 - **Order:**
   1. A clickable mock-up of the frame and two pages (Frame and hardware,
