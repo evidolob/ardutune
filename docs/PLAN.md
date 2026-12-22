@@ -310,6 +310,39 @@ turning the control and offers switch, 3-position or knob uses from what it
 saw), less text, and the advanced parts (reversing, calibration, transmitter
 tuning) out of the main view.
 
+**Stick preview: how the drone will react.** Like the model in Betaflight's
+Receiver tab: move the sticks on the real transmitter and a drone on screen
+moves the way ArduPilot would fly it, so wrong directions are found on the
+bench, not at take-off. The case that matters most is pitch: ArduPilot takes
+a low pitch channel as nose down, while most FPV transmitters send a high
+one for stick forward, so pushing forward tips the drone back until
+`RC2_REVERSED` (the channel in `RCMAP_PITCH`) is set.
+
+- The drone is seen from behind, as the pilot stands: forward stick, nose
+  down. Beside it, in words, what it does: "nose down, flies forward".
+- Computed from the live RC input the way ArduPilot reads it: `RCMAP_*`,
+  min, max, trim, dead zone, `RCn_REVERSED`. Lean angle up to the angle
+  limit in Stabilize and AltHold, yaw as a turn rate, throttle as climb or
+  a thrust bar; in Acro, roll and pitch turn at the acro rates with expo.
+- Nothing spins and nothing is armed: it needs only the receiver bound and
+  powered (on many boards the receiver runs only from the battery, so
+  propellers off). Refuse while armed.
+- A guided check asks for one movement at a time (roll right, pitch
+  forward, yaw right, throttle up) and what the drone on screen did.
+  ArduTune compares it with the channel that moved: no movement, a wrong
+  channel (`RCMAP_*` or the transmitter's channel order), or a wrong
+  direction, with the fix.
+- "Reverse" goes through the usual review and says to fix direction in one
+  place only: here or on the transmitter, never both.
+- The result joins the setup overview ("Stick directions checked") and is
+  asked again after a radio calibration or a change of `RCMAP_*` or
+  `RCn_REVERSED`.
+- It shows what ArduPilot is asked to do. That the motors answer correctly
+  is the motor test's job, and the board's orientation shows on the live
+  attitude, so the page links to both.
+- Desktop and web. The same drone model serves the live attitude on the
+  setup page.
+
 ### Basic vehicle configuration
 
 Frame and the few settings every build needs, on one page; it could join
