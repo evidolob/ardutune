@@ -17,12 +17,16 @@
   --fail: #b91c1c;
   --fail-bg: #fee2e2;
   --code-bg: #f1f3f6;
+  --chrome: #1f2733;
+  --chrome-active: #3a4659;
+  --chrome-text: #d5dbe5;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.05);
   color-scheme: light;
 }
 
+/* Dark, twice: when the system is dark and no theme was chosen, and when dark was chosen. Keep both the same. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0f1218;
     --panel: #171b23;
     --sidebar: #12161d;
@@ -40,9 +44,37 @@
     --fail: #fca5a5;
     --fail-bg: #3a1717;
     --code-bg: #1f2530;
+    --chrome: #0c0f14;
+    --chrome-active: #2b3443;
+    --chrome-text: #c3cad6;
     --shadow: none;
     color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f1218;
+  --panel: #171b23;
+  --sidebar: #12161d;
+  --text: #e5e7eb;
+  --muted: #9ca3af;
+  --border: #262c37;
+  --accent: #f97316;
+  --link: #93c5fd;
+  --pass: #86efac;
+  --pass-bg: #14301f;
+  --info: #93c5fd;
+  --info-bg: #172338;
+  --warn: #fcd34d;
+  --warn-bg: #33290f;
+  --fail: #fca5a5;
+  --fail-bg: #3a1717;
+  --code-bg: #1f2530;
+  --chrome: #0c0f14;
+  --chrome-active: #2b3443;
+  --chrome-text: #c3cad6;
+  --shadow: none;
+  color-scheme: dark;
 }
 
 * {
@@ -60,154 +92,339 @@ body {
 
 #app {
   display: grid;
-  grid-template-columns: 220px 1fr;
-  grid-template-rows: 52px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   height: 100vh;
 }
 
+/* The header, the sidebar and the status bar are dark in both themes. */
 header {
   grid-column: 1 / -1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel);
+  gap: 8px 12px;
+  min-height: 56px;
+  padding: 6px 16px;
+  background: var(--chrome);
+  color: #fff;
 }
 
 header .brand {
   font-weight: 700;
-  font-size: 16px;
-  letter-spacing: 0.2px;
-  width: 188px;
+  font-size: 17px;
+  margin-right: 12px;
 }
 
 header .brand span {
-  color: var(--accent);
+  color: #fb923c;
 }
 
-header .file {
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+header .spacer,
+footer .spacer,
+.savebar .spacer {
   flex: 1;
 }
 
+header select {
+  height: 36px;
+  max-width: 230px;
+  padding: 0 8px;
+  border: 1px solid #566173;
+  border-radius: 6px;
+  background: #12161d;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  color-scheme: dark;
+}
+
+header .hdrone {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+header .hdrone:hover {
+  background: var(--chrome-active);
+}
+
+header .hdrone b,
+header .hdrone small {
+  display: block;
+  line-height: 1.35;
+}
+
+header .hdrone small {
+  font-size: 12px;
+  color: var(--chrome-text);
+}
+
+header .hconnect {
+  height: 40px;
+  min-width: 124px;
+  padding: 0 16px;
+  border: 1px solid #8792a3;
+  border-radius: 6px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+header .hconnect.go {
+  border-color: #f97316;
+  background: #f97316;
+  color: #1a0f05;
+}
+
+header .hconnect:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 nav {
-  background: var(--sidebar);
-  border-right: 1px solid var(--border);
-  padding: 12px 8px;
-  overflow-y: auto;
+  grid-row: 2;
+  background: var(--chrome);
+  overflow: hidden auto;
 }
 
-nav h3 {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  color: var(--muted);
-  margin: 14px 10px 6px;
+nav .tabs {
+  display: flex;
+  flex-direction: column;
+  width: 246px;
+  min-height: 100%;
+  padding: 2px 0;
 }
 
-nav h3:first-child {
-  margin-top: 2px;
-}
-
-nav button .dot {
-  display: inline-block;
-  margin-right: 6px;
-  vertical-align: 1px;
-}
-
-nav button.navconn > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The connected drone's build, under the connection. */
-.navdrone {
-  font-size: 12px;
-  margin: 0 10px 6px;
-  padding-left: 8px;
-}
-
-nav .navdrone button.link {
-  display: inline;
-  width: auto;
-  padding: 0;
-  font-size: 12px;
-  color: var(--link);
-}
-
-/* The open log, above the analyses that use it. */
-.navlog {
-  font-size: 12px;
-  margin: 4px 10px 2px;
-  padding-left: 8px;
-  border-left: 2px solid var(--border);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.navlog.muted {
-  white-space: normal;
-}
-
-.navlog.open {
-  white-space: normal;
-}
-
-.navlogname {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-}
-
-.navlogacts {
-  margin-top: 2px;
-  color: var(--muted);
-}
-
-nav .navlog button.link {
-  display: inline;
-  width: auto;
-  padding: 0;
-  font-size: 12px;
-  color: var(--link);
+nav .tabs.icons {
+  width: 54px;
 }
 
 nav button {
+  position: relative;
   display: flex;
+  flex: none;
   align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  text-align: left;
+  gap: 11px;
+  height: 34px;
+  padding: 0 14px;
   border: 0;
   background: none;
-  color: var(--text);
-  padding: 6px 10px;
-  border-radius: 6px;
+  color: var(--chrome-text);
   font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
 nav button:hover:not(:disabled) {
-  background: var(--border);
+  background: rgb(255 255 255 / 0.07);
 }
 
 nav button.active {
-  background: var(--panel);
-  box-shadow: var(--shadow);
+  background: var(--chrome-active) !important;
+  color: #fff;
   font-weight: 600;
 }
 
 nav button:disabled {
-  color: var(--muted);
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: default;
+}
+
+nav button svg {
+  flex: none;
+}
+
+nav .navname {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+nav hr {
+  width: calc(100% - 28px);
+  margin: 6px 14px;
+  border: 0;
+  border-top: 1px solid var(--chrome-active);
+}
+
+nav .navmark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fb923c;
+}
+
+nav .navmark.pass {
+  background: #4ade80;
+}
+
+nav .navmark.fail {
+  background: #f87171;
+}
+
+/* Icons only: centred, the mark on the icon's corner so it doesn't push it aside. */
+nav .icons button {
+  justify-content: center;
+  padding: 0;
+}
+
+nav .icons .navname {
+  display: none;
+}
+
+nav .icons .navmark {
+  position: absolute;
+  top: 4px;
+  left: calc(50% + 5px);
+  box-shadow: 0 0 0 2px var(--chrome);
+}
+
+nav .icons .active .navmark {
+  box-shadow: 0 0 0 2px var(--chrome-active);
+}
+
+nav .navfold {
+  justify-content: center;
+  margin-top: auto;
+}
+
+header button:focus-visible,
+header select:focus-visible,
+nav button:focus-visible {
+  outline: 2px solid #fb923c;
+  outline-offset: -2px;
+}
+
+footer {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 20px;
+  padding: 4px 16px;
+  background: var(--chrome);
+  color: var(--chrome-text);
+  font-size: 12px;
+}
+
+#savebar {
+  grid-column: 1 / -1;
+}
+
+.savebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 9px 18px;
+  background: var(--panel);
+  border-top: 2px solid var(--accent);
+}
+
+/* The Logs tab's own tabs. */
+.logtabs {
+  max-width: none;
+  margin: -12px 0 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.logtabs > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+}
+
+.logtabs button:not(.btn, .link) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.logtabs button.active {
+  border-color: var(--accent) !important;
+  font-weight: 600;
+}
+
+.logtabs button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.logtabs .logopen {
+  border-top: 1px solid var(--border);
+}
+
+.logtabs .logname {
+  max-width: 300px;
+  margin-right: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.logtabs .btn,
+.logtabs .link {
+  margin-left: 10px;
+}
+
+/* A page's title with its explanation behind "?". */
+.pagetitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.pagetitle h1 {
+  margin: 0;
+}
+
+.pagetitle + .lead {
+  margin-top: -6px;
+}
+
+button.help {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+button.help[aria-expanded="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
 }
 
 main {
@@ -550,20 +767,6 @@ ul.plain li {
   color: var(--info);
 }
 
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid var(--border);
-  border-radius: 99px;
-  padding: 4px 12px;
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
 .dot {
   width: 8px;
   height: 8px;
@@ -640,9 +843,9 @@ label.port {
 .progress {
   position: fixed;
   z-index: 90;
-  left: 236px;
   right: 16px;
-  bottom: 16px;
+  bottom: 40px;
+  width: min(520px, calc(100vw - 32px));
   max-width: 520px;
   background: var(--panel);
   border: 1px solid var(--border);
@@ -689,7 +892,7 @@ label.port {
   position: fixed;
   z-index: 110;
   right: 16px;
-  top: 64px;
+  top: 72px;
   max-width: 440px;
   background: var(--fail-bg);
   color: var(--fail);
@@ -771,22 +974,6 @@ table.ptable tr.editor td {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 4px 16px;
-}
-
-.staged {
-  flex-basis: 100%;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  border-top: 1px solid var(--border);
-  padding-top: 10px;
-}
-
-.staged .muted {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
 }
 
 .form {
@@ -1186,14 +1373,6 @@ ol.fieldlist li {
   font-size: 12px;
   margin-top: 3px;
   max-width: 520px;
-}
-
-.savebar {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 4px 0 12px;
 }
 
 table.ports tr.dim td {
@@ -1655,14 +1834,3 @@ label.cmpref {
   margin-top: 2px;
 }
 
-/* Language switch in the header. */
-.langsel {
-  margin-left: auto;
-  font: inherit;
-  font-size: 12px;
-  padding: 3px 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--text);
-}

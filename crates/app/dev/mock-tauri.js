@@ -54,6 +54,9 @@
     }
   };
 
+  let profile_ = { prop_in: 7, blades: 3, motor_kv: 1300, weight_g: 1350, frame_mm: 295, esc: "am32", cells: 6, chemistry: "li_po", capacity_mah: 4000, frame_class: 1, frame_type: 18 };
+  const profileView = () => ({ profile: { ...profile_ }, missing: profile_.weight_g ? [] : ["take-off weight"], changes: [], power: null });
+
   const tuneChanges = [
     { name: "INS_GYRO_FILTER", current: 20, value: 75, reason: 'Gyro low-pass for 5" props: larger props are slower and noisier at lower frequencies' },
     { name: "ATC_RAT_RLL_FLTD", current: 20, value: 37.5, reason: "D-term filter at half the gyro filter" },
@@ -167,9 +170,9 @@
         armed: false,
       };
     },
-    apply_changes: async ({ backup }) => {
+    apply_changes: async ({ backup, names: chosen }) => {
       await progress("Writing parameters", 4);
-      return { backup: backup ? "/Users/pilot/Documents/ArduTune/backups/backup-sys1-20261110-153000.param" : null, results: [{ name: "INS_GYRO_FILTER", value: 60, error: null }] };
+      return { backup: backup ? "/Users/pilot/Documents/ArduTune/backups/backup-sys1-20261110-153000.param" : null, results: chosen.map((name) => ({ name, value: 1, error: null })) };
     },
     reboot: async () => (connected = false),
     rc_choices: async () => ({
@@ -505,6 +508,24 @@
       ];
     },
     import_log: async ({ path }) => path,
+    set_language: async () => null,
+    drone_profile: async () => profileView(),
+    save_drone_profile: async ({ profile }) => {
+      profile_ = { ...profile_, ...profile };
+      return profileView();
+    },
+    logging_status: async () => ({ mode: "normal", summary: "Normal logs: enough for everyday flights, not for tuning.", tuning: [], normal: [] }),
+    accel_status: async () => ({ calibrated: true, offsets: [0.1, 0, 0], scales: [1, 1, 1], level_deg: [0.8, -1] }),
+    battery_page: async () => ({
+      monitor: 4,
+      current_sensor: true,
+      pack: { cells: 6, chemistry: "li_po", capacity_mah: 4000, from: "build" },
+      live: { volts: 24.6, amps: 0.8, consumed_mah: 40, remaining_pct: 97 },
+      monitor_items: [{ status: "pass", title: "Battery monitor: voltage and current (BATT_MONITOR 4)", detail: "" }],
+      failsafe_items: [{ status: "warn", title: "Nothing happens at the low level (BATT_FS_LOW_ACT = 0, warning only)", detail: "" }],
+      changes: [{ name: "BATT_FS_LOW_ACT", current: 0, value: 2, reason: "Return home when the battery reaches the low level" }],
+      settings: [],
+    }),
     name_drone: async ({ uid, name }) => {
       names[uid] = name.trim();
       relabel();
@@ -519,6 +540,7 @@
   };
 
   window.__TAURI__ = {
+    app: { getVersion: async () => "preview" },
     core: {
       invoke: async (cmd, args) => {
         if (!commands[cmd]) throw `mock: unknown command ${cmd}`;

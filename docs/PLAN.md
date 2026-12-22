@@ -783,12 +783,23 @@ buttons, placed differently from page to page.
     in the list.
 - **Theme:** follows the system, as now (decided). A switch in the header
   offers System, Light and Dark, and the choice is remembered.
-- **Settle first, on a mock-up:**
-  - how much of the explanations stays visible for beginners.
+- **Explanations (decided):** behind a ? button next to the page title.
+  Warnings and problems always show, and the guided setup keeps its text.
 - **Order:**
-  1. A clickable mock-up of the frame and two pages (Frame and hardware,
-     PIDs), to agree on before changing the app.
-  2. The frame: header with connect, tabs, status bar, save bar.
+  1. Done: a clickable mock-up, agreed on.
+  2. Done: the frame.
+     - Header with the port, Connect/Disconnect, the drone, theme and
+       language; connecting works from any page and loads it.
+     - Tabs with icons (names or icons only, remembered), one set without
+       and one with a drone, marked when there is something to do.
+     - The Logs tab holds today's log pages as sub-tabs. The merged flight
+       list and Summary come with the pages.
+     - One save bar for the edits of Frame and hardware, Radio (flight
+       modes), GPS and Parameters. Edits stay until written, and over a lost
+       link to the same drone; Disconnect asks first.
+     - Explanations behind "?", and a status bar with the connection.
+     - Left for Live status: battery, sensor icons, CPU load, link traffic
+       and the message log.
   3. The pages, one at a time, into panels and onto the shared save bar.
   4. The setup page with the live attitude, together with Live status.
 - **Do it before** the Android phone layout and Live status's own screens,

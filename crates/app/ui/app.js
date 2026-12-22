@@ -103,7 +103,7 @@ function t(id, args = {}) {
 async function loadCatalogs() {
   for (const [lang] of LANGUAGES) {
     try {
-      CATALOGS[lang] = parseFtl(await fetch(`locales/${lang}.ftl`).then((r) => r.text()));
+      CATALOGS[lang] = parseFtl(await fetch(new URL(`locales/${lang}.ftl`, import.meta.url)).then((r) => r.text()));
     } catch {
       CATALOGS[lang] = new Map();
     }
@@ -121,23 +121,44 @@ function setLanguage(lang) {
   document.documentElement.lang = lang;
   invoke("set_language", { lang }).catch(() => {});
   // Analyses and checks were worked out in the old language.
-  set({ analyses: {}, setup: null, arming: null, battery: null });
+  Object.assign(state, { analyses: {}, setup: null, arming: null, battery: null });
+  state.config = { ...state.config, view: null };
+  state.motors = { ...state.motors, layout: null, verdict: null };
+  go(state.view, state.wizard.open);
 }
 
 /** Views that analyse the open log. */
-const LOG_VIEWS = [["overview"], ["diagnose"], ["noise"], ["filters"], ["pid"]];
-/** The sidebar, in the order a build goes: set it up, configure it, tune it from flight logs, and find out what's wrong.
- *  Labels are "nav-<id>" in the catalogs, section titles "nav-section-<key>". */
-const NAV = [
-  // In setup order: firmware first (an update can rename parameters), the build every step reads, hardware with one reboot,
-  // motor test, radio, sensors, battery and failsafes, the initial tune, then the pre-arm check before the first hover.
-  ["initial-setup", ["setup", "firmware", "build", "config", "ports", "motors", "rc", "accel", "compass", "battery", "tune", "prearm"]],
-  ["configuration", ["allparams", "params"]],
-  ["tuning", ["vlogs", "history", "compare", "autotune"]],
-  ["log-analysis", ["log", "overview", "noise", "filters", "pid"]],
-  ["troubleshoot", ["diagnose"]],
-  ["assistant", ["assistant"]],
-];
+const LOG_VIEWS = ["overview", "noise", "filters", "pid", "diagnose"];
+/** Everything under the Logs tab: the flights, then the open log's analyses. */
+const LOGS_HOME = ["history", "vlogs", "compare"];
+const inLogs = (view) => LOG_VIEWS.includes(view) || LOGS_HOME.includes(view);
+/** Tabs in the sidebar without and with a vehicle; a rule goes where "-" stands. Labels are "nav-<id>" in the catalogs.
+ *  Connected, they start in setup order: firmware first (an update can rename parameters), the build every step reads,
+ *  hardware with one reboot, motor test, radio, sensors, battery and failsafes, the initial tune, then the pre-arm check. */
+const TABS_OFFLINE = ["connection", "firmware", "-", "logs", "params", "assistant"];
+const TABS_CONNECTED = ["setup", "firmware", "build", "config", "ports", "motors", "rc", "accel", "compass", "battery", "tune", "prearm", "-", "autotune", "allparams", "logs", "params", "assistant"];
+const TAB_ICONS = {
+  connection: "M9 7V3M15 7V3M7 7h10v5a5 5 0 0 1-10 0zM12 17v4",
+  setup: "M4 6l1.5 1.5L8 5M4 12.5l1.5 1.5L8 11.5M4 19l1.5 1.5L8 18M12 6h8M12 13h8M12 20h8",
+  firmware: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
+  build: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
+  config: "M6 6l12 12M18 6L6 18M6 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+  ports: "M8 3v6M16 3v6M5 9h14v3a7 7 0 0 1-14 0zM12 19v3",
+  motors: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 9C9 3 5 4 5 7s4 3 7 2M12 15c3 6 7 5 7 2s-4-3-7-2",
+  rc: "M5 10h14v10H5zM8 10L6 3M9 15h.01M15 15h.01",
+  accel: "M12 3v18M3 12h18M9 6l3-3 3 3M18 9l3 3-3 3",
+  compass: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15 9l-2 4-4 2 2-4z",
+  battery: "M3 8h16v8H3zM22 11v2M7 11v2M11 11v2",
+  tune: "M5 4v16M12 4v16M19 4v16M3 9h4M10 15h4M17 7h4",
+  prearm: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4",
+  autotune: "M4 20L14 10M14 4l1 3 3 1-3 1-1 3-1-3-3-1 3-1zM19 14v4M17 16h4",
+  allparams: "M4 6h16M4 12h16M4 18h10",
+  logs: "M4 4v16h16M7 15l4-5 3 3 5-7",
+  params: "M4 8h16v12H4zM8 8V4h8v4M12 11v6M10 15l2 2 2-2",
+  assistant: "M4 5h16v11H11l-5 4v-4H4zM8 10h8",
+};
+const svgIcon = (d, size = 18) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const navLabel = (id) => t(`nav-${id}`);
 /** Rows shown at once in the parameter list; refine the search for more. */
 const PARAM_ROWS = 300;
@@ -192,6 +213,12 @@ const state = {
   vehicleBusy: null, // text while a vehicle task runs
   modal: null,
   toast: null,
+  navWide: safeGet("ardutune.nav") !== "icons", // the sidebar with names, or icons only
+  theme: ["light", "dark"].includes(safeGet("ardutune.theme")) ? safeGet("ardutune.theme") : "system",
+  help: false, // the page's explanation is open
+  logsView: null, // where the Logs tab goes back to
+  lastUid: null, // the drone last connected: unsaved edits survive a lost link to it
+  version: null, // ArduTune's own
 };
 
 // ---------- helpers ----------
@@ -215,6 +242,20 @@ function set(patch) {
   render();
 }
 
+function safeSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // No storage: it lasts until the app closes.
+  }
+}
+
+/** Light or dark on the page, unless the system decides (style.css follows it by itself). */
+function applyTheme() {
+  if (state.theme === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = state.theme;
+}
+
 function toast(text, kind = "error") {
   set({ toast: { text: String(text), kind } });
   clearTimeout(toast.timer);
@@ -224,12 +265,13 @@ function toast(text, kind = "error") {
 // ---------- actions ----------
 
 async function openLog(path) {
-  set({ loadingLog: path.split(/[\\/]/).pop(), view: "overview" });
+  set({ loadingLog: path.split(/[\\/]/).pop(), view: "overview", logsView: "overview", help: false });
   try {
     const log = await invoke("open_log", { path });
     set({ log, analyses: {}, loadingLog: null });
   } catch (e) {
-    set({ loadingLog: null, view: state.log ? "overview" : "welcome" });
+    set({ loadingLog: null });
+    if (!state.log) go(WEB ? "welcome" : "history");
     toast(e);
   }
 }
@@ -246,12 +288,21 @@ async function analyse(kind) {
   render();
 }
 
+/** What the Logs tab opens: the page last used there, else the flights. */
+function logsHome() {
+  if (state.logsView && (state.log || !LOG_VIEWS.includes(state.logsView))) return state.logsView;
+  if (state.log) return "overview";
+  return WEB ? "vlogs" : "history";
+}
+
 function go(view, inWizard = false) {
   // GPS is part of Compass and GPS.
   if (view === "gps") view = "compass";
   // Going anywhere outside the guided setup leaves it (it can be resumed).
   if (!inWizard && state.wizard.open) state.wizard = { ...state.wizard, open: false };
-  set({ view, modal: null });
+  if (view === "logs") view = logsHome();
+  if (inLogs(view)) state.logsView = view;
+  set({ view, modal: null, help: false });
   if (["diagnose", "noise", "filters", "pid"].includes(view)) analyse(view);
   if (view === "connection" && !state.ports) refreshPorts();
   if (view === "vlogs" && state.vehicle && !state.vehicleLogs) refreshVehicleLogs();
@@ -278,7 +329,8 @@ function go(view, inWizard = false) {
 
 async function refreshPorts() {
   try {
-    set({ ports: await invoke("list_ports") });
+    const ports = await invoke("list_ports");
+    if (JSON.stringify(ports) !== JSON.stringify(state.ports)) set({ ports });
   } catch (e) {
     toast(e);
   }
@@ -288,11 +340,38 @@ async function connect() {
   set({ connecting: true });
   try {
     const vehicle = await invoke("connect", { address: state.address });
-    set({ vehicle, connecting: false, vehicleLogs: null, arming: null, setup: null, compass: { cal: null, running: false }, motors: { ...state.motors, layout: null, seen: [], verdict: null, propsOff: false }, tune: { ...state.tune, pack: null, result: null, cells: null, chemistry: null }, ptable: null, staged: {}, popen: null, fw: null, releases: null, autotune: { ...state.autotune, view: null }, logging: null, profile: null, build: { draft: null, calc: {}, showCalc: false } });
+    // Edits waiting to be saved belong to the drone they were made on: kept when the link to it was lost, else dropped.
+    const same = vehicle.uid && vehicle.uid === state.lastUid;
+    set({
+      ...(same ? {} : dropEdits()),
+      vehicle,
+      lastUid: vehicle.uid ?? null,
+      connecting: false,
+      vehicleLogs: null,
+      arming: null,
+      setup: null,
+      battery: null,
+      compass: { cal: null, running: false },
+      motors: { ...state.motors, layout: null, seen: [], verdict: null, propsOff: false },
+      tune: { ...state.tune, pack: null, result: null, cells: null, chemistry: null },
+      ptable: null,
+      popen: null,
+      fw: null,
+      releases: null,
+      autotune: { ...state.autotune, view: null },
+      logging: null,
+      profile: null,
+      build: { draft: null, calc: {}, showCalc: false },
+    });
+    state.config = { ...state.config, view: null };
+    state.gps = { ...state.gps, page: null };
+    state.rc = { ...state.rc, status: null, seen: {} };
     toast(t("toast-connected", { kind: vehicle.kind, n: vehicle.params }), "info");
     refreshSummary();
     // A flight controller ArduTune hasn't seen set up: start the guided setup.
     if (!vehicle.name && !readWizard(vehicle.uid)) openWizard();
+    // Connected from the header: load the page in view, or start on the setup.
+    else go(["welcome", "connection"].includes(state.view) ? "setup" : state.view);
   } catch (e) {
     set({ connecting: false });
     toast(e);
@@ -301,9 +380,17 @@ async function connect() {
   }
 }
 
+/** Disconnects, after asking when edits would be lost. */
+function askDisconnect() {
+  if (pendingEdits().length) return set({ modal: { stage: "leave", title: t("leave-title") } });
+  disconnect();
+}
+
 async function disconnect() {
   await invoke("disconnect");
-  set({ vehicle: null, vehicleLogs: null, autotune: { ...state.autotune, view: null }, logging: null, profile: null, build: { draft: null, calc: {}, showCalc: false } });
+  set({ ...dropEdits(), modal: null, vehicle: null, lastUid: null, vehicleLogs: null, autotune: { ...state.autotune, view: null }, logging: null, profile: null, build: { draft: null, calc: {}, showCalc: false } });
+  if (!TABS_OFFLINE.includes(state.view) && !inLogs(state.view)) go("connection");
+  refreshPorts();
 }
 
 async function refreshStatus() {
@@ -644,9 +731,36 @@ async function reboot() {
   return false;
 }
 
-/** Reviews and writes the staged parameter edits. */
-async function writeEdits() {
-  writeValues("parameter edits", Object.entries(state.staged));
+/** Every edit waiting to be saved, whichever page it was made on: [{ view, name, value, reboot }]. */
+function pendingEdits() {
+  const rebootOf = (scope) => new Set(formSettings(scope).filter((s) => s.reboot).map((s) => s.name));
+  const [config, gps] = [rebootOf("config"), rebootOf("gps")];
+  const table = new Map((state.ptable?.rows ?? []).map((r) => [r.name, r]));
+  const from = (view, edits, reboot) => Object.entries(edits).map(([name, value]) => ({ view, name, value: Number(value), reboot: reboot(name) }));
+  return [
+    ...from("config", state.config.staged, (n) => config.has(n)),
+    ...from("rc", state.rc.modes, () => false),
+    ...from("compass", state.gps.staged, (n) => gps.has(n)),
+    ...from("allparams", state.staged, (n) => !!table.get(n)?.doc?.reboot),
+  ];
+}
+
+/** The state without edits: all of them, or without the ones in `names`. */
+function dropEdits(names = null) {
+  const keep = (edits) => (names ? Object.fromEntries(Object.entries(edits).filter(([n]) => !names.has(n))) : {});
+  return {
+    staged: keep(state.staged),
+    config: { ...state.config, staged: keep(state.config.staged) },
+    gps: { ...state.gps, staged: keep(state.gps.staged) },
+    rc: { ...state.rc, modes: keep(state.rc.modes) },
+  };
+}
+
+/** Reviews and writes the edits of every page. They stay until written, so closing the review loses nothing. */
+async function saveEdits() {
+  // The same parameter edited on two pages: the later page in the list wins.
+  const values = new Map(pendingEdits().map((e) => [e.name, e.value]));
+  writeValues(t("edits-title", { n: values.size }), [...values]);
 }
 
 /** Reviews and writes chosen values, as edits from the parameter list are. */
@@ -876,9 +990,9 @@ async function confirmWrite(backup) {
   set({ modal: { ...m, stage: "writing", backup } });
   try {
     const result = await invoke("apply_changes", { names: [...m.selected], backup });
-    const staged = { ...state.staged };
-    if (m.source === "edits") result.results.filter((x) => !x.error).forEach((x) => delete staged[x.name]);
-    set({ modal: { ...m, stage: "done", result }, backups: null, setup: state.view === "setup" ? state.setup : null, staged });
+    const written = new Set(result.results.filter((x) => !x.error).map((x) => x.name));
+    set({ ...(m.source === "edits" ? dropEdits(written) : {}), modal: { ...m, stage: "done", result }, backups: null, setup: state.view === "setup" ? state.setup : null });
+    if (state.view === "config") loadConfig();
     if (state.view === "allparams") loadParams();
     if (state.view === "setup") setupGuide();
     if (state.view === "tune") set({ tune: { ...state.tune, result: null } });
@@ -1049,11 +1163,6 @@ const actions = {
   },
   goPorts: () => go("ports"),
   gpsSettings: () => set({ gps: { ...state.gps, showSettings: !state.gps.showSettings } }),
-  gpsDiscard: () => set({ gps: { ...state.gps, staged: {} } }),
-  gpsWrite: () => {
-    writeValues("GPS settings", Object.entries(state.gps.staged).map(([n, v]) => [n, Number(v)]));
-    set({ gps: { ...state.gps, staged: {} } });
-  },
   gpsAccept: async () => {
     try {
       await invoke("gps_accept_position");
@@ -1094,9 +1203,7 @@ const actions = {
     }
   },
   rcStickMode: (d) => {
-    try {
-      localStorage.setItem("ardutune.stickMode", d.mode);
-    } catch {}
+    safeSet("ardutune.stickMode", d.mode);
     set({ rc: { ...state.rc, stickMode: Number(d.mode) } });
   },
   rcSplit: startSplit,
@@ -1107,10 +1214,6 @@ const actions = {
   rcKnobChannel: () => {
     const ch = Number(document.getElementById("rcknobch")?.value);
     if (ch) set({ modal: { ...state.modal, ch } });
-  },
-  rcWriteModes: () => {
-    writeValues("flight modes", Object.entries(state.rc.modes).map(([n, v]) => [n, Number(v)]));
-    set({ rc: { ...state.rc, modes: {} } });
   },
   rcCal: () => set({ modal: { stage: "rcCalStart", title: t("rc-calibrate") } }),
   rcCalMove: () => set({ modal: { ...state.modal, stage: "rcCalMove", captured: {} } }),
@@ -1178,11 +1281,17 @@ const actions = {
     delete staged[d.name];
     set({ staged });
   },
-  discardStaged: () => set({ staged: {} }),
-  writeStaged: () => writeEdits(),
+  discardEdits: () => set(dropEdits()),
+  saveEdits,
   refreshPorts,
   connect,
-  disconnect,
+  disconnect: askDisconnect,
+  disconnectNow: disconnect,
+  toggleNav: () => {
+    safeSet("ardutune.nav", state.navWide ? "icons" : "wide");
+    set({ navWide: !state.navWide });
+  },
+  toggleHelp: () => set({ help: !state.help }),
   refreshStatus,
   reboot,
   refreshVehicleLogs,
@@ -1198,11 +1307,6 @@ const actions = {
     if (state.view === "config" && state.vehicle) loadConfig();
     if (state.view === "autotune" && state.vehicle) loadAutotune();
   },
-  configWrite: () => {
-    writeValues("frame and hardware settings", Object.entries(state.config.staged).map(([n, v]) => [n, Number(v)]));
-    set({ config: { ...state.config, staged: {} } });
-  },
-  configDiscard: () => set({ config: { ...state.config, staged: {} } }),
   closeToast: () => set({ toast: null }),
   closeLog: async () => {
     try {
@@ -1210,8 +1314,9 @@ const actions = {
     } catch (e) {
       toast(e);
     }
-    const needsLog = LOG_VIEWS.some(([v]) => v === state.view);
-    set({ log: null, analyses: {}, view: needsLog ? "welcome" : state.view });
+    const needsLog = LOG_VIEWS.includes(state.view);
+    set({ log: null, analyses: {}, logsView: null });
+    if (needsLog) go(WEB ? "welcome" : "history");
     if (state.view === "autotune" && state.vehicle) loadAutotune();
   },
   retry: (d) => {
@@ -1256,7 +1361,24 @@ document.addEventListener("change", (e) => {
     else staged[name] = value;
     set({ [scope]: { ...state[scope], staged } });
   }
-  if (tgt.dataset.fltmode) set({ rc: { ...state.rc, modes: { ...state.rc.modes, [tgt.dataset.fltmode]: tgt.value } } });
+  if (tgt.dataset.fltmode) {
+    const modes = { ...state.rc.modes, [tgt.dataset.fltmode]: tgt.value };
+    const now = state.rc.status?.view.modes.find((m) => `FLTMODE${m.position}` === tgt.dataset.fltmode)?.mode;
+    if (Number(tgt.value) === now) delete modes[tgt.dataset.fltmode];
+    set({ rc: { ...state.rc, modes } });
+  }
+  if (tgt.id === "portsel") {
+    if (tgt.value === "other") {
+      go("connection");
+      document.getElementById("address")?.focus();
+    } else set({ address: tgt.value });
+  }
+  if (tgt.id === "themesel") {
+    safeSet("ardutune.theme", tgt.value);
+    state.theme = tgt.value;
+    applyTheme();
+    render();
+  }
   if (tgt.id === "propsOff") set({ motors: { ...state.motors, propsOff: tgt.checked } });
   if (tgt.id === "mthrottle") set({ motors: { ...state.motors, throttle: Number(tgt.value) } });
   if (tgt.dataset.mspun !== undefined) setSeen(Number(tgt.dataset.mspun), { spun: tgt.value === "" ? null : tgt.value === "none" ? "none" : Number(tgt.value) });
@@ -1367,44 +1489,101 @@ function hideProgress() {
 
 // ---------- views ----------
 
+/** The connection, on every page: the port and Connect, or the drone and Disconnect. */
 function header() {
   const v = state.vehicle;
-  const pill = v
-    ? `<span class="dot ${v.armed ? "armed" : "on"}"></span>${esc(v.label ?? `${v.kind} · sys ${v.system_id}`)} · ${esc(v.armed ? t("header-armed") : t("header-disarmed"))}`
-    : `<span class="dot"></span>${esc(t("header-no-vehicle"))}`;
+  const build = state.profile ? buildSummary(state.profile.profile) : "";
+  const drone = v
+    ? `<button class="hdrone" data-action="go" data-view="connection" title="${esc(t("header-drone-title"))}"><span class="dot ${v.armed ? "armed" : "on"}"></span><span><b>${esc(v.label ?? `${v.kind} · sys ${v.system_id}`)}</b><small>${esc([v.armed ? t("header-armed") : t("header-disarmed"), build].filter(Boolean).join(" · "))}</small></span></button>`
+    : "";
+  const known = (state.ports ?? []).some((p) => p.address === state.address);
+  const ports = [
+    ["auto", t("conn-automatic")],
+    ...(state.ports ?? []).map((p) => [p.address, p.description ? `${p.description} (${p.name})` : p.name]),
+    ...(known || state.address === "auto" ? [] : [[state.address, state.address]]),
+    ["other", t("header-other-address")],
+  ];
+  const port = v || WEB ? "" : `<select id="portsel" title="${esc(t("conn-port"))}" ${state.connecting ? "disabled" : ""}>${ports.map(([a, name]) => `<option value="${esc(a)}" ${a === state.address ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>`;
+  const unsupported = WEB && !("serial" in navigator);
+  const link = v
+    ? `<button class="hconnect" data-action="disconnect">${esc(t("conn-disconnect"))}</button>`
+    : `<button class="hconnect go" data-action="connect" ${state.connecting || unsupported ? "disabled" : ""}>${esc(state.connecting ? t("conn-connecting") : t("conn-connect"))}</button>`;
+  const themes = ["system", "light", "dark"].map((id) => `<option value="${id}" ${id === state.theme ? "selected" : ""}>${esc(t(`theme-${id}`))}</option>`).join("");
   return `
     <div class="brand">Ardu<span>Tune</span></div>
-    <button class="btn" data-action="pickLog">${esc(t("header-open-log"))}</button>
-    <div class="file">${state.log ? esc(state.log.path) : ""}</div>
-    <select id="langsel" class="langsel" title="${esc(t("header-language"))}">${LANGUAGES.map(([l, name]) => `<option value="${l}" ${l === LANG ? "selected" : ""}>${name}</option>`).join("")}</select>
-    <button class="pill" data-action="go" data-view="connection">${pill}</button>`;
+    ${drone}
+    <div class="spacer"></div>
+    <select id="themesel" title="${esc(t("header-theme"))}">${themes}</select>
+    <select id="langsel" title="${esc(t("header-language"))}">${LANGUAGES.map(([l, name]) => `<option value="${l}" ${l === LANG ? "selected" : ""}>${name}</option>`).join("")}</select>
+    ${port}${link}`;
 }
 
 function nav() {
-  const needsLog = (id) => LOG_VIEWS.some(([v]) => v === id);
-  const item = (id) => {
-    const desktopOnly = WEB && WEB_DESKTOP_ONLY.has(id);
-    const off = desktopOnly || (needsLog(id) && !state.log);
-    const why = desktopOnly ? t("nav-needs-desktop") : t("nav-needs-log");
-    return `<button data-action="go" data-view="${id}" class="${state.view === id ? "active" : ""}" ${off ? `disabled title="${esc(why)}"` : ""}>${esc(navLabel(id))}${badge(id)}</button>`;
+  const wide = state.navWide;
+  const edited = new Set(state.vehicle ? pendingEdits().map((e) => e.view) : []);
+  const tab = (id) => {
+    if (id === "-") return `<hr>`;
+    const off = WEB && WEB_DESKTOP_ONLY.has(id);
+    const active = id === "logs" ? inLogs(state.view) : id === state.view || (id === "connection" && state.view === "welcome");
+    const label = navLabel(id);
+    const [kind, why] = edited.has(id) ? ["edit", t("nav-unsaved")] : tabMark(id);
+    return `<button data-action="go" data-view="${id}" class="${active ? "active" : ""}" ${active ? `aria-current="page"` : ""} title="${esc([off ? `${label}: ${t("nav-needs-desktop")}` : label, why].filter(Boolean).join(". "))}" ${off ? "disabled" : ""}>${svgIcon(TAB_ICONS[id])}<span class="navname">${esc(label)}</span>${kind ? `<span class="navmark ${kind}"></span>` : ""}</button>`;
   };
-  // Which log the analyses below it work on.
-  const log = state.log
-    ? `<div class="navlog open"><div class="navlogname" title="${esc(state.log.path)}">${esc(state.log.file_name)}</div>
-        <div class="navlogacts"><button class="link" data-action="pickLog">${esc(t("navlog-open-another"))}</button> · <button class="link" data-action="closeLog">${esc(t("navlog-close"))}</button></div></div>`
-    : `<div class="navlog muted">${t("navlog-none-html", { open: `<button class="link" data-action="pickLog">${esc(t("navlog-open-one"))}</button>`, history: `<button class="link" data-action="go" data-view="history">${esc(navLabel("history"))}</button>` })}</div>`;
-  const v = state.vehicle;
-  const connection = `<button data-action="go" data-view="connection" class="navconn ${state.view === "connection" ? "active" : ""}" title="${esc(v?.label ?? t("nav-connect-title"))}"><span><span class="dot ${v ? (v.armed ? "armed" : "on") : ""}"></span> ${v ? esc(v.label ?? t("vehicle")) : esc(t("nav-connect"))}</span></button>`;
-  const b = state.profile;
-  const drone = v && b
-    ? `<div class="navdrone"><div class="muted">${esc(buildSummary(b.profile) || t("navdrone-no-build"))}</div>
-        <button class="link" data-action="go" data-view="build">${esc(b.missing.length ? t("navdrone-to-fill", { n: b.missing.length }) : t("navdrone-edit-build"))}</button> · ${wizardLink()}</div>`
+  return `<div class="tabs ${wide ? "" : "icons"}">${(state.vehicle ? TABS_CONNECTED : TABS_OFFLINE).map(tab).join("")}
+    <button class="navfold" data-action="toggleNav" title="${esc(t(wide ? "nav-fold" : "nav-unfold"))}" aria-label="${esc(t(wide ? "nav-fold" : "nav-unfold"))}">${svgIcon(wide ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7", 16)}</button></div>`;
+}
+
+/** A tab's mark and why: something to do there, or ready. */
+function tabMark(id) {
+  if (id === "build" && state.profile?.missing.length) return ["warn", t("navdrone-to-fill", { n: state.profile.missing.length })];
+  if (id === "autotune" && state.autotune.view?.readiness === "ready") return ["pass", t("badge-ready")];
+  if (id === "logs" && state.analyses.diagnose?.data?.report?.incidents?.length) return ["fail", navLabel("diagnose")];
+  return [null, null];
+}
+
+/** The Logs tab's own tabs: the flights, then the open log's results. */
+function logTabs() {
+  const tab = (id) => {
+    const off = WEB && WEB_DESKTOP_ONLY.has(id);
+    return `<button class="${state.view === id ? "active" : ""}" data-action="go" data-view="${id}" ${off ? `disabled title="${esc(t("nav-needs-desktop"))}"` : ""}>${esc(navLabel(id))}${badge(id)}</button>`;
+  };
+  const l = state.log;
+  const open = l
+    ? `<div class="logopen"><span class="logname" title="${esc(l.path)}">${esc(l.file_name)}</span>${LOG_VIEWS.map(tab).join("")}<button class="link" data-action="closeLog">${esc(t("navlog-close"))}</button></div>`
     : "";
-  return (
-    connection +
-    drone +
-    NAV.map(([key, items]) => `<h3>${esc(t(`nav-section-${key}`))}</h3>${items.map((i) => (i === "log" ? log : item(i))).join("")}`).join("")
-  );
+  return `<div class="logtabs"><div>${LOGS_HOME.map(tab).join("")}<button class="btn small" data-action="pickLog">${esc(t("header-open-log"))}</button></div>${open}</div>`;
+}
+
+/** Unsaved edits of every page, with Discard and Save: always in the same place. */
+function saveBar() {
+  const edits = state.vehicle ? pendingEdits() : [];
+  if (!edits.length) return "";
+  const n = new Set(edits.map((e) => e.name)).size;
+  const pages = [...new Set(edits.map((e) => e.view))].map((v) => `<button class="link" data-action="go" data-view="${v}">${esc(navLabel(v))}</button>`).join(", ");
+  return `<div class="savebar"><span><b>${esc(t("savebar-count", { n }))}</b> <span class="muted">${pages}${edits.some((e) => e.reboot) ? ` · ${esc(t("savebar-reboot"))}` : ""}</span></span>
+    <span class="spacer"></span>
+    <button class="btn" data-action="discardEdits">${esc(t("params-discard"))}</button>
+    <button class="btn primary" data-action="saveEdits" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("savebar-save"))}</button></div>`;
+}
+
+function statusBar() {
+  const v = state.vehicle;
+  const items = v
+    ? [t("status-connected", { address: v.address }), v.board, t("status-parameters", { n: v.params }), state.vehicleBusy]
+    : [t(state.connecting ? "conn-connecting" : "status-offline")];
+  return `${items.filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}<span class="spacer"></span>${state.version ? `<span>ArduTune ${esc(state.version)}</span>` : ""}`;
+}
+
+/** Pages whose line under the title says something about what's open, not what the page is for. */
+const KEEP_LEAD = new Set(["welcome", "connection", "noise", "pid", "filters"]);
+
+/** Moves a page's explanation behind a "?" next to its title. The guided setup shows it as before. */
+function foldHelp(html) {
+  if (KEEP_LEAD.has(state.view)) return html;
+  return html.replace(/<h1>([\s\S]*?)<\/h1>\s*(<p class="lead">[\s\S]*?<\/p>)/, (_, title, lead) => {
+    const label = esc(t("help-title"));
+    return `<div class="pagetitle"><h1>${title}</h1><button class="help" data-action="toggleHelp" aria-expanded="${state.help}" title="${label}" aria-label="${label}">?</button></div>${state.help ? lead : ""}`;
+  });
 }
 
 function badge(id) {
@@ -2023,7 +2202,6 @@ function allParamsView() {
     .sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name, undefined, { numeric: true }))
     .map(([, r]) => r);
   const shown = matches.slice(0, PARAM_ROWS);
-  const staged = Object.entries(state.staged);
   const rows = shown
     .map((r) => {
       const changed = r.default !== null && r.default !== r.value;
@@ -2035,13 +2213,6 @@ function allParamsView() {
         <td>${esc(r.doc?.name ?? "")}</td></tr>${state.popen === r.name ? paramEditor(r) : ""}`;
     })
     .join("");
-  const stagedBar = staged.length
-    ? `<div class="staged"><b>${esc(t("params-staged", { n: staged.length }))}</b>
-        <span class="muted">${staged.map(([n, v]) => `${esc(n)} → ${fmt(v)}`).join(", ")}</span>
-        <span style="flex:1"></span>
-        <button class="btn" data-action="discardStaged">${esc(t("params-discard"))}</button>
-        <button class="btn primary" data-action="writeStaged">${esc(t("params-review-write"))}</button></div>`
-    : "";
   return `${head}
     <div class="card ptools">
       <input type="text" id="psearch" value="${esc(f.text)}" placeholder="${esc(t("params-search"))}" spellcheck="false" autocomplete="off">
@@ -2049,7 +2220,6 @@ function allParamsView() {
       <label><input type="checkbox" data-pfilter="changed" ${f.changed ? "checked" : ""}> ${esc(t("params-changed"))}</label>
       <label><input type="checkbox" data-pfilter="standard" ${f.standard ? "checked" : ""}> ${esc(t("params-hide-advanced"))}</label>
       <button class="btn" data-action="loadParams" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("params-reload"))}</button>
-      ${stagedBar}
     </div>
     ${state.vehicleBusy ? busy(state.vehicleBusy) : ""}
     ${pt.has_defaults ? "" : `<div class="banner info">${esc(t("params-no-defaults"))}</div>`}
@@ -2431,14 +2601,12 @@ function configView() {
   if (!v) return head + busy(t("cfg-reading"));
   const kind = (st) => (st === "fail" ? "fail" : st === "warn" ? "warn" : "info");
   const staged = state.config.staged;
-  const n = Object.keys(staged).length;
   const value = (name) => staged[name] ?? formSettings("config").find((s) => s.name === name)?.value;
   const cls = value("FRAME_CLASS");
   const type = value("FRAME_TYPE");
   const preview = cls === 1 ? v.previews.find(([ft]) => ft === type)?.[1] : null;
   const typeName = formSettings("config").find((s) => s.name === "FRAME_TYPE")?.options.find(([x]) => x === type)?.[1];
   const frameChanged = "FRAME_CLASS" in staged || "FRAME_TYPE" in staged;
-  const reboot = Object.keys(staged).some((name) => formSettings("config").find((s) => s.name === name)?.reboot);
   const groups = v.groups
     .map((g) => `<div class="card"><h2>${esc(g.title)}</h2><div class="form gpsform">${g.settings.map((s) => `<label>${esc(s.label)}</label><div>${formSetting(s, "config")}</div>`).join("")}</div></div>`)
     .join("");
@@ -2470,11 +2638,6 @@ function configView() {
         <div class="card"><h2>${esc(t("cfg-battery"))}</h2><p class="muted">${esc(t("cfg-battery-note"))}</p>
           <div class="actions"><button class="btn" data-action="go" data-view="battery">${esc(navLabel("battery"))}</button></div></div>
       </div>
-    </div>
-    <div class="savebar">
-      <span class="muted">${n ? esc(t(reboot ? "staged-reboot" : "staged", { n })) : esc(t("no-changes"))}</span>
-      <button class="btn primary" data-action="configWrite" ${n && !state.vehicleBusy ? "" : "disabled"}>${esc(t("write-n-changes", { n }))}</button>
-      ${n ? `<button class="link" data-action="configDiscard">${esc(t("discard"))}</button>` : ""}
     </div>`;
 }
 
@@ -2614,7 +2777,6 @@ function gpsView(embedded = false) {
     const cls = r >= 1 ? "fail" : r >= 0.5 ? "warn" : "pass";
     return `<div class="ratio"><span>${esc(name)}</span><div class="ratiobar"><div class="${cls}" style="width:${pct}%"></div><div class="limit"></div></div><span class="mono">${num(r, 2)}</span></div>`;
   };
-  const staged = Object.keys(state.gps.staged).length;
   const settings = pg.settings
     .map((g) => `<h3>${esc(g.title)}</h3><div class="form gpsform">${g.settings.map((s) => `<label>${esc(s.label)}</label><div>${formSetting(s, "gps")}</div>`).join("")}</div>`)
     .join("");
@@ -2642,8 +2804,7 @@ function gpsView(embedded = false) {
       <h2>${esc(t("gps-settings"))} <button class="link" data-action="gpsSettings">${esc(t(state.gps.showSettings ? "hide" : "show"))}</button></h2>
       ${
         state.gps.showSettings
-          ? `${settings}<p class="muted">${esc(t("gps-settings-reboot"))}</p>
-            <div class="actions"><button class="btn primary" data-action="gpsWrite" ${staged && !state.vehicleBusy ? "" : "disabled"}>${esc(t("write-n-changes", { n: staged }))}</button>${staged ? `<button class="link" data-action="gpsDiscard">${esc(t("discard"))}</button>` : ""}</div>`
+          ? `${settings}<p class="muted">${esc(t("gps-settings-reboot"))}</p>`
           : ""
       }
     </div>`;
@@ -2671,7 +2832,6 @@ function rcView() {
       return `<tr class="${m.active ? "activerow" : ""}"><td>${m.position}</td><td class="muted">${esc(band)} µs</td><td><select data-fltmode="${name}">${options}</select></td><td>${m.active ? chip("pass", t("rc-now")) : ""}</td></tr>`;
     })
     .join("");
-  const staged = Object.keys(state.rc.modes).length;
   const hidden = unused.length
     ? `<p class="muted">${state.rc.showAll ? "" : esc(t("rc-more-channels", { n: unused.length })) + " "}<button class="link" data-action="rcShowAll">${esc(state.rc.showAll ? t("rc-hide-unmoved") : t("rc-show-unmoved", { n: unused.length }))}</button></p>`
     : "";
@@ -2698,8 +2858,7 @@ function rcView() {
       v.mode_channel
         ? `<div class="card"><h2>${esc(t("rc-modes-on-channel", { ch: v.mode_channel }))}</h2>
             <p class="muted" style="margin-top:-4px">${esc(t("rc-modes-note"))}</p>
-            <table class="modes"><tr><th>${esc(t("rc-position"))}</th><th>${esc(t("rc-channel"))}</th><th>${esc(t("rc-mode"))}</th><th></th></tr>${modeRows}</table>
-            <div class="actions"><button class="btn primary" data-action="rcWriteModes" ${staged ? "" : "disabled"}>${esc(t("rc-write-modes", { n: staged }))}</button></div></div>`
+            <table class="modes"><tr><th>${esc(t("rc-position"))}</th><th>${esc(t("rc-channel"))}</th><th>${esc(t("rc-mode"))}</th><th></th></tr>${modeRows}</table></div>`
         : ""
     }`;
 }
@@ -3636,6 +3795,12 @@ function modal() {
       body = `<p>${esc(t("modal-connect-first"))}</p>
         <div class="actions"><button class="btn primary" data-action="go" data-view="connection">${esc(t("connect-ellipsis"))}</button><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
       break;
+    case "leave":
+      body = `<p>${esc(t("leave-body", { n: new Set(pendingEdits().map((e) => e.name)).size }))}</p>
+        <div class="actions"><button class="btn primary" data-action="saveEdits">${esc(t("savebar-save"))}</button>
+        <button class="btn danger" data-action="disconnectNow">${esc(t("leave-discard"))}</button>
+        <button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
+      break;
     case "delete":
       body = `<p>${esc(t(m.id === null ? "vlogs-erase-body" : "vlogs-delete-body"))}</p>
         ${m.id === null ? "" : `<p class="muted">${esc(t("vlogs-delete-ftp"))}</p>`}
@@ -3949,7 +4114,7 @@ function modal() {
 }
 
 function content() {
-  if (state.view !== "overview" && LOG_VIEWS.some(([id]) => id === state.view) && !state.log) return welcome();
+  if (state.view !== "overview" && LOG_VIEWS.includes(state.view) && !state.log) return welcome();
   switch (state.view) {
     case "overview":
       return state.log || state.loadingLog ? overview() : welcome();
@@ -4009,8 +4174,8 @@ function content() {
 }
 
 const root = document.getElementById("app");
-root.innerHTML = `<header></header><nav></nav><main></main><div id="overlay"></div>`;
-const regions = Object.fromEntries(["header", "nav", "main", "#overlay"].map((sel) => [sel, root.querySelector(sel)]));
+root.innerHTML = `<header></header><nav></nav><main></main><div id="savebar"></div><footer></footer><div id="overlay"></div>`;
+const regions = Object.fromEntries(["header", "nav", "main", "#savebar", "footer", "#overlay"].map((sel) => [sel, root.querySelector(sel)]));
 const shown = {};
 
 /** Replaces a region only when its HTML changed: plots are large, and this keeps scroll position. */
@@ -4055,7 +4220,9 @@ function render() {
   const toastMsg = state.toast;
   put("header", header());
   put("nav", nav());
-  put("main", state.wizard.open ? wizardView() : content());
+  put("main", state.wizard.open ? wizardView() : (inLogs(state.view) ? logTabs() : "") + foldHelp(content()));
+  put("#savebar", saveBar());
+  put("footer", statusBar());
   animateDots();
   put(
     "#overlay",
@@ -4066,6 +4233,15 @@ function render() {
 // The web app opens dropped files through this.
 if (WEB) window.ardutuneOpenLog = openLog;
 
+applyTheme();
 await loadCatalogs();
 document.documentElement.lang = LANG;
 render();
+tauri.app?.getVersion?.().then((version) => set({ version }), () => {});
+// The ports to connect to, kept up to date as boards are plugged in.
+if (!WEB) {
+  refreshPorts();
+  setInterval(() => {
+    if (!state.vehicle && !state.connecting && !document.hidden) invoke("list_ports").then((ports) => JSON.stringify(ports) !== JSON.stringify(state.ports) && set({ ports }), () => {});
+  }, 3000);
+}

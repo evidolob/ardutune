@@ -6,18 +6,11 @@ open-page = Open { $page }
 
 ## Header
 header-open-log = Open log…
-header-no-vehicle = No vehicle
 header-armed = ARMED
 header-disarmed = disarmed
 header-language = Language
 
 ## Sidebar
-nav-section-initial-setup = Initial setup
-nav-section-configuration = Configuration
-nav-section-tuning = Tuning
-nav-section-log-analysis = Log analysis
-nav-section-troubleshoot = Troubleshoot
-nav-section-assistant = Assistant
 nav-setup = Setup overview
 nav-firmware = Firmware
 nav-build = Drone build
@@ -43,15 +36,7 @@ nav-pid = PIDs
 nav-diagnose = Crash diagnosis
 nav-assistant = AI assistant
 nav-needs-desktop = Needs the desktop app for now
-nav-needs-log = Open a flight log first
-nav-connect = Connect
-nav-connect-title = Connect to a vehicle
-navlog-open-another = Open another
 navlog-close = Close
-navlog-open-one = open one
-navlog-none-html = No log open: { $open } or pick one from { $history }
-navdrone-no-build = Build not described yet
-navdrone-edit-build = Edit build
 navdrone-to-fill = { $n } to fill in
 
 ## Welcome
@@ -416,21 +401,6 @@ cfg-battery = Battery
 cfg-battery-note = The pack comes from the drone build; its low and critical levels, the capacity and the monitor's calibration are on Battery and failsafes.
 cfg-your-esc-html = Your build has <b>{ $esc }</b> ESCs: use { $tool }.
 cfg-set-esc-html = Set the ESC firmware on { $link } and ArduTune points to the right tool.
-staged = { $n ->
-        [one] { $n } change staged
-       *[other] { $n } changes staged
-    }
-staged-reboot = { $n ->
-        [one] { $n } change staged; it takes effect after a reboot
-       *[other] { $n } changes staged; some take effect after a reboot
-    }
-no-changes = No changes
-write-n-changes = { $n ->
-        [0] Write changes…
-        [one] Write { $n } change…
-       *[other] Write { $n } changes…
-    }
-discard = discard
 change = Change
 show = show
 hide = hide
@@ -542,7 +512,7 @@ motors-frame-type-title = frame type { $name }
 motors-switch-to = Switch to { $name }…
 motors-result = Result
 motors-fix = fix
-motors-reboot-then-test = Motor direction changes take effect after a reboot (Connection → Reboot). Then test again.
+motors-reboot-then-test = Motor direction changes take effect after a reboot (click the drone at the top, then Reboot). Then test again.
 motors-then-test = Then test again.
 motors-reversed-note = The diagram shows FRAME_TYPE { $type } ({ $frame }). If your motors turn the other way (props in vs props out), the frame type must match, or ArduPilot steers yaw backwards and the vehicle spins on take-off.
 motors-wrong-frame = Wrong frame type.
@@ -609,11 +579,6 @@ rc-modes-note = A two-position switch uses positions 1 and 6; a three-position s
 rc-position = Position
 rc-channel = Channel
 rc-mode = Mode
-rc-write-modes = { $n ->
-        [0] Write mode changes…
-        [one] Write { $n } mode change…
-       *[other] Write { $n } mode changes…
-    }
 rc-flip-now = Flip the switch now…
 rc-which-function = Which function?
 rc-search-placeholder = Search, e.g. RTL, AutoTune, camera, arm
@@ -1136,12 +1101,7 @@ params-undo = Undo
 params-lead = Every parameter on the vehicle with its default and description. Stage changes, then review and write them together; every value is read back to verify it.
 params-read = Read parameters
 params-changed-title = changed from default
-params-staged = { $n ->
-        [one] { $n } staged change
-       *[other] { $n } staged changes
-    }
 params-discard = Discard
-params-review-write = Review and write…
 params-search = Search names and descriptions, e.g. notch, RC_OPTIONS, failsafe
 params-all-groups = All groups
 params-changed = Changed from default
@@ -1225,7 +1185,7 @@ toast-gps-position = ArduTune now compares with this position.
 toast-new-token = New token: set the assistant up again with it.
 toast-copied = Copied.
 toast-copy-failed = Couldn't copy: select the text and copy it instead.
-toast-connect-first = Connect to the vehicle first (Connect, at the top of the sidebar).
+toast-connect-first = Connect to the vehicle first (Connect, at the top right).
 compass-coverage = Directions covered
 toast-pick-two = Pick at least two flights.
 progress-fw-starting = Starting the new firmware
@@ -1241,3 +1201,36 @@ ai-plugin = Install the ArduTune plugin in Claude Code: it asks for the token, c
 ai-claude-code = Or connect without the plugin: run once in a terminal, then ask Claude about your drone.
 ai-desktop-html = Download { $file } from { $link }, open it to install the extension, and paste the token when Claude Desktop asks for it.
 ai-stdio-html = For clients that only launch local servers: the command { $cmd } with { $env } set to the token.
+
+## The frame: tabs, header, save bar, status bar
+nav-connection = Connect
+nav-logs = Logs
+nav-unsaved = Unsaved changes
+nav-fold = Show icons only
+nav-unfold = Show names
+header-drone-title = The drone and its connection
+header-other-address = Network address…
+header-theme = Theme
+theme-system = System theme
+theme-light = Light
+theme-dark = Dark
+help-title = What this page is for
+edits-title = { $n ->
+    [one] { $n } change
+    *[other] { $n } changes
+    }
+savebar-count = { $n ->
+    [one] { $n } unsaved change
+    *[other] { $n } unsaved changes
+    }
+savebar-reboot = needs a reboot
+savebar-save = Review and save…
+status-connected = Connected: { $address }
+status-parameters = { $n } parameters
+status-offline = Not connected
+leave-title = You have unsaved changes
+leave-body = { $n ->
+    [one] { $n } change isn't written to the drone yet. Disconnecting loses it.
+    *[other] { $n } changes aren't written to the drone yet. Disconnecting loses them.
+    }
+leave-discard = Disconnect without saving

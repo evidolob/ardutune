@@ -12,18 +12,11 @@ open-page = Відкрити: { $page }
 
 ## Заголовок
 header-open-log = Відкрити лог…
-header-no-vehicle = Дрон не підключено
 header-armed = ЗААРМЛЕНО
 header-disarmed = дизармлено
 header-language = Мова
 
 ## Бічна панель
-nav-section-initial-setup = Налаштування
-nav-section-configuration = Конфігурація
-nav-section-tuning = Тюнінг
-nav-section-log-analysis = Аналіз логів
-nav-section-troubleshoot = Несправності
-nav-section-assistant = Помічник
 nav-setup = Огляд
 nav-firmware = Прошивка
 nav-build = Характеристики дрона
@@ -49,15 +42,7 @@ nav-pid = PID
 nav-diagnose = Аналіз аварії
 nav-assistant = ШІ-помічник
 nav-needs-desktop = Поки що потребує настільного застосунку
-nav-needs-log = Спершу відкрийте лог польоту
-nav-connect = Підключити
-nav-connect-title = Підключити дрон
-navlog-open-another = Відкрити інший
 navlog-close = Закрити
-navlog-open-one = відкрийте лог
-navlog-none-html = Лог не відкрито: { $open } або виберіть в { $history }
-navdrone-no-build = Характеристики ще не вказано
-navdrone-edit-build = Змінити характеристики
 navdrone-to-fill = { $n ->
     [one] { $n } поле заповнити
     [few] { $n } поля заповнити
@@ -430,24 +415,6 @@ cfg-battery = Батарея
 cfg-battery-note = Батарея береться з характеристик дрона; її низький і критичний рівні, ємність і калібрування монітора — на сторінці Батарея та аварійні дії.
 cfg-your-esc-html = У вашому дроні ESC з <b>{ $esc }</b>: використовуйте { $tool }.
 cfg-set-esc-html = Вкажіть прошивку ESC на сторінці { $link }, і ArduTune підкаже потрібну програму.
-staged = { $n ->
-        [one] { $n } зміна підготовлена
-        [few] { $n } зміни підготовлено
-       *[other] { $n } змін підготовлено
-    }
-staged-reboot = { $n ->
-        [one] { $n } зміна підготовлена; вона набуде чинності після перезавантаження
-        [few] { $n } зміни підготовлено; деякі наберуть чинності після перезавантаження
-       *[other] { $n } змін підготовлено; деякі наберуть чинності після перезавантаження
-    }
-no-changes = Змін немає
-write-n-changes = { $n ->
-        [0] Записати зміни…
-        [one] Записати { $n } зміну…
-        [few] Записати { $n } зміни…
-       *[other] Записати { $n } змін…
-    }
-discard = скасувати
 change = Змінити
 show = показати
 hide = сховати
@@ -559,7 +526,7 @@ motors-frame-type-title = тип рами { $name }
 motors-switch-to = Перемкнути на { $name }…
 motors-result = Результат
 motors-fix = виправити
-motors-reboot-then-test = Зміни напрямку моторів набувають чинності після перезавантаження (Підключення → Перезавантажити). Потім перевірте знову.
+motors-reboot-then-test = Зміни напрямку моторів набувають чинності після перезавантаження (натисніть на дрон угорі, потім «Перезавантажити»). Потім перевірте знову.
 motors-then-test = Потім перевірте знову.
 motors-reversed-note = Діаграма показує FRAME_TYPE { $type } ({ $frame }). Якщо ваші мотори обертаються в інший бік (props in чи props out), тип рами має відповідати, інакше ArduPilot керує рисканням навпаки і дрон закрутиться на зльоті.
 motors-wrong-frame = Хибний тип рами.
@@ -627,12 +594,6 @@ rc-modes-note = Двопозиційний перемикач використо
 rc-position = Положення
 rc-channel = Канал
 rc-mode = Режим
-rc-write-modes = { $n ->
-        [0] Записати зміни режимів…
-        [one] Записати { $n } зміну режиму…
-        [few] Записати { $n } зміни режимів…
-       *[other] Записати { $n } змін режимів…
-    }
 rc-flip-now = Перемикайте перемикач зараз…
 rc-which-function = Яка функція?
 rc-search-placeholder = Пошук, напр. RTL, AutoTune, camera, arm
@@ -1162,13 +1123,7 @@ params-undo = Скасувати
 params-lead = Усі параметри дрона з типовими значеннями й описами. Підготуйте зміни, потім перегляньте й запишіть їх разом; кожне значення зчитується назад для перевірки.
 params-read = Зчитати параметри
 params-changed-title = змінено від типового
-params-staged = { $n ->
-        [one] { $n } підготовлена зміна
-        [few] { $n } підготовлені зміни
-       *[other] { $n } підготовлених змін
-    }
 params-discard = Відкинути
-params-review-write = Переглянути й записати…
 params-search = Пошук за назвами й описами, напр. notch, RC_OPTIONS, failsafe
 params-all-groups = Усі групи
 params-changed = Змінені від типових
@@ -1253,7 +1208,7 @@ toast-gps-position = Тепер ArduTune порівнює з цим місцем
 toast-new-token = Новий токен: налаштуйте помічника знову з ним.
 toast-copied = Скопійовано.
 toast-copy-failed = Не вдалося скопіювати: виділіть текст і скопіюйте вручну.
-toast-connect-first = Спершу підключіть дрон («Підключити» вгорі бічної панелі).
+toast-connect-first = Спершу підключіть дрон («Підключити» вгорі праворуч).
 compass-coverage = Охоплені напрямки
 toast-pick-two = Виберіть щонайменше два польоти.
 progress-fw-starting = Запуск нової прошивки
@@ -1269,3 +1224,39 @@ ai-plugin = Встановіть плагін ArduTune у Claude Code: він з
 ai-claude-code = Або підключіть без плагіна: виконайте один раз у терміналі, потім питайте Claude про ваш дрон.
 ai-desktop-html = Завантажте { $file } зі сторінки { $link }, відкрийте його, щоб встановити розширення, і вставте токен, коли Claude Desktop попросить.
 ai-stdio-html = Для клієнтів, що запускають лише локальні сервери: команда { $cmd } зі змінною { $env }, що містить токен.
+
+## Каркас: вкладки, заголовок, панель збереження, рядок стану
+nav-connection = Підключення
+nav-logs = Логи
+nav-unsaved = Незбережені зміни
+nav-fold = Лише іконки
+nav-unfold = Показати назви
+header-drone-title = Дрон і його підключення
+header-other-address = Мережева адреса…
+header-theme = Тема
+theme-system = Системна тема
+theme-light = Світла
+theme-dark = Темна
+help-title = Для чого ця сторінка
+edits-title = { $n ->
+    [one] { $n } зміну
+    [few] { $n } зміни
+    *[other] { $n } змін
+    }
+savebar-count = { $n ->
+    [one] { $n } незбережена зміна
+    [few] { $n } незбережені зміни
+    *[other] { $n } незбережених змін
+    }
+savebar-reboot = потребує перезавантаження
+savebar-save = Переглянути й зберегти…
+status-connected = Підключено: { $address }
+status-parameters = параметрів: { $n }
+status-offline = Не підключено
+leave-title = Є незбережені зміни
+leave-body = { $n ->
+    [one] { $n } зміну ще не записано на дрон. Після відключення її буде втрачено.
+    [few] { $n } зміни ще не записано на дрон. Після відключення їх буде втрачено.
+    *[other] { $n } змін ще не записано на дрон. Після відключення їх буде втрачено.
+    }
+leave-discard = Відключити без збереження
