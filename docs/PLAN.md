@@ -766,10 +766,11 @@ buttons, placed differently from page to page.
 - **Setup page:** the first tab when connected: the drone turning live with
   its attitude, calibration buttons, and the key readings beside it, along
   with today's setup overview and the guided setup.
+- **Theme:** follows the system, as now (decided). A switch in the header
+  offers System, Light and Dark, and the choice is remembered.
 - **Settle first, on a mock-up:**
   - log analysis has no counterpart in those configurators: one "Logs" tab
     with its own sub-tabs, or tabs of its own;
-  - dark theme as the default, or the system's as now;
   - how much of the explanations stays visible for beginners.
 - **Order:**
   1. A clickable mock-up of the frame and two pages (Frame and hardware,
