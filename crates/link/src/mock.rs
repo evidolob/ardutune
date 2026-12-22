@@ -40,6 +40,9 @@ pub struct MockState {
     pub drop_log_chunk_every: Option<usize>,
     /// Parameter indices left out of the first full list.
     pub drop_param_indices: BTreeSet<u16>,
+    /// Break off every full list after this many, like a vehicle that is
+    /// still starting.
+    pub param_list_limit: Option<usize>,
     pub reboots: usize,
     pub param_sets: usize,
     /// Reasons sent as "PreArm: …" when the pre-arm checks are run.
@@ -244,6 +247,7 @@ impl MockState {
             battery: (16_120, 150, 230),
             drop_log_chunk_every: None,
             drop_param_indices: BTreeSet::new(),
+            param_list_limit: None,
             reboots: 0,
             param_sets: 0,
         }
@@ -484,7 +488,8 @@ fn handle(st: &mut MockState, msg: MavMessage, stream: &mut Option<Stream>) -> V
     match msg {
         MavMessage::PARAM_REQUEST_LIST(_) => {
             let skip = std::mem::take(&mut st.drop_param_indices);
-            (0..st.params.len()).filter(|i| !skip.contains(&(*i as u16))).filter_map(|i| param_value(st, i)).collect()
+            let count = st.param_list_limit.unwrap_or(usize::MAX).min(st.params.len());
+            (0..count).filter(|i| !skip.contains(&(*i as u16))).filter_map(|i| param_value(st, i)).collect()
         }
         MavMessage::PARAM_REQUEST_READ(r) => {
             let index = if r.param_index >= 0 {

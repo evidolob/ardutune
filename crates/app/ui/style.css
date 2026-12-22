@@ -782,6 +782,17 @@ ul.plain li {
   background: var(--fail);
 }
 
+.dot.waiting {
+  background: var(--accent);
+  animation: blink 1s ease-in-out infinite alternate;
+}
+
+@keyframes blink {
+  to {
+    opacity: 0.25;
+  }
+}
+
 .welcome {
   max-width: 760px;
   margin: 40px auto 0;
@@ -866,6 +877,17 @@ label.port {
   height: 100%;
   background: var(--accent);
   transition: width 0.1s;
+}
+
+.progress .bar.waiting div {
+  width: 30%;
+  animation: slide 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes slide {
+  to {
+    transform: translateX(233%);
+  }
 }
 
 .modal-back {

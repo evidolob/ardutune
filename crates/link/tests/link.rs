@@ -44,6 +44,18 @@ fn connects_and_downloads_all_params_despite_drops() {
     assert!(!params["ATC_RAT_RLL_P"].is_integer());
 }
 
+/// After a reboot the vehicle broke off the list, and the download gave up
+/// although parameters kept arriving.
+#[test]
+fn downloads_all_params_when_the_list_breaks_off() {
+    let mut state = MockState::quad(Vec::new());
+    state.param_list_limit = Some(25);
+    let total = state.params.len();
+    let mock = MockVehicle::start(state).unwrap();
+    let params = connect(&mock).fetch_params(&mut |_, _| {}).unwrap();
+    assert_eq!(params.len(), total);
+}
+
 #[test]
 fn applies_and_verifies_changes() {
     let mock = MockVehicle::start(MockState::quad(Vec::new())).unwrap();

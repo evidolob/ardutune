@@ -211,6 +211,7 @@ const state = {
   historyOpen: new Set(), // flights whose parameter changes are shown
   compare: { selected: [], reference: null, extra: [], result: null, running: false }, // flights to compare (paths), the reference path
   vehicleBusy: null, // text while a vehicle task runs
+  rebooting: false, // from the reboot until the parameters are read again
   modal: null,
   toast: null,
   navWide: safeGet("ardutune.nav") !== "icons", // the sidebar with names, or icons only
@@ -445,7 +446,7 @@ async function confirmDelete() {
   const { id, newest } = state.modal;
   set({ modal: null });
   const text = id === null ? t("task-erasing") : newest ? t("task-reboot-delete", { id }) : t("task-deleting", { id });
-  const logs = await vehicleTask(text, () =>
+  const logs = await (newest && id !== null ? rebootTask : vehicleTask)(text, () =>
     id === null ? invoke("erase_vehicle_logs") : invoke("delete_vehicle_log", { id, rebootFirst: !!newest }),
   );
   if (logs) {
@@ -708,6 +709,17 @@ async function flashFirmware() {
 }
 
 /** Reboots the flight controller; the desktop app reconnects and reads the parameters again. */
+/** A vehicle task with a reboot in it: shown in the header and in the progress box until it is over. */
+async function rebootTask(text, fn) {
+  set({ rebooting: true });
+  showWaiting(text);
+  try {
+    return await vehicleTask(text, fn);
+  } finally {
+    set({ rebooting: false });
+  }
+}
+
 async function reboot() {
   if (WEB) {
     const ok = await vehicleTask(t("rebooting"), () => invoke("reboot").then(() => true));
@@ -718,7 +730,7 @@ async function reboot() {
     return ok;
   }
   set({ modal: null });
-  const vehicle = await vehicleTask(t("rebooting-reconnecting"), () => invoke("reboot", { reconnect: true }));
+  const vehicle = await rebootTask(t("rebooting-reconnecting"), () => invoke("reboot", { reconnect: true }));
   if (vehicle) {
     set({ vehicle, vehicleLogs: null, setup: null, ptable: null, config: { ...state.config, view: null }, wizard: { ...state.wizard, rebootDue: false } });
     toast(t("rebooted-reconnected"), "info");
@@ -1470,16 +1482,26 @@ const PROGRESS_TASKS = {
 };
 const progressTask = (task) => (PROGRESS_TASKS[task] ? t(PROGRESS_TASKS[task]) : task);
 
-tauri.event.listen("progress", ({ payload: p }) => {
+function progressBox() {
   if (!progressEl) {
     progressEl = document.createElement("div");
     progressEl.className = "progress";
+    progressEl.setAttribute("role", "status");
     document.body.append(progressEl);
   }
+  return progressEl;
+}
+
+/** The progress box for a wait of unknown length, until progress arrives or the task ends. */
+function showWaiting(text) {
+  progressBox().innerHTML = `<div>${esc(text)}</div><div class="bar waiting"><div></div></div>`;
+}
+
+tauri.event.listen("progress", ({ payload: p }) => {
   const pct = p.total ? (100 * p.done) / p.total : 0;
   const big = p.total > 100000;
   const amount = big ? `${(p.done / 1e6).toFixed(1)} / ${(p.total / 1e6).toFixed(1)} MB` : `${p.done} / ${p.total}`;
-  progressEl.innerHTML = `<div>${esc(progressTask(p.task))} — ${amount} (${pct.toFixed(0)}%)</div><div class="bar"><div style="width:${pct}%"></div></div>`;
+  progressBox().innerHTML = `<div>${esc(progressTask(p.task))} — ${amount} (${pct.toFixed(0)}%)</div><div class="bar"><div style="width:${pct}%"></div></div>`;
 });
 
 function hideProgress() {
@@ -1494,7 +1516,7 @@ function header() {
   const v = state.vehicle;
   const build = state.profile ? buildSummary(state.profile.profile) : "";
   const drone = v
-    ? `<button class="hdrone" data-action="go" data-view="connection" title="${esc(t("header-drone-title"))}"><span class="dot ${v.armed ? "armed" : "on"}"></span><span><b>${esc(v.label ?? `${v.kind} · sys ${v.system_id}`)}</b><small>${esc([v.armed ? t("header-armed") : t("header-disarmed"), build].filter(Boolean).join(" · "))}</small></span></button>`
+    ? `<button class="hdrone" data-action="go" data-view="connection" title="${esc(t("header-drone-title"))}"><span class="dot ${state.rebooting ? "waiting" : v.armed ? "armed" : "on"}"></span><span><b>${esc(v.label ?? `${v.kind} · sys ${v.system_id}`)}</b><small>${esc(state.rebooting ? t("rebooting") : [v.armed ? t("header-armed") : t("header-disarmed"), build].filter(Boolean).join(" · "))}</small></span></button>`
     : "";
   const known = (state.ports ?? []).some((p) => p.address === state.address);
   const ports = [
@@ -1506,7 +1528,7 @@ function header() {
   const port = v || WEB ? "" : `<select id="portsel" title="${esc(t("conn-port"))}" ${state.connecting ? "disabled" : ""}>${ports.map(([a, name]) => `<option value="${esc(a)}" ${a === state.address ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>`;
   const unsupported = WEB && !("serial" in navigator);
   const link = v
-    ? `<button class="hconnect" data-action="disconnect">${esc(t("conn-disconnect"))}</button>`
+    ? `<button class="hconnect" data-action="disconnect" ${state.rebooting ? "disabled" : ""}>${esc(t("conn-disconnect"))}</button>`
     : `<button class="hconnect go" data-action="connect" ${state.connecting || unsupported ? "disabled" : ""}>${esc(state.connecting ? t("conn-connecting") : t("conn-connect"))}</button>`;
   const themes = ["system", "light", "dark"].map((id) => `<option value="${id}" ${id === state.theme ? "selected" : ""}>${esc(t(`theme-${id}`))}</option>`).join("");
   return `

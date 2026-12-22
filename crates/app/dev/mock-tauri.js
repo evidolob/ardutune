@@ -174,7 +174,12 @@
       await progress("Writing parameters", 4);
       return { backup: backup ? "/Users/pilot/Documents/ArduTune/backups/backup-sys1-20261110-153000.param" : null, results: chosen.map((name) => ({ name, value: 1, error: null })) };
     },
-    reboot: async () => (connected = false),
+    reboot: async ({ reconnect } = {}) => {
+      if (!reconnect) return void (connected = false);
+      await sleep(3000);
+      await progress("Reading parameters after the reboot", 1226);
+      return vehicle;
+    },
     rc_choices: async () => ({
       modes: [[0, "Stabilize"], [1, "Acro"], [2, "AltHold"], [3, "Auto"], [5, "Loiter"], [6, "RTL"], [9, "Land"], [16, "PosHold"]],
       options: [[4, "RTL"], [17, "AUTOTUNE Mode"], [31, "Motor Emergency Stop"], [65, "GPS Disable"], [9, "Camera Trigger"], [153, "ArmDisarm"], [90, "EKF Source Set"], [212, "Mount1 Roll"], [213, "Mount1 Pitch"], [214, "Mount1 Yaw"], [219, "Transmitter Tuning"]],

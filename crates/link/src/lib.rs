@@ -7,7 +7,7 @@
 //! another sends a GCS heartbeat once a second, which also lets UDP vehicles
 //! learn our address. The web app supplies its own transport over Web Serial.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io;
 #[cfg(feature = "native")]
@@ -57,6 +57,15 @@ pub const GCS_COMPONENT_ID: u8 = 190;
 pub const GCS_SYSTEM_ID: u32 = 255;
 /// How often a ground station says it's there.
 pub const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(1);
+/// Parameter download: single values asked for at a time (ArduPilot queues
+/// about 20 and drops the rest).
+const PARAM_BATCH: usize = 20;
+/// With more than this many missing, ask for the whole list again.
+const PARAM_LIST_AGAIN: usize = 100;
+/// Give up when no parameter arrives at all for this long…
+const PARAM_SILENCE: Duration = Duration::from_secs(15);
+/// …or when only known ones do.
+const PARAM_NO_PROGRESS: Duration = Duration::from_secs(60);
 #[cfg(feature = "native")]
 const POLL_SLEEP: Duration = Duration::from_millis(1);
 /// How long a send waits for a vehicle that is not reading.
@@ -483,42 +492,60 @@ impl Link {
 
         let mut got: BTreeMap<u16, (String, Param)> = BTreeMap::new();
         let mut total: Option<u16> = None;
-        let mut last_rx = Instant::now();
-        let mut retries = 0;
+        let start = Instant::now();
+        // The last request, the last answer of any kind, the last new value.
+        let (mut asked_at, mut heard_at, mut new_at) = (start, start, start);
+        // Values asked for one by one and not here yet.
+        let mut waiting: BTreeSet<u16> = BTreeSet::new();
+        // How many values there were at the last request for the whole list.
+        let mut listed_at = Some(0);
         loop {
             if let Some(MavMessage::PARAM_VALUE(p)) = self.next(Instant::now() + Duration::from_millis(100))? {
                 total = Some(p.param_count);
+                heard_at = Instant::now();
                 // Index 65535 marks a value sent outside the list (e.g. after a set).
                 if p.param_index < p.param_count {
+                    waiting.remove(&p.param_index);
                     let name = p.param_id.to_str().unwrap_or_default().to_owned();
-                    got.insert(p.param_index, (name, Param { value: p.param_value, kind: p.param_type }));
+                    if got.insert(p.param_index, (name, Param { value: p.param_value, kind: p.param_type })).is_none() {
+                        new_at = heard_at;
+                    }
                     progress(got.len(), p.param_count as usize);
                 }
-                last_rx = Instant::now();
             }
             if total.is_some_and(|t| got.len() >= t as usize) {
                 break;
             }
-            if last_rx.elapsed() > Duration::from_secs(1) {
-                retries += 1;
-                if retries > 5 {
-                    return Err(Error::Timeout(format!("downloading parameters ({} of {} received)", got.len(), total.unwrap_or(0))));
-                }
-                match total {
-                    None => self.send(&MavMessage::PARAM_REQUEST_LIST(PARAM_REQUEST_LIST_DATA { target_system: sys, target_component: comp }))?,
-                    Some(t) => {
-                        for idx in (0..t).filter(|i| !got.contains_key(i)).take(64) {
-                            self.send(&MavMessage::PARAM_REQUEST_READ(PARAM_REQUEST_READ_DATA {
-                                param_index: idx as i16,
-                                target_system: sys,
-                                target_component: comp,
-                                param_id: "".into(),
-                            }))?;
-                        }
-                    }
-                }
-                last_rx = Instant::now();
+            if heard_at.elapsed() > PARAM_SILENCE || new_at.elapsed() > PARAM_NO_PROGRESS {
+                return Err(Error::Timeout(format!("downloading parameters ({} of {} received)", got.len(), total.unwrap_or(0))));
             }
+            // Ask again after a pause, or at once when a batch is complete.
+            let batch_done = listed_at.is_none() && waiting.is_empty();
+            if !batch_done && heard_at.max(asked_at).elapsed() < Duration::from_secs(1) {
+                continue;
+            }
+            // A vehicle that is still starting can break off the list. Asking
+            // for it again is faster than one by one, unless that brought
+            // nothing new.
+            let missing = total.map_or(usize::MAX, |t| t as usize - got.len());
+            let list_helps = listed_at.is_none_or(|n| got.len() > n);
+            if total.is_none() || (!batch_done && missing > PARAM_LIST_AGAIN && list_helps) {
+                self.send(&MavMessage::PARAM_REQUEST_LIST(PARAM_REQUEST_LIST_DATA { target_system: sys, target_component: comp }))?;
+                listed_at = Some(got.len());
+                waiting.clear();
+            } else {
+                waiting = (0..total.unwrap_or(0)).filter(|i| !got.contains_key(i)).take(PARAM_BATCH).collect();
+                for idx in &waiting {
+                    self.send(&MavMessage::PARAM_REQUEST_READ(PARAM_REQUEST_READ_DATA {
+                        param_index: *idx as i16,
+                        target_system: sys,
+                        target_component: comp,
+                        param_id: "".into(),
+                    }))?;
+                }
+                listed_at = None;
+            }
+            asked_at = Instant::now();
         }
         Ok(got.into_values().collect())
     }
