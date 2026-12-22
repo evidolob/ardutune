@@ -28,7 +28,7 @@ use mavlink::dialects::ardupilotmega::{
     LOG_REQUEST_LIST_DATA, PARAM_REQUEST_LIST_DATA, PARAM_REQUEST_READ_DATA, PARAM_SET_DATA,
 };
 #[cfg(feature = "native")]
-use mavlink::error::MessageReadError;
+use mavlink::error::{MessageReadError, MessageWriteError};
 #[cfg(feature = "native")]
 use mavlink::MavConnection;
 pub use mavlink::MavHeader;
@@ -59,6 +59,9 @@ pub const GCS_SYSTEM_ID: u32 = 255;
 pub const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(1);
 #[cfg(feature = "native")]
 const POLL_SLEEP: Duration = Duration::from_millis(1);
+/// How long a send waits for a vehicle that is not reading.
+#[cfg(feature = "native")]
+const SEND_PATIENCE: Duration = Duration::from_secs(5);
 /// Bytes per LOG_DATA message.
 const LOG_CHUNK: usize = 90;
 
@@ -266,7 +269,10 @@ impl Drop for Native {
 #[cfg(feature = "native")]
 impl Transport for Native {
     fn send(&mut self, msg: &MavMessage) -> std::result::Result<(), String> {
-        self.conn.send(&header(&self.sequence), msg).map(|_| ()).map_err(|e| e.to_string())
+        send_patiently(SEND_PATIENCE, || self.conn.send(&header(&self.sequence), msg).map(|_| ())).map_err(|e| match e {
+            MessageWriteError::Io(e) => e.to_string(),
+            e => e.to_string(),
+        })
     }
 
     fn recv(&mut self, timeout: Duration) -> std::result::Result<Option<(MavHeader, MavMessage)>, String> {
@@ -287,6 +293,24 @@ impl Transport for Native {
 fn is_transient(e: &io::Error) -> bool {
     use io::ErrorKind::*;
     matches!(e.kind(), WouldBlock | TimedOut | Interrupted | ConnectionRefused | ConnectionReset)
+}
+
+/// Sends a message again while the port is too busy to take it, up to
+/// `patience`. The mavlink crate gives a serial write 1 ms, and a flight
+/// controller that is starting sends heartbeats before it reads USB. A frame
+/// cut short fails its checksum, so nothing arrives twice.
+#[cfg(feature = "native")]
+fn send_patiently(patience: Duration, mut send: impl FnMut() -> std::result::Result<(), MessageWriteError>) -> std::result::Result<(), MessageWriteError> {
+    use io::ErrorKind::*;
+    let deadline = Instant::now() + patience;
+    loop {
+        match send() {
+            Err(MessageWriteError::Io(e)) if matches!(e.kind(), WouldBlock | TimedOut | Interrupted) && Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(20));
+            }
+            r => return r,
+        }
+    }
 }
 
 #[cfg(feature = "native")]
@@ -1717,6 +1741,35 @@ fn nak_reason(p: &ftp::Packet) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "native")]
+    #[test]
+    fn a_send_waits_for_a_busy_port_but_not_for_a_gone_one() {
+        let busy = || Err(MessageWriteError::Io(io::ErrorKind::TimedOut.into()));
+        let mut tries = 0;
+        let r = send_patiently(Duration::from_secs(5), || {
+            tries += 1;
+            if tries < 4 {
+                busy()
+            } else {
+                Ok(())
+            }
+        });
+        assert!(r.is_ok());
+        assert_eq!(tries, 4);
+
+        // Still busy when the time is up.
+        assert!(send_patiently(Duration::from_millis(50), busy).is_err());
+
+        // Unplugged: reported at once.
+        let mut tries = 0;
+        let r = send_patiently(Duration::from_secs(5), || {
+            tries += 1;
+            Err(MessageWriteError::Io(io::ErrorKind::BrokenPipe.into()))
+        });
+        assert!(r.is_err());
+        assert_eq!(tries, 1);
+    }
 
     fn p(value: f32, kind: MavParamType) -> Param {
         Param { value, kind }
