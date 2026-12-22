@@ -43,6 +43,8 @@ pub struct MockState {
     /// Break off every full list after this many, like a vehicle that is
     /// still starting.
     pub param_list_limit: Option<usize>,
+    /// Offer the parameters as a file over FTP (ArduPilot 4.1+).
+    pub param_file: bool,
     pub reboots: usize,
     pub param_sets: usize,
     /// Reasons sent as "PreArm: …" when the pre-arm checks are run.
@@ -216,6 +218,12 @@ impl MockState {
         for i in 0..300 {
             params.insert(format!("ZZ_FILL_{i:03}"), (i as f32, MAV_PARAM_TYPE_REAL32));
         }
+        // The parameter file stores integers in their own size.
+        for (value, kind) in params.values_mut() {
+            if *kind == MAV_PARAM_TYPE_INT8 && !(-128.0..=127.0).contains(value) {
+                *kind = MAV_PARAM_TYPE_INT16;
+            }
+        }
         let mut limits = BTreeMap::new();
         limits.insert("INS_GYRO_FILTER".to_owned(), (0.0, 256.0));
         Self {
@@ -248,6 +256,7 @@ impl MockState {
             drop_log_chunk_every: None,
             drop_param_indices: BTreeSet::new(),
             param_list_limit: None,
+            param_file: true,
             reboots: 0,
             param_sets: 0,
         }
@@ -756,7 +765,7 @@ fn handle_ftp(st: &mut MockState, req: &Packet) -> Packet {
         }
         ftp::LIST_DIRECTORY => nak(ftp::ERR_FILE_NOT_FOUND),
         ftp::RESET_SESSIONS | ftp::TERMINATE_SESSION => Packet::reply(req, ftp::ACK, &[]),
-        ftp::OPEN_FILE_RO if path.starts_with("@PARAM/param.pck") => {
+        ftp::OPEN_FILE_RO if st.param_file && path.starts_with("@PARAM/param.pck") => {
             let file = param_pck(st);
             let mut reply = Packet::reply(req, ftp::ACK, &(file.len() as u32).to_le_bytes());
             reply.session = 1;

@@ -26,6 +26,7 @@ fn connect(mock: &MockVehicle) -> Link {
 fn connects_and_downloads_all_params_despite_drops() {
     let mut state = MockState::quad(Vec::new());
     state.drop_param_indices = [0, 3, 100, 250, 308].into();
+    state.param_file = false;
     let total = state.params.len();
     let mock = MockVehicle::start(state).unwrap();
     let mut link = connect(&mock);
@@ -50,10 +51,30 @@ fn connects_and_downloads_all_params_despite_drops() {
 fn downloads_all_params_when_the_list_breaks_off() {
     let mut state = MockState::quad(Vec::new());
     state.param_list_limit = Some(25);
+    state.param_file = false;
     let total = state.params.len();
     let mock = MockVehicle::start(state).unwrap();
     let params = connect(&mock).fetch_params(&mut |_, _| {}).unwrap();
     assert_eq!(params.len(), total);
+}
+
+/// Both ways of reading the parameters give the same: names, values, types.
+#[test]
+fn the_parameter_file_and_the_list_agree() {
+    let mock = MockVehicle::start(MockState::quad(Vec::new())).unwrap();
+    // No list at all, so this can only come from the file.
+    mock.state().param_list_limit = Some(0);
+    let mut steps = Vec::new();
+    let from_file = connect(&mock).fetch_params(&mut |got, of| steps.push((got, of))).unwrap();
+    let total = mock.state().params.len();
+    assert_eq!(from_file.len(), total);
+    assert_eq!(steps.last(), Some(&(total, total)));
+    assert!(steps.len() > 5 && steps.windows(2).all(|w| w[0].0 <= w[1].0), "{steps:?}");
+
+    mock.state().param_list_limit = None;
+    mock.state().param_file = false;
+    let from_list = connect(&mock).fetch_params(&mut |_, _| {}).unwrap();
+    assert_eq!(from_file, from_list);
 }
 
 #[test]

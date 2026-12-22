@@ -251,6 +251,8 @@ pub struct Link {
     transport: BoxedTransport,
     vehicle: Vehicle,
     ftp_seq: u16,
+    /// Whether to try reading the parameters as a file.
+    params_as_file: bool,
 }
 
 #[cfg(feature = "native")]
@@ -388,7 +390,7 @@ impl Link {
                         autopilot: hb.autopilot,
                         armed: hb.base_mode.contains(MavModeFlag::MAV_MODE_FLAG_SAFETY_ARMED),
                     };
-                    return Ok(Self { transport, vehicle, ftp_seq: 0 });
+                    return Ok(Self { transport, vehicle, ftp_seq: 0, params_as_file: true });
                 }
                 Ok(Some(_)) => {}
                 Ok(None) => return Err(Error::NoVehicle),
@@ -486,7 +488,39 @@ impl Link {
     }
 
     /// Downloads every parameter. `progress(received, total)`.
+    ///
+    /// ArduPilot 4.1+ offers them as one file, many times faster than a
+    /// message for each. Without it, or when that fails, they come one by one.
     pub fn fetch_params(&mut self, progress: &mut dyn FnMut(usize, usize)) -> Result<Params> {
+        if self.params_as_file {
+            match self.fetch_param_file(progress) {
+                Err(Error::Ftp(_) | Error::Timeout(_)) => self.params_as_file = false,
+                r => return r,
+            }
+        }
+        self.fetch_param_list(progress)
+    }
+
+    fn fetch_param_file(&mut self, progress: &mut dyn FnMut(usize, usize)) -> Result<Params> {
+        let file = self.read_file_parts("@PARAM/param.pck", &mut |part| {
+            if let Some((got, total)) = ftp::param_pck_progress(part) {
+                progress(got, total);
+            }
+        })?;
+        let params = ftp::parse_param_pck(&file).map_err(Error::Ftp)?;
+        if params.is_empty() {
+            return Err(Error::Ftp("the parameter file is empty".to_owned()));
+        }
+        let kind = |k: u8| match k {
+            1 => MavParamType::MAV_PARAM_TYPE_INT8,
+            2 => MavParamType::MAV_PARAM_TYPE_INT16,
+            3 => MavParamType::MAV_PARAM_TYPE_INT32,
+            _ => MavParamType::MAV_PARAM_TYPE_REAL32,
+        };
+        Ok(params.into_iter().map(|p| (p.name, Param { value: p.value, kind: kind(p.kind) })).collect())
+    }
+
+    fn fetch_param_list(&mut self, progress: &mut dyn FnMut(usize, usize)) -> Result<Params> {
         let (sys, comp) = (self.vehicle.system_id, self.vehicle.component_id);
         self.send(&MavMessage::PARAM_REQUEST_LIST(PARAM_REQUEST_LIST_DATA { target_system: sys, target_component: comp }))?;
 
@@ -1604,6 +1638,11 @@ impl Link {
     /// Reads a whole file from the vehicle over MAVLink FTP.
     /// `progress(bytes)` after each piece.
     pub fn read_file(&mut self, path: &str, progress: &mut dyn FnMut(usize)) -> Result<Vec<u8>> {
+        self.read_file_parts(path, &mut |part| progress(part.len()))
+    }
+
+    /// Like [`Link::read_file`]; `progress` gets everything read so far.
+    fn read_file_parts(&mut self, path: &str, progress: &mut dyn FnMut(&[u8])) -> Result<Vec<u8>> {
         // Close a session a previous program may have left open.
         self.ftp(ftp::RESET_SESSIONS, 0, &[])?;
         let open = self.ftp(ftp::OPEN_FILE_RO, 0, path.as_bytes())?;
@@ -1625,7 +1664,7 @@ impl Link {
                 continue;
             }
             data.extend_from_slice(&reply.data);
-            progress(data.len());
+            progress(&data);
             if reply.data.len() < ftp::DATA_MAX {
                 break Ok(());
             }
