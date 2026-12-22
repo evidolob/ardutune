@@ -693,6 +693,60 @@ battery inputs removed from Initial tune and AutoTune.
     the drone; shown between flights dated by GPS). Accelerometer and
     compass calibration also work in the web app.
 
+## UI overhaul, part 2: a configurator layout
+
+Lay the app out the way the Betaflight and INAV configurators are: most
+pilots who come to ArduPilot already know them. This is about the general
+layout and habits, with ArduTune's own look, icons and wording; the guided
+setup, the explanations and the review before writing stay.
+
+Today there is a slim header (open log, file, language, connection), a
+text sidebar with six sections, and every page scrolls with its own write
+buttons, placed differently from page to page.
+
+- **Header:** the connection in one place, top right on every page: port
+  picker and one large Connect/Disconnect button, instead of a Connection
+  page to go to first. Next to it the drone's name, battery, and a row of
+  sensor icons (gyro, accelerometer, compass, barometer, GPS, receiver,
+  SD card) lit when healthy, red when not; each opens its page. Network
+  addresses and the drone's details stay on the Connection page.
+- **Sidebar of tabs:** one icon and a short name per page, always in the
+  same place, collapsing to icons only in a narrow window.
+  - Not connected: connect help, Firmware, log analysis, flight history,
+    backups.
+  - Connected: the setup pages in setup order, then tuning, parameters and
+    logs.
+  - A mark on a tab that needs attention, as the badges do now.
+- **Page body:** compact titled panels in two or three columns, so most
+  pages fit a laptop window without scrolling. The long introductions
+  shrink to one line with a help button that opens the full text.
+- **Fixed bottom bar for saving:** the same on every page that changes
+  something: how many changes wait, Discard, and **Save** or **Save and
+  reboot** when a change needs one. It opens the usual review (what
+  changes, backup, read-back). Edits are kept while moving between pages,
+  and leaving or disconnecting with unsaved edits warns.
+- **Bottom status bar:** link traffic, CPU load, loop rate, firmware and
+  board, ArduTune's version. The live values come from "Live status"
+  above, whose always-visible items go in this header and status bar.
+- **Message log:** a strip under the header with the latest message from
+  the vehicle or the app, opening to the full list.
+- **Setup page:** the first tab when connected: the drone turning live with
+  its attitude, calibration buttons, and the key readings beside it, along
+  with today's setup overview and the guided setup.
+- **Settle first, on a mock-up:**
+  - log analysis has no counterpart in those configurators: one "Logs" tab
+    with its own sub-tabs, or tabs of its own;
+  - dark theme as the default, or the system's as now;
+  - how much of the explanations stays visible for beginners.
+- **Order:**
+  1. A clickable mock-up of the frame and two pages (Frame and hardware,
+     PIDs), to agree on before changing the app.
+  2. The frame: header with connect, tabs, status bar, save bar.
+  3. The pages, one at a time, into panels and onto the shared save bar.
+  4. The setup page with the live attitude, together with Live status.
+- **Do it before** the Android phone layout and Live status's own screens,
+  so they are built once on the new frame.
+
 ## Revisit: log analysis UI, comparing logs
 
 The log analysis pages (Readiness, Noise, Filters, PIDs) work on one open
