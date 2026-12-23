@@ -56,7 +56,8 @@ pub fn load<R: Runtime>(app: &AppHandle<R>, path: PathBuf) -> CmdResult<Value> {
     if let Some(b) = views::board(&log) {
         let drone = crate::drones::find(app, &b.serial);
         let label = drone.as_ref().map_or_else(|| format!("{} …{}", b.board, crate::drones::short(&b.serial)), |d| d.label());
-        overview["vehicle"] = json!({ "label": label, "board": b.board, "named": drone.is_some_and(|d| d.name.is_some()) });
+        let uid = drone.as_ref().and_then(|d| d.uid.clone());
+        overview["vehicle"] = json!({ "label": label, "board": b.board, "uid": uid, "named": drone.is_some_and(|d| d.name.is_some()) });
     }
     let state = app.state::<AppState>();
     let mut slot = lock(&state.log);

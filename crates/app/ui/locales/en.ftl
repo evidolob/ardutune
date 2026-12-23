@@ -5,7 +5,7 @@ vehicle = Vehicle
 open-page = Open { $page }
 
 ## Header
-header-open-log = Open log…
+header-open-log = Open a file…
 header-armed = ARMED
 header-disarmed = disarmed
 header-language = Language
@@ -25,15 +25,13 @@ nav-tune = Initial tune
 nav-prearm = Pre-arm check
 nav-allparams = Parameters
 nav-params = Backups
-nav-vlogs = Logs on vehicle
-nav-history = Flight history
 nav-compare = Compare flights
 nav-autotune = AutoTune
-nav-overview = Readiness
+nav-overview = Summary
 nav-noise = Noise
 nav-filters = Filters
-nav-pid = PIDs
-nav-diagnose = Crash diagnosis
+nav-pid = Step response
+nav-diagnose = Crash
 nav-assistant = AI assistant
 nav-needs-desktop = Needs the desktop app for now
 navlog-close = Close
@@ -60,7 +58,6 @@ nc-compass = calibrate its compass
 nc-setup = check its setup
 nc-prearm = check why it won't arm
 nc-build = describe its build
-nc-logs = download its logs
 nc-autotune = prepare its AutoTune
 nc-params = see and change its parameters
 nc-firmware = see and update its firmware
@@ -755,8 +752,6 @@ prearm-area-sensors = Sensors
 badge-ready = ready
 badge-check = check
 badge-not-ready = not ready
-badge-tuning = tuning
-badge-normal = normal
 badge-mixed = mixed
 
 ## Toasts and busy messages
@@ -774,22 +769,12 @@ task-backup = Reading parameters for the backup…
 toast-backed-up = Backed up { $n } parameters.
 
 ## Logs on the vehicle, flight history, compare flights, AutoTune
-vlogs-lead = Download a log from the flight controller's SD card and analyse it.
-vlogs-lead-web = Each download is also saved to your browser's downloads. Over USB a big log takes a few minutes.
-vlogs-lead-desktop = Logs are saved in Documents/ArduTune/logs.
 vlogs-no-list = No list yet.
-vlogs-date = Date (UTC)
-vlogs-size = Size
-vlogs-on-computer = On this computer
 no-gps-time = no GPS time
-vlogs-downloaded = downloaded
 vlogs-open = Open
-vlogs-download-again-title = Download it again from the vehicle
-vlogs-download-again = Download again
 vlogs-download-open = Download and open
 delete = Delete
 vlogs-none = No logs on the flight controller.
-vlogs-refresh = Refresh list
 vlogs-erase-all = Erase all logs…
 vlogs-delete-title = Delete { $what }?
 vlogs-erase-title = { $n ->
@@ -804,7 +789,6 @@ logging-normal-title = normal logs
 logging-switch-back = Switch back to normal logs when tuning is finished: tuning logs fill the SD card fast.
 logging-why-tuning = Tuning logs add fast attitude, PID and high-rate gyro data, which the noise, filter and PID analyses and the AutoTune check need. Logs get much larger, so use them for tuning flights only.
 logging-review = Switching shows the changes to review before anything is written.
-history-lead = Every log in Documents/ArduTune/logs, filed under the vehicle that flew it (each log records its flight controller's ID). Flights are numbered in the order flown, from the flight controller's power-up count, so the order is right even without GPS; a date is shown only when the log had a GPS fix. Lower is better for every number; green and red mark a change of more than 10% from the previous flight.
 history-refresh = Refresh
 history-add-log = Add a log file…
 history-add-hint = Logs downloaded with another ground station or copied off the SD card can be added too.
@@ -817,7 +801,6 @@ history-picked = { $n ->
 history-compare-them = Compare them
 history-pick-one-more = Pick one more.
 clear = clear
-history-no-logs = No logs yet. Download some from Logs on vehicle, or add log files.
 history-n-changes = { $n ->
         [one] { $n } change
        *[other] { $n } changes
@@ -866,7 +849,7 @@ name-placeholder = e.g. 5-inch freestyle, 7-inch long range
 save = Save
 compare-lead = Two or more flights side by side against a reference flight: what was changed between them, what that did to noise, vibration and the step response, and the noise and steps overlaid. Usually flights of one drone, before and after a change.
 compare-flights = Flights
-compare-no-flights = No flights in Flight history yet.
+compare-no-flights = No flights in the list yet.
 compare-other-files = Other log files
 compare-reference = Reference
 compare-reference-why = The flight the others are compared with, usually the one before a change.
@@ -982,16 +965,11 @@ unit-db = { $v } dB
 notes = Notes
 analysing = Analysing…
 ov-reading = Reading { $file }…
-ov-not-yet = not yet
-ov-lead = Log readiness: does this flight have what filter and PID tuning need?
 ov-periods = { $n ->
         [one] { $n } period · log { $log } s
        *[other] { $n } periods · log { $log } s
     }
-ov-file = File
 ov-messages = { $n } messages
-ov-filter-tuning = Filter tuning
-ov-pid-tuning = PID tuning
 ov-truncated = The log is truncated.
 ov-corrupt = The log is partly corrupt.
 ov-dropped = { $n } damaged records dropped.
@@ -1005,7 +983,6 @@ ov-set-before = Set these before the next flight
 ov-in-log = In log
 ov-set-to = Set to
 ov-why = Why
-ov-logging-title = logging for tuning
 ov-checked-again = Checked again against the vehicle's current values first.
 confidence-high = high
 confidence-medium = medium
@@ -1057,10 +1034,8 @@ plot-quieter-ui = Quieter
 filters-same-noise = same noise, less delay
 filters-less-noise = less noise, same delay
 filters-recommended-changes = Recommended changes
-filters-recommended-title = recommended filter settings
 filters-already-good = Your current filters are already a good balance: nothing gives the same noise with clearly less delay.
 filters-quieter-option = Quieter option
-filters-quieter-title = quieter filter settings
 filters-other = Other trade-offs
 filters-other-sub = From least delay to least noise.
 filters-noise = Noise
@@ -1080,10 +1055,8 @@ pid-windows = Windows averaged
 pid-not-enough = Not enough stick inputs on this axis for a step response.
 pid-title = Rate PIDs
 pid-lead = Step response worked out from normal flight (rate target vs measured rate at { $rate } Hz).
-pid-suggested-title = suggested PID changes
 pid-small-steps = Small steps: test-hover after each change.
 pid-autotune-unsaved = AutoTune results that weren't saved
-pid-autotune-title = AutoTune gains
 pid-caution = Fix the filters before tuning PIDs, and change gains in small steps.
 
 ## Parameters, backups, AI assistant
@@ -1239,3 +1212,60 @@ leave-body = { $n ->
     *[other] { $n } changes aren't written to the drone yet. Disconnecting loses them.
     }
 leave-discard = Disconnect without saving
+
+## Logs: the flight list and an opened flight
+
+logs-lead = Every flight in one list: the logs on this computer, filed under the drone that flew them, and, when it is connected, those still on the drone's SD card. Flights are numbered in the order flown. Values are coloured against the flight before: green is better. Open a flight to see what it shows, or tick two or more to compare them.
+logs-lead-web = The logs on the connected drone's SD card. Download one to open it: it is also saved to your browser's downloads. Over USB a big log takes a few minutes. You can also open a log file from this computer.
+logs-none = No flights yet. Connect the drone to see the logs on its SD card, or add log files.
+logs-none-web = Connect the drone to see the logs on its SD card, or open a log file.
+logs-sample-name = sample flight
+logs-all = All flights
+logs-flight-n = Flight { $n }
+logs-open-now = Open now: { $what }.
+logs-back-to-it = Back to it
+logs-on-drone = on the drone
+logs-also-on-drone = also on the drone
+logs-delete-from-drone = Delete from the drone…
+logs-drone-log = log { $id }, { $size } MB
+logs-drone-total = { $n ->
+    [one] { $n } log on the drone's SD card, { $size } MB.
+    *[other] { $n } logs on the drone's SD card, { $size } MB together.
+    }
+logs-other-drone = This flight is from another drone ({ $flown }) than the one connected ({ $connected }). Don't use its suggestions here.
+logs-use = Use these settings
+logs-waiting = In the save bar
+logs-use-connect-title = Use the suggested settings
+logs-already-set = The drone already has these settings.
+logs-in-savebar = { $n ->
+    [one] { $n } change waits in the save bar at the bottom.
+    *[other] { $n } changes wait in the save bar at the bottom.
+    }
+savebar-log-page = Logs: { $page }
+sum-title = What this flight shows
+sum-next = Do next
+sum-look = Look
+sum-recording = Recording
+sum-recording-ok = Has everything filters and PIDs need.
+sum-recording-no-pid = Good for filters, but not for the step response.
+sum-recording-no-filters = Good for the step response, but not for filters.
+sum-recording-none = Doesn't have what filters and PIDs need.
+sum-recording-missing = Something is missing in the recording
+sum-noise = Gyro noise { $before } °/s, { $after } °/s after the filters.
+sum-noise-raw = Gyro noise { $before } °/s. The noise after the filters wasn't recorded.
+sum-filters-better = A better setting exists: about the same noise with less delay.
+sum-filters-delay = Delay { $now } → { $then } ms.
+sum-step-over = { $axis } overshoots by { $v }%.
+sum-step-good = Follows the sticks well: at most { $v }% overshoot.
+sum-step-oscillates = { $axis } oscillates.
+sum-step-autotune = Measured partly while AutoTune was changing the gains.
+sum-show-checks = Show the recording checks
+sum-hide-checks = Hide the recording checks
+next-crash = Find out why control was lost, and fix that before the next flight. Leave tuning for later.
+next-recording = Turn on the logging that tuning needs, so the next flight records it.
+next-filters = Use the recommended filters. Then hover for a minute, land and check that the motors stay cool.
+next-pid = Change the PIDs in small steps.
+next-pid-later = Then the PIDs, in small steps, after a flight with the new filters.
+next-fly = Fly the same way again and compare the two flights.
+next-nothing = Nothing to change from this flight.
+diag-title = Crash diagnosis

@@ -42,10 +42,13 @@
     vehicle.name = names[KAKUTE] ?? null;
     vehicle.label = label(KAKUTE, vehicle.board);
   };
+  let openPath = "";
   let logs = [
-    { id: 1, size_mb: 12.4, date: null },
-    { id: 2, size_mb: 89.6, date: "2026-05-17 14:02:11" },
-    { id: 3, size_mb: 31.2, date: "2026-05-18 09:40:05" },
+    { id: 1, size_mb: 12.4, date: null, downloaded: "/logs/2026-11-12 18:30:00.bin" },
+    { id: 2, size_mb: 89.6, date: "2026-11-13 11:47:12", downloaded: "/logs/2026-11-13 11:47:12.bin" },
+    { id: 3, size_mb: 31.2, date: "2026-11-13 14:20:31" },
+    { id: 4, size_mb: 60, date: "2026-11-14 10:20:05", downloaded: "/logs/2026-11-14 10:20:05.bin" },
+    { id: 5, size_mb: 44.8, date: "2026-11-15 09:12:44" },
   ];
   const progress = async (task, total) => {
     for (let done = 0; done <= total; done += total / 10) {
@@ -95,12 +98,14 @@
   window.mockUnplug = () => (connected = false);
   const commands = {
     pick_file: async () => "/Users/pilot/logs/flight.bin",
-    open_log: () => fixture("overview"),
-    open_sample: () => fixture("overview"),
+    open_log: async ({ path }) => (openPath = path) && ({ ...(await fixture("overview")), path, file_name: path.split("/").pop(), ...(path.includes("2026-05-17") ? { vehicle: { label: "MatekH7A3 …204232", board: "MatekH7A3", uid: "0035003D4B564E0C20204232", named: false } } : {}) }),
+    open_sample: () => (openPath = "") || fixture("overview"),
     analysis: async ({ kind }) => {
       await sleep(300);
       const v = await fixture(kind);
       if (v.error) throw v.error;
+      // Only the 2026-05-17 flight crashed.
+      if (kind === "diagnose" && !openPath.includes("2026-05-17")) v.report = { ...v.report, incidents: [] };
       return v;
     },
     list_ports: async () => [

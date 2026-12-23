@@ -336,24 +336,41 @@ footer {
 }
 
 /* The Logs tab's own tabs. */
-.logtabs {
-  max-width: none;
-  margin: -12px 0 18px;
-  border-bottom: 1px solid var(--border);
-}
-
-.logtabs > div {
+/* An open flight: back to the list, its title, its pages. */
+.logbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 4px;
+  gap: 4px 14px;
+  margin: -6px 0 6px;
 }
 
-.logtabs button:not(.btn, .link) {
+.logbar h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.logbar .logback {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
+  gap: 4px;
+  padding: 6px 0;
+  font-weight: 600;
+}
+
+.logtabs {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: none;
+  margin: 0 0 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.logtabs button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
   border: 0;
   border-bottom: 3px solid transparent;
   background: none;
@@ -363,31 +380,124 @@ footer {
 }
 
 .logtabs button.active {
-  border-color: var(--accent) !important;
+  border-color: var(--accent);
   font-weight: 600;
 }
 
-.logtabs button:disabled {
-  color: var(--muted);
-  cursor: default;
+.tabmark,
+.summark {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted);
 }
 
-.logtabs .logopen {
+.tabmark.warn,
+.summark.warn {
+  background: var(--accent);
+}
+
+.tabmark.fail,
+.summark.fail {
+  background: var(--fail);
+}
+
+.summark.pass {
+  background: var(--pass);
+}
+
+.summark.busy {
+  animation: blink 0.8s ease-in-out infinite alternate;
+}
+
+/* A flight's Summary. */
+.sumgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+
+.sumgrid .card {
+  margin: 0;
+}
+
+.sumrow {
+  display: grid;
+  grid-template-columns: 9px 1fr 16px;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 11px 6px;
+  border: 0;
   border-top: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
 }
 
-.logtabs .logname {
-  max-width: 300px;
-  margin-right: 8px;
+button.sumrow {
+  cursor: pointer;
+}
+
+button.sumrow:hover {
+  background: var(--code-bg);
+}
+
+.sumrow .summain,
+.sumrow .sumdetail {
+  display: block;
+}
+
+.sumrow .sumdetail {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
+  color: var(--muted);
+  font-size: 12.5px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.logtabs .btn,
-.logtabs .link {
-  margin-left: 10px;
+.nextsteps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.nextsteps .actions {
+  margin: 6px 0 0;
+}
+
+/* The flight list. */
+button.link.quiet {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+}
+
+button.link.quiet:hover {
+  color: var(--fail);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+tr.current td {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.loggingcard {
+  padding-block: 10px;
+}
+
+.loggingcard .seg {
+  margin: 0 8px;
+  vertical-align: middle;
 }
 
 /* A page's title with its explanation behind "?". */
@@ -1626,13 +1736,16 @@ button.btn.small {
 
 h2 .seg {
   float: right;
+}
+
+.seg {
   display: inline-flex;
   border: 1px solid var(--border);
   border-radius: 6px;
   overflow: hidden;
 }
 
-h2 .seg button {
+.seg button {
   border: 0;
   background: none;
   color: var(--muted);
@@ -1643,13 +1756,13 @@ h2 .seg button {
   cursor: pointer;
 }
 
-h2 .seg button.on {
+.seg button.on {
   background: var(--code-bg);
   color: var(--text);
   font-weight: 600;
 }
 
-h2 .seg button:disabled {
+.seg button:disabled {
   cursor: default;
   opacity: 1;
 }

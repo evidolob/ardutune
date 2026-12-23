@@ -6,7 +6,7 @@ const invoke = (cmd, args = {}) => tauri.core.invoke(cmd, args);
 /** The web app (`crates/web`): log analysis, and the vehicle over Web Serial. */
 const WEB = !!window.ARDUTUNE_WEB;
 /** Pages the web app can't offer yet: they need the computer's files or firmware downloads. */
-const WEB_DESKTOP_ONLY = new Set(["firmware", "history", "compare", "params", "assistant"]);
+const WEB_DESKTOP_ONLY = new Set(["firmware", "compare", "params", "assistant"]);
 const DESKTOP_URL = "https://github.com/evidolob/ardutune/releases";
 
 // ---------- language ----------
@@ -130,7 +130,7 @@ function setLanguage(lang) {
 /** Views that analyse the open log. */
 const LOG_VIEWS = ["overview", "noise", "filters", "pid", "diagnose"];
 /** Everything under the Logs tab: the flights, then the open log's analyses. */
-const LOGS_HOME = ["history", "vlogs", "compare"];
+const LOGS_HOME = ["history", "compare"];
 const inLogs = (view) => LOG_VIEWS.includes(view) || LOGS_HOME.includes(view);
 /** Tabs in the sidebar without and with a vehicle; a rule goes where "-" stands. Labels are "nav-<id>" in the catalogs.
  *  Connected, they start in setup order: firmware first (an update can rename parameters), the build every step reads,
@@ -218,6 +218,8 @@ const state = {
   theme: ["light", "dark"].includes(safeGet("ardutune.theme")) ? safeGet("ardutune.theme") : "system",
   help: false, // the page's explanation is open
   logsView: null, // where the Logs tab goes back to
+  logEdits: {}, // suggestions from logs waiting in the save bar: group → { source, values, reasons }
+  showChecks: false, // the recording checks on a flight's Summary
   lastUid: null, // the drone last connected: unsaved edits survive a lost link to it
   version: null, // ArduTune's own
 };
@@ -278,34 +280,45 @@ function toast(text, kind = "error") {
 // ---------- actions ----------
 
 async function openLog(path) {
+  if (state.log?.path === path) return go("overview");
   set({ loadingLog: path.split(/[\\/]/).pop(), view: "overview", logsView: "overview", help: false });
   try {
     const log = await invoke("open_log", { path });
-    set({ log, analyses: {}, loadingLog: null });
+    set({ log, analyses: {}, loadingLog: null, showChecks: false });
+    analyseAll();
   } catch (e) {
     set({ loadingLog: null });
-    if (!state.log) go(WEB ? "welcome" : "history");
+    if (!state.log) go("history");
     toast(e);
   }
 }
 
 async function analyse(kind) {
-  if (state.analyses[kind]) return;
-  state.analyses[kind] = { loading: true };
+  // Another log can be opened meanwhile: its results have their own object.
+  const results = state.analyses;
+  if (results[kind]) return;
+  results[kind] = { loading: true };
   render();
   try {
-    state.analyses[kind] = { data: await invoke("analysis", { kind }) };
+    results[kind] = { data: await invoke("analysis", { kind }) };
   } catch (e) {
-    state.analyses[kind] = { error: String(e) };
+    results[kind] = { error: String(e) };
   }
   render();
 }
 
+/** Every analysis of the open log, one after another, for its Summary. */
+async function analyseAll() {
+  const results = state.analyses;
+  for (const kind of ["diagnose", "pid", "filters", "noise"]) {
+    if (state.analyses !== results || !state.log) return;
+    await analyse(kind);
+  }
+}
+
 /** What the Logs tab opens: the page last used there, else the flights. */
 function logsHome() {
-  if (state.logsView && (state.log || !LOG_VIEWS.includes(state.logsView))) return state.logsView;
-  if (state.log) return "overview";
-  return WEB ? "vlogs" : "history";
+  return state.logsView && (state.log || !LOG_VIEWS.includes(state.logsView)) ? state.logsView : "history";
 }
 
 function go(view, inWizard = false) {
@@ -314,12 +327,16 @@ function go(view, inWizard = false) {
   // Going anywhere outside the guided setup leaves it (it can be resumed).
   if (!inWizard && state.wizard.open) state.wizard = { ...state.wizard, open: false };
   if (view === "logs") view = logsHome();
+  if (view === "vlogs") view = "history";
   if (inLogs(view)) state.logsView = view;
   set({ view, modal: null, help: false });
-  if (["diagnose", "noise", "filters", "pid"].includes(view)) analyse(view);
+  if (["diagnose", "noise", "filters", "pid"].includes(view) && state.log) analyse(view);
+  if (view === "overview" && state.log) analyseAll();
   if (view === "connection" && !state.ports) refreshPorts();
-  if (view === "vlogs" && state.vehicle && !state.vehicleLogs) refreshVehicleLogs();
-  if (view === "vlogs" && state.vehicle) refreshSummary();
+  if (view === "history" && state.vehicle) {
+    refreshSummary();
+    if (!state.vehicleLogs && !state.vehicleBusy) refreshVehicleLogs();
+  }
   if (view === "params") refreshBackups();
   if (view === "history" || (view === "compare" && !state.history)) refreshHistory();
   if (view === "prearm" && state.vehicle && !state.arming && !state.vehicleBusy) armingCheck();
@@ -439,6 +456,8 @@ async function downloadLog(id) {
     if (!WEB) set({ vehicleLogs: state.vehicleLogs?.map((l) => (String(l.id) === String(id) ? { ...l, downloaded: path } : l)) ?? null });
     toast(WEB ? `Downloaded ${path.split("/").pop()} (in your browser's downloads). Opening it…` : `Saved to ${path}`, "info");
     await openLog(path);
+    // Its flight number and date come from the history.
+    refreshHistory();
   }
 }
 
@@ -762,6 +781,7 @@ function pendingEdits() {
   const table = new Map((state.ptable?.rows ?? []).map((r) => [r.name, r]));
   const from = (view, edits, reboot) => Object.entries(edits).map(([name, value]) => ({ view, name, value: Number(value), reboot: reboot(name) }));
   return [
+    ...Object.entries(state.logEdits).flatMap(([group, e]) => from(LOG_EDIT_VIEWS[group], e.values, (n) => !!table.get(n)?.doc?.reboot)),
     ...from("config", state.config.staged, (n) => config.has(n)),
     ...from("rc", state.rc.modes, () => false),
     ...from("compass", state.gps.staged, (n) => gps.has(n)),
@@ -774,6 +794,7 @@ function dropEdits(names = null) {
   const keep = (edits) => (names ? Object.fromEntries(Object.entries(edits).filter(([n]) => !names.has(n))) : {});
   return {
     staged: keep(state.staged),
+    logEdits: Object.fromEntries(Object.entries(state.logEdits).map(([g, e]) => [g, { ...e, values: keep(e.values) }]).filter(([, e]) => Object.keys(e.values).length)),
     config: { ...state.config, staged: keep(state.config.staged) },
     gps: { ...state.gps, staged: keep(state.gps.staged) },
     rc: { ...state.rc, modes: keep(state.rc.modes) },
@@ -793,6 +814,9 @@ async function writeValues(title, values) {
   set({ modal: { stage: "planning", title, source: "edits" } });
   try {
     const plan = await invoke("prepare_changes", { source: "edits", label: `writing ${title}`, values });
+    // Suggestions from a log say why.
+    const why = Object.assign({}, ...Object.values(state.logEdits).map((e) => e.reasons));
+    plan.rows = plan.rows.map((x) => ({ ...x, reason: x.reason ?? why[x.name] ?? null }));
     set({ modal: { stage: "confirm", title, source: "edits", plan, selected: new Set(plan.rows.map((r) => r.name)) } });
   } catch (e) {
     set({ modal: null });
@@ -1046,7 +1070,8 @@ async function pickParamFile() {
 }
 
 async function refreshHistory() {
-  if (state.historyBusy) return;
+  // The browser keeps no logs: there the list is what's on the drone.
+  if (WEB || state.historyBusy) return;
   set({ historyBusy: true });
   try {
     set({ history: await invoke("flight_history") });
@@ -1135,9 +1160,10 @@ async function confirmDeleteBackup() {
 }
 
 async function openSample() {
-  set({ loadingLog: "sample flight", view: "overview" });
+  set({ loadingLog: t("logs-sample-name"), view: "overview", logsView: "overview" });
   try {
-    set({ log: await invoke("open_sample"), analyses: {}, loadingLog: null });
+    set({ log: await invoke("open_sample"), analyses: {}, loadingLog: null, showChecks: false });
+    analyseAll();
   } catch (e) {
     set({ loadingLog: null });
     toast(e);
@@ -1269,7 +1295,14 @@ const actions = {
   runCompare: () => runCompare(),
   compareAddLog: () => compareAddLog(),
   compareClear: () => set({ compare: { ...state.compare, selected: [], reference: null, result: null } }),
-  goCompare: () => go("compare"),
+  goCompare: () => {
+    // Against the earliest of them, unless another reference was chosen there.
+    const c = state.compare;
+    const number = (path) => historyFlights().get(path)?.number ?? Infinity;
+    if (!c.result) state.compare = { ...c, reference: [...c.selected].sort((x, y) => number(x) - number(y))[0] };
+    go("compare");
+    if (!c.result) runCompare();
+  },
   openWizard: (d) => openWizard(d.step || null),
   wizardGo: (d) => wizardGo(d.step),
   wizardNext: () => wizardNext(),
@@ -1306,6 +1339,12 @@ const actions = {
     set({ staged });
   },
   discardEdits: () => set(dropEdits()),
+  useSuggestion: (d) => useSuggestion(d.source),
+  toggleChecks: () => set({ showChecks: !state.showChecks }),
+  refreshLogs: () => {
+    refreshHistory();
+    if (state.vehicle) refreshVehicleLogs();
+  },
   saveEdits,
   refreshPorts,
   connect,
@@ -1340,7 +1379,7 @@ const actions = {
     }
     const needsLog = LOG_VIEWS.includes(state.view);
     set({ log: null, analyses: {}, logsView: null });
-    if (needsLog) go(WEB ? "welcome" : "history");
+    if (needsLog) go("history");
     if (state.view === "autotune" && state.vehicle) loadAutotune();
   },
   retry: (d) => {
@@ -1469,7 +1508,10 @@ tauri.event.listen("vehicle-changed", ({ payload }) => {
   set({ vehicle: payload });
   refreshSummary();
 });
-tauri.event.listen("log-opened", ({ payload }) => set({ log: payload, analyses: {}, loadingLog: null }));
+tauri.event.listen("log-opened", ({ payload }) => {
+  set({ log: payload, analyses: {}, loadingLog: null, showChecks: false });
+  if (state.view === "overview") analyseAll();
+});
 tauri.event.listen("mcp-activity", ({ payload }) => {
   if (state.mcp.status) set({ mcp: { ...state.mcp, status: { ...state.mcp.status, activity: [payload, ...state.mcp.status.activity].slice(0, 40) } } });
 });
@@ -1554,7 +1596,7 @@ function header() {
 
 function nav() {
   const wide = state.navWide;
-  const edited = new Set(state.vehicle ? pendingEdits().map((e) => e.view) : []);
+  const edited = new Set(state.vehicle ? pendingEdits().map((e) => (inLogs(e.view) ? "logs" : e.view)) : []);
   const tab = (id) => {
     if (id === "-") return `<hr>`;
     const off = WEB && WEB_DESKTOP_ONLY.has(id);
@@ -1571,21 +1613,44 @@ function nav() {
 function tabMark(id) {
   if (id === "build" && state.profile?.missing.length) return ["warn", t("navdrone-to-fill", { n: state.profile.missing.length })];
   if (id === "autotune" && state.autotune.view?.readiness === "ready") return ["pass", t("badge-ready")];
-  if (id === "logs" && state.analyses.diagnose?.data?.report?.incidents?.length) return ["fail", navLabel("diagnose")];
+  if (id === "logs" && state.analyses.diagnose?.data?.report?.incidents?.length) return ["fail", t("diag-title")];
   return [null, null];
 }
 
-/** The Logs tab's own tabs: the flights, then the open log's results. */
+/** Something to look at behind a flight's tab: [kind, why]. */
+function flightMark(id) {
+  const report = (kind) => state.analyses[kind]?.data?.report;
+  const r = state.log.readiness;
+  if (id === "overview" && !(r.filter_ready && r.pid_ready)) return ["warn", t("sum-recording-missing")];
+  if (id === "filters" && report("filters")?.recommended) return ["warn", t("suggested-changes")];
+  if (id === "pid" && (report("pid")?.suggestions.length || report("pid")?.autotune.length)) return ["warn", t("suggested-changes")];
+  if (id === "diagnose" && report("diagnose")?.incidents.length) return ["fail", t("diag-title")];
+  return null;
+}
+
+/** What the open log is: the flight's number and date when it's in the list, else the file. */
+function flightTitle(l) {
+  const f = historyFlights().get(l.path);
+  const length = t("history-flight-time", { time: minutes(l.flight_s) });
+  if (!f) return { title: l.file_name, info: [l.vehicle?.label, length] };
+  return { title: t("logs-flight-n", { n: f.number }), info: [f.drone, f.when ? `${f.when} UTC` : t("no-gps-time"), length, f.autotune ? "AutoTune" : ""] };
+}
+
+/** Over an open flight or a comparison: back to the list, what is open, and its pages. */
 function logTabs() {
-  const tab = (id) => {
-    const off = WEB && WEB_DESKTOP_ONLY.has(id);
-    return `<button class="${state.view === id ? "active" : ""}" data-action="go" data-view="${id}" ${off ? `disabled title="${esc(t("nav-needs-desktop"))}"` : ""}>${esc(navLabel(id))}${badge(id)}</button>`;
-  };
+  if (state.view === "history") return "";
+  const back = `<button class="link logback" data-action="go" data-view="history">${svgIcon("M15 5l-7 7 7 7", 14)} ${esc(t("logs-all"))}</button>`;
   const l = state.log;
-  const open = l
-    ? `<div class="logopen"><span class="logname" title="${esc(l.path)}">${esc(l.file_name)}</span>${LOG_VIEWS.map(tab).join("")}<button class="link" data-action="closeLog">${esc(t("navlog-close"))}</button></div>`
-    : "";
-  return `<div class="logtabs"><div>${LOGS_HOME.map(tab).join("")}<button class="btn small" data-action="pickLog">${esc(t("header-open-log"))}</button></div>${open}</div>`;
+  if (state.view === "compare" || !l || state.loadingLog) return `<div class="logbar">${back}</div>`;
+  const { title, info } = flightTitle(l);
+  const tab = (id) => {
+    const mark = flightMark(id);
+    return `<button class="${state.view === id ? "active" : ""}" ${state.view === id ? `aria-current="page"` : ""} data-action="go" data-view="${id}" ${mark ? `title="${esc(mark[1])}"` : ""}>${esc(navLabel(id))}${mark ? `<span class="tabmark ${mark[0]}"></span>` : ""}</button>`;
+  };
+  const other = state.vehicle?.uid && l.vehicle?.uid && l.vehicle.uid !== state.vehicle.uid;
+  return `<div class="logbar">${back}<h1 title="${esc(l.path)}">${esc(title)}</h1><span class="muted">${esc(info.filter(Boolean).join(" · "))}</span></div>
+    <div class="logtabs">${LOG_VIEWS.map(tab).join("")}</div>
+    ${other ? `<div class="banner warn">${esc(t("logs-other-drone", { flown: l.vehicle.label, connected: state.vehicle.label ?? "" }))}</div>` : ""}`;
 }
 
 /** Unsaved edits of every page, with Discard and Save: always in the same place. */
@@ -1593,7 +1658,7 @@ function saveBar() {
   const edits = state.vehicle ? pendingEdits() : [];
   if (!edits.length) return "";
   const n = new Set(edits.map((e) => e.name)).size;
-  const pages = [...new Set(edits.map((e) => e.view))].map((v) => `<button class="link" data-action="go" data-view="${v}">${esc(navLabel(v))}</button>`).join(", ");
+  const pages = [...new Set(edits.map((e) => e.view))].map((v) => `<button class="link" data-action="go" data-view="${v}">${esc(LOG_VIEWS.includes(v) ? t("savebar-log-page", { page: navLabel(v) }) : navLabel(v))}</button>`).join(", ");
   return `<div class="savebar"><span><b>${esc(t("savebar-count", { n }))}</b> <span class="muted">${pages}${edits.some((e) => e.reboot) ? ` · ${esc(t("savebar-reboot"))}` : ""}</span></span>
     <span class="spacer"></span>
     <button class="btn" data-action="discardEdits">${esc(t("params-discard"))}</button>
@@ -1606,6 +1671,39 @@ function statusBar() {
     ? [t("status-connected", { address: v.address }), v.board, t("status-parameters", { n: v.params }), state.vehicleBusy]
     : [t(state.connecting ? "conn-connecting" : "status-offline")];
   return `${items.filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}<span class="spacer"></span>${state.version ? `<span>ArduTune ${esc(state.version)}</span>` : ""}`;
+}
+
+/** Where each kind of suggestion from a log shows. */
+const LOG_EDIT_VIEWS = { readiness: "overview", filters: "filters", pid: "pid", pid_autotune: "pid" };
+/** The two filter options replace each other; the rest stand on their own. */
+const editGroup = (source) => (source === "filters_quieter" ? "filters" : source);
+
+/** Puts a log's suggestion into the save bar, compared with what the drone has now. */
+async function useSuggestion(source) {
+  if (!state.vehicle) {
+    if (WEB) return toast(t("toast-connect-first"), "info");
+    return set({ modal: { stage: "connect", title: t("logs-use-connect-title") } });
+  }
+  try {
+    const { rows } = await invoke("prepare_changes", { source });
+    if (!rows.length) return toast(t("logs-already-set"), "info");
+    const group = editGroup(source);
+    const names = new Set(rows.map((x) => x.name));
+    // The same parameter edited elsewhere: the last choice counts.
+    const rest = dropEdits(names);
+    const { [group]: _, ...others } = rest.logEdits;
+    set({ ...rest, logEdits: { ...others, [group]: { source, values: Object.fromEntries(rows.map((x) => [x.name, x.value])), reasons: Object.fromEntries(rows.map((x) => [x.name, x.reason])) } } });
+    toast(t("logs-in-savebar", { n: rows.length }), "info");
+  } catch (e) {
+    toast(e);
+  }
+}
+
+function suggestionButton(source, primary = true) {
+  const waiting = state.vehicle && state.logEdits[editGroup(source)]?.source === source;
+  return waiting
+    ? `<button class="btn" disabled>✓ ${esc(t("logs-waiting"))}</button>`
+    : `<button class="btn ${primary ? "primary" : ""}" data-action="useSuggestion" data-source="${source}" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("logs-use"))}</button>`;
 }
 
 /** Pages whose line under the title says something about what's open, not what the page is for. */
@@ -1621,22 +1719,10 @@ function foldHelp(html) {
 }
 
 function badge(id) {
-  if (id === "overview" && state.log) {
-    const r = state.log.readiness;
-    return r.filter_ready && r.pid_ready ? chip("pass", t("badge-ready")) : chip("warn", t("badge-check"));
-  }
   if (id === "build" && state.vehicle && state.profile?.missing.length) return chip("warn", state.profile.missing.length);
   if (id === "autotune" && state.vehicle && state.autotune.view) {
     const r = state.autotune.view.readiness;
     return r === "ready" ? chip("pass", t("badge-ready")) : r === "check" ? chip("warn", t("badge-check")) : chip("fail", t("badge-not-ready"));
-  }
-  if (id === "vlogs" && state.vehicle && state.logging) {
-    const m = state.logging.mode;
-    return m === "tuning" ? chip("info", t("badge-tuning")) : m === "normal" ? chip("info", t("badge-normal")) : chip("warn", t("badge-mixed"));
-  }
-  if (id === "diagnose") {
-    const d = state.analyses.diagnose?.data?.report;
-    if (d?.incidents?.length) return chip("fail", d.incidents.length);
   }
   return "";
 }
@@ -1651,41 +1737,111 @@ function welcome() {
   </div>`;
 }
 
+/** What each analysis says about the flight, in a line: [kind, main line, detail]. */
+function summaryLine(id) {
+  if (id === "recording") {
+    const r = state.log.readiness;
+    if (r.filter_ready && r.pid_ready) return ["pass", t("sum-recording-ok")];
+    return ["warn", t(r.filter_ready ? "sum-recording-no-pid" : r.pid_ready ? "sum-recording-no-filters" : "sum-recording-none")];
+  }
+  const a = state.analyses[id];
+  if (!a || a.loading) return ["busy", t("analysing")];
+  if (a.error) return ["info", a.error];
+  const r = a.data.report;
+  switch (id) {
+    case "diagnose":
+      if (r.incidents.length) return ["fail", r.incidents[0].summary];
+      return r.warnings.length ? ["warn", t("diag-none"), r.warnings.map((w) => w.title).join(" · ")] : ["pass", t("diag-none")];
+    case "noise":
+      return [
+        "info",
+        r.noise_rms_post === null
+          ? t("sum-noise-raw", { before: num(r.noise_rms_pre, 1) })
+          : t("sum-noise", { before: num(r.noise_rms_pre, 1), after: num(r.noise_rms_post, 1) }),
+        r.findings[0],
+      ];
+    case "filters":
+      return r.recommended
+        ? ["warn", t("sum-filters-better"), t("sum-filters-delay", { now: num(r.current.delay_ms, 1), then: num(r.recommended.delay_ms, 1) })]
+        : ["pass", t("filters-already-good")];
+    case "pid": {
+      const axes = r.axes.filter((x) => x.step).sort((x, y) => y.step.overshoot_pct - x.step.overshoot_pct);
+      if (!axes.length) return ["info", t("pid-not-enough")];
+      const name = (x) => (["roll", "pitch", "yaw"].includes(x.axis) ? t(`axis-${x.axis}-cap`) : x.axis);
+      const over = axes[0].step.overshoot_pct;
+      const shaking = r.axes.filter((x) => x.oscillation).map((x) => t("sum-step-oscillates", { axis: name(x) }));
+      const main = over > 15 ? t("sum-step-over", { axis: name(axes[0]), v: num(over) }) : t("sum-step-good", { v: num(over) });
+      return [over > 15 || shaking.length ? "warn" : "pass", [main, ...shaking].join(" "), axes[0].includes_autotune ? t("sum-step-autotune") : ""];
+    }
+  }
+}
+
+/** What to do after this flight, most important first: a crash before tuning, filters before PIDs. */
+function nextSteps() {
+  const report = (kind) => state.analyses[kind]?.data?.report;
+  const page = (view) => `<button class="link" data-action="go" data-view="${view}">${esc(t("sum-look"))}</button>`;
+  if (report("diagnose")?.incidents.length) return [`${esc(t("next-crash"))} ${page("diagnose")}`];
+  const r = state.log.readiness;
+  const steps = [];
+  if (r.recommended_params.length) steps.push(`${esc(t("next-recording"))}<div class="actions">${suggestionButton("readiness")}</div>`);
+  const [filters, pid] = [report("filters"), report("pid")];
+  const gains = pid && (pid.suggestions.length || pid.autotune.length);
+  if (filters?.recommended) steps.push(`${esc(t("next-filters"))} ${page("filters")}<div class="actions">${suggestionButton("filters")}</div>`);
+  if (gains) steps.push(`${esc(t(filters?.recommended ? "next-pid-later" : "next-pid"))} ${page("pid")}`);
+  if (steps.length) steps.push(esc(t("next-fly")));
+  return steps;
+}
+
 function overview() {
   if (state.loadingLog) return busy(t("ov-reading", { file: state.loadingLog }));
   const l = state.log;
   const r = l.readiness;
-  const areas = ["general", "vibration", "filters", "pid"];
-  const readyChip = (ok) => (ok ? chip("pass", t("badge-ready")) : chip("fail", t("ov-not-yet")));
+  const row = (id, view, name) => {
+    const [kind, main, detail] = summaryLine(id);
+    const body = `<span class="summark ${kind}"></span><span><b>${esc(name)}</b><span class="summain">${esc(main)}</span>${detail ? `<span class="sumdetail">${esc(detail)}</span>` : ""}</span>`;
+    return view ? `<button class="sumrow" data-action="go" data-view="${view}">${body}${svgIcon("M9 5l7 7-7 7", 16)}</button>` : `<div class="sumrow">${body}</div>`;
+  };
+  const pending = ["diagnose", "pid", "filters", "noise"].some((k) => !state.analyses[k] || state.analyses[k].loading);
+  const steps = nextSteps();
+  const checks = ["general", "vibration", "filters", "pid"]
+    .map((area) => {
+      const of = r.checks.filter((c) => c.area === area);
+      if (!of.length) return "";
+      return `<h2 style="margin-top:6px">${esc(t(`ov-area-${area}`))}</h2><ul class="checks">${of
+        .map((c) => `<li><div>${chip(c.status)}</div><div><div class="title">${esc(c.title)}</div>${c.detail ? `<div class="detail">${esc(c.detail)}</div>` : ""}</div></li>`)
+        .join("")}</ul>`;
+    })
+    .join("");
+  const file = [
+    r.firmware,
+    t("ov-periods", { n: l.flight_periods, log: num(r.log_duration_s) }),
+    t("unit-mb", { v: num(l.size_mb, 1) }),
+    t("ov-messages", { n: l.messages.toLocaleString(LANG) }),
+    l.file_name,
+  ];
   return `
-    <h1>${esc(l.file_name)}</h1>
-    <p class="lead">${esc(t("ov-lead"))}</p>
-    <div class="stats">
-      ${l.vehicle ? stat(t("vehicle"), esc(l.vehicle.label), l.vehicle.named ? esc(l.vehicle.board) : "") : ""}
-      ${stat(t("fw-firmware"), esc(r.firmware ?? t("unknown")).replace(/ \(.*\)$/, ""), esc(r.firmware?.match(/\((.*)\)/)?.[1] ?? ""))}
-      ${stat(t("history-flight"), esc(t("unit-s", { v: num(l.flight_s) })), esc(t("ov-periods", { n: l.flight_periods, log: num(r.log_duration_s) })))}
-      ${stat(t("ov-file"), esc(t("unit-mb", { v: num(l.size_mb, 1) })), esc(t("ov-messages", { n: l.messages.toLocaleString(LANG) })))}
-      ${stat(t("ov-filter-tuning"), readyChip(r.filter_ready))}
-      ${stat(t("ov-pid-tuning"), readyChip(r.pid_ready))}
-    </div>
     ${
       l.truncated || l.corrupt_dropped
         ? `<div class="banner warn">${esc(l.truncated ? t("ov-truncated") : t("ov-corrupt"))}${l.corrupt_dropped ? " " + esc(t("ov-dropped", { n: l.corrupt_dropped })) : ""} ${esc(t("ov-incomplete"))}</div>`
         : ""
     }
-    ${recommendations(r)}
-    <div class="card">
-      ${areas
-        .map((area) => {
-          const checks = r.checks.filter((c) => c.area === area);
-          if (!checks.length) return "";
-          return `<h2 style="margin-top:6px">${esc(t(`ov-area-${area}`))}</h2><ul class="checks">${checks
-            .map((c) => `<li><div>${chip(c.status)}</div><div><div class="title">${esc(c.title)}</div>${c.detail ? `<div class="detail">${esc(c.detail)}</div>` : ""}</div></li>`)
-            .join("")}</ul>`;
-        })
-        .join("")}
+    <div class="sumgrid">
+      <div class="card"><h2>${esc(t("sum-title"))}</h2>
+        ${row("diagnose", "diagnose", navLabel("diagnose"))}
+        ${row("noise", "noise", navLabel("noise"))}
+        ${row("filters", "filters", navLabel("filters"))}
+        ${row("pid", "pid", navLabel("pid"))}
+        ${row("recording", null, t("sum-recording"))}
+      </div>
+      <div class="card"><h2>${esc(t("sum-next"))}</h2>
+        ${steps.length ? `<ol class="nextsteps">${steps.map((x) => `<li>${x}</li>`).join("")}</ol>` : pending ? "" : `<p>${esc(t("next-nothing"))}</p>`}
+        ${pending ? busy(t("analysing")) : ""}
+      </div>
     </div>
-    ${r.flight_plan.length ? `<div class="card"><h2>${esc(t("ov-next-flight"))}</h2><ol>${r.flight_plan.map((s) => `<li>${esc(s)}</li>`).join("")}</ol></div>` : ""}`;
+    ${recommendations(r)}
+    ${r.flight_plan.length ? `<div class="card"><h2>${esc(t("ov-next-flight"))}</h2><ol>${r.flight_plan.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div>` : ""}
+    <p class="muted">${esc(file.filter(Boolean).join(" · "))} <button class="link" data-action="toggleChecks" aria-expanded="${state.showChecks}">${esc(t(state.showChecks ? "sum-hide-checks" : "sum-show-checks"))}</button></p>
+    ${state.showChecks ? `<div class="card">${checks}</div>` : ""}`;
 }
 
 function recommendations(r) {
@@ -1696,7 +1852,7 @@ function recommendations(r) {
     ${r.recommended_params
       .map((p) => `<tr><td class="mono">${esc(p.name)}</td><td class="num">${p.current === null ? "–" : fmt(p.current)}</td><td class="num new">${fmt(p.value)}</td><td>${esc(p.reason)}</td></tr>`)
       .join("")}</table>
-    <div class="actions"><button class="btn primary" data-action="write" data-source="readiness" data-title="${esc(t("ov-logging-title"))}">${esc(t("write-to-vehicle"))}</button>
+    <div class="actions">${suggestionButton("readiness")}
     <span class="hint">${esc(t("ov-checked-again"))}</span></div>
   </div>`;
 }
@@ -1732,7 +1888,7 @@ function diagnoseView(d) {
     )
     .join("");
   return `
-    <h1>${esc(navLabel("diagnose"))}</h1>
+    <h1>${esc(t("diag-title"))}</h1>
     <p class="lead">${esc(t("diag-lead"))}</p>
     ${d.incidents.length ? incidents : `<div class="banner pass">${esc(t("diag-none"))}</div>`}
     ${d.warnings.length ? `<div class="card"><h2>${esc(t("diag-other"))}</h2>${d.warnings.map((w) => findingBlock(w)).join("")}</div>` : ""}`;
@@ -1811,8 +1967,7 @@ function filtersView(r, svg) {
   const row = (label, e, tag = "") => (e ? `<tr><td><b>${esc(label)}</b> ${tag}</td>${cells(e)}</tr>` : "");
   const n = r.frontier.length;
   const picks = [...new Set([0, 1, 2, 3, 4, 5].map((i) => Math.round((i * (n - 1)) / 5)))].filter((i) => n > 2 && i < n);
-  const write = (source, title, primary) =>
-    `<div class="actions"><button class="btn ${primary ? "primary" : ""}" data-action="write" data-source="${source}" data-title="${esc(title)}">${esc(t("write-to-vehicle"))}</button></div>`;
+  const use = (source, primary) => `<div class="actions">${suggestionButton(source, primary)}</div>`;
   return `
     <h1>${esc(t("filters-title"))}</h1>
     <p class="lead">${esc(t("filters-lead", { hz: num(r.lag_ref_hz) }))}</p>
@@ -1830,10 +1985,10 @@ function filtersView(r, svg) {
     </div>
     ${
       r.recommended
-        ? `<div class="card"><h2>${esc(t("filters-recommended-changes"))}</h2>${changesTable(r.changes)}${write("filters", t("filters-recommended-title"), true)}</div>`
+        ? `<div class="card"><h2>${esc(t("filters-recommended-changes"))}</h2>${changesTable(r.changes)}${use("filters", true)}</div>`
         : `<div class="banner pass">${esc(t("filters-already-good"))}</div>`
     }
-    ${r.quieter_changes.length ? `<div class="card"><h2>${esc(t("filters-quieter-option"))}</h2>${changesTable(r.quieter_changes)}${write("filters_quieter", t("filters-quieter-title"), false)}</div>` : ""}
+    ${r.quieter_changes.length ? `<div class="card"><h2>${esc(t("filters-quieter-option"))}</h2>${changesTable(r.quieter_changes)}${use("filters_quieter", false)}</div>` : ""}
     ${svg ? `<div class="plot">${svg}</div>` : ""}
     ${
       picks.length
@@ -1881,14 +2036,14 @@ function pidView(r, svg) {
     ${
       r.suggestions.length
         ? `<div class="card"><h2>${esc(t("suggested-changes"))}</h2>${changesTable(r.suggestions, true)}
-        <div class="actions"><button class="btn primary" data-action="write" data-source="pid" data-title="${esc(t("pid-suggested-title"))}">${esc(t("write-to-vehicle"))}</button>
+        <div class="actions">${suggestionButton("pid")}
         <span class="hint">${esc(t("pid-small-steps"))}</span></div></div>`
         : ""
     }
     ${
       r.autotune.length
         ? `<div class="card"><h2>${esc(t("pid-autotune-unsaved"))}</h2>${changesTable(r.autotune, true)}
-        <div class="actions"><button class="btn" data-action="write" data-source="pid_autotune" data-title="${esc(t("pid-autotune-title"))}">${esc(t("write-to-vehicle"))}</button></div></div>`
+        <div class="actions">${suggestionButton("pid_autotune", false)}</div></div>`
         : ""
     }
     ${r.notes.length ? `<div class="card"><h2>${esc(t("notes"))}</h2>${list(r.notes)}</div>` : ""}
@@ -1925,34 +2080,75 @@ const worstOvershoot = (f) => {
   return v.length ? Math.max(...v) : null;
 };
 
+/** Places the drone's logs among its flights here, newest first. The drone numbers its logs from the
+ * oldest, so one not downloaded belongs before the first flight here that has a lower number. */
+function mergeDroneLogs(flights, logs) {
+  const kept = new Map(logs.filter((x) => x.downloaded).map((x) => [x.downloaded, x]));
+  const paths = new Set(flights.map((f) => f.path));
+  const known = flights.filter((f) => kept.has(f.path));
+  const before = new Map();
+  const left = [];
+  for (const x of [...logs].reverse()) {
+    if (paths.has(x.downloaded)) continue;
+    const next = known.find((f) => kept.get(f.path).id < x.id) ?? (known.length ? null : flights[0]);
+    if (next) before.set(next.path, [...(before.get(next.path) ?? []), x]);
+    else left.push(x);
+  }
+  return { before, left, kept };
+}
+
 function historyView() {
-  const head = `<h1>${esc(navLabel("history"))}</h1>
-    <p class="lead">${esc(t("history-lead"))}</p>
-    <div class="actions" style="margin-top:0">
-      <button class="btn" data-action="refreshHistory" ${state.historyBusy ? "disabled" : ""}>${esc(t("history-refresh"))}</button>
-      <button class="btn" data-action="importLog">${esc(t("history-add-log"))}</button>
-      <span class="hint">${esc(t("history-add-hint"))}</span>
+  const busyNow = state.historyBusy || state.vehicleBusy;
+  const head = `<h1>${esc(navLabel("logs"))}</h1>
+    <p class="lead">${esc(t(WEB ? "logs-lead-web" : "logs-lead"))}</p>
+    <div class="actions" style="margin:0 0 14px">
+      <button class="btn" data-action="pickLog">${esc(t("header-open-log"))}</button>
+      ${WEB ? "" : `<button class="btn" data-action="importLog" title="${esc(t("history-add-hint"))}">${esc(t("history-add-log"))}</button>`}
+      <button class="btn" data-action="refreshLogs" ${busyNow || (WEB && !state.vehicle) ? "disabled" : ""}>${esc(t("history-refresh"))}</button>
+      <button class="link" data-action="openSample">${esc(t("welcome-sample"))}</button>
     </div>`;
-  const groups = state.history;
-  if (!groups) return head + busy(t("history-reading"));
+  const l = state.log;
+  const now = l
+    ? `<div class="banner info">${esc(t("logs-open-now", { what: [flightTitle(l).title, ...flightTitle(l).info].filter(Boolean).join(" · ") }))} <button class="link" data-action="go" data-view="overview">${esc(t("logs-back-to-it"))}</button> · <button class="link" data-action="closeLog">${esc(t("navlog-close"))}</button></div>`
+    : "";
   const n = state.compare.selected.length;
   const bar = n
     ? `<div class="banner info">${esc(t("history-picked", { n }))} ${n >= 2 ? `<button class="btn primary" data-action="goCompare">${esc(t("history-compare-them"))}</button>` : esc(t("history-pick-one-more"))} <button class="link" data-action="compareClear">${esc(t("clear"))}</button></div>`
     : "";
-  if (!groups.length) return head + `<div class="card"><div class="muted">${esc(t("history-no-logs"))}</div></div>`;
+  const onDrone = state.vehicle ? (state.vehicleLogs ?? []) : [];
+  const read = state.history ?? [];
+  // The connected drone always has its card, also before its first download.
+  const mine = state.vehicle ? read.find((g) => g.connected) : null;
+  const groups = state.vehicle && !mine ? [{ id: null, label: state.vehicle.label ?? state.vehicle.kind, board: state.vehicle.board, connected: true, flights: [], fresh: true }, ...read] : read;
+  const top = head + now + bar + (state.vehicle ? loggingCard() : "") + (state.vehicleBusy ? busy(state.vehicleBusy) : "");
+  if (!groups.length) {
+    if (!state.history && !WEB) return top + busy(t("history-reading"));
+    return top + `<div class="card"><p>${esc(t(WEB ? "logs-none-web" : "logs-none"))}</p><button class="btn primary" data-action="go" data-view="connection">${esc(t("connect-ellipsis"))}</button></div>`;
+  }
   return (
-    head +
-    bar +
+    top +
     (state.historyBusy ? busy(t("history-reading-new")) : "") +
     groups
       .map((g) => {
         const flights = g.flights;
+        const connected = g.connected && !!state.vehicle;
+        const here = connected ? mergeDroneLogs(flights, onDrone) : { before: new Map(), left: [], kept: new Map() };
         const oldest = [...flights].reverse();
         const metric = (label, unit, get, digits = 0) => {
           const vals = oldest.map(get);
           const latest = vals[vals.length - 1];
           return `<div class="metric"><div class="label">${esc(label)}</div><div class="value">${latest === null || latest === undefined ? "–" : `${num(latest, digits)}<span class="unit"> ${esc(unit)}</span>`}</div>${sparkline(vals)}</div>`;
         };
+        const off = state.vehicleBusy ? "disabled" : "";
+        const erase = (x) => `<button class="link quiet" data-action="askDelete" data-id="${x.id}" ${off}>${esc(t("logs-delete-from-drone"))}</button>`;
+        const droneRow = (x) => `<tr class="ondrone">
+              <td><b>${esc(x.date ? `${x.date} UTC` : t("no-gps-time"))}</b><div class="muted">${esc(t("logs-drone-log", { id: x.id, size: num(x.size_mb, 1) }))}</div></td>
+              <td colspan="3">${chip("info", t("logs-on-drone"))}</td>
+              <td colspan="2" class="num">${
+                x.downloaded
+                  ? `<button class="btn" data-action="openHistoryLog" data-path="${esc(x.downloaded)}">${esc(t("vlogs-open"))}</button>`
+                  : `<button class="btn" data-action="downloadLog" data-id="${x.id}" ${off}>${esc(t("vlogs-download-open"))}</button>`
+              }<div>${erase(x)}</div></td></tr>`;
         const rows = flights
           .map((f, i) => {
             const prev = flights[i + 1];
@@ -1975,14 +2171,16 @@ function historyView() {
               t("history-flight-time", { time: minutes(s.flight_s) }),
               s.autotune ? "AutoTune" : "",
             ].filter(Boolean);
-            return `<tr>
+            const copy = here.kept.get(f.path);
+            return `${(here.before.get(f.path) ?? []).map(droneRow).join("")}<tr class="${l?.path === f.path ? "current" : ""}">
               <td style="min-width:190px"><button class="link" style="white-space:nowrap" data-action="openHistoryLog" data-path="${esc(f.path)}" title="${esc(t("history-open-file", { file: f.file_name }))}">#${f.number} · ${esc(f.when ? `${f.when} UTC` : t("no-gps-time"))}</button>
-                <div class="muted">${esc(sub.join(" · "))}</div></td>
+                <div class="muted">${esc(sub.join(" · "))}</div>
+                ${copy ? `<div class="muted">${esc(t("logs-also-on-drone"))} · ${erase(copy)}</div>` : ""}</td>
               <td class="num">${cell(s.vibration, prev?.summary.vibration)}</td>
               <td class="num">${cell(s.noise_pre, prev?.summary.noise_pre, 1)} → ${cell(s.noise_post, prev?.summary.noise_post, 1)}</td>
               <td class="num">${axes}${osc.length ? `<div class="warn-text">${esc(t("history-oscillation", { list: osc.join(", ") }))}</div>` : ""}</td>
               <td style="white-space:nowrap">${changes}${f.build_changes?.length ? `<div class="build-change">${esc(t("history-build", { list: f.build_changes.join("; ") }))}</div>` : ""}</td>
-              <td><label class="muted" title="${esc(t("history-compare-title"))}"><input type="checkbox" data-cmp="${esc(f.path)}" ${state.compare.selected.includes(f.path) ? "checked" : ""}> ${esc(t("history-compare"))}</label></td>
+              <td><label class="muted nowrap" title="${esc(t("history-compare-title"))}"><input type="checkbox" data-cmp="${esc(f.path)}" ${state.compare.selected.includes(f.path) ? "checked" : ""}> ${esc(t("history-compare"))}</label></td>
             </tr>
             ${
               open
@@ -1992,13 +2190,13 @@ function historyView() {
                 : ""
             }`;
           })
-          .join("");
+          .join("") + here.left.map(droneRow).join("");
         const name = g.id
           ? `<button class="link" data-action="askNameDrone" data-uid="${esc(g.id)}" data-from-log="${g.from_log}" data-board="${esc(g.board ?? "")}" data-name="${esc(g.named ? g.label : "")}">${esc(t(g.named ? "history-rename" : "history-name"))}</button>`
           : "";
-        const meta = [g.board ? esc(g.board) : "", esc(t("history-n-flights", { n: flights.length })), name, g.id ? "" : esc(t("history-no-id"))].filter(Boolean).join(" · ");
+        const meta = [g.board ? esc(g.board) : "", g.fresh ? "" : esc(t("history-n-flights", { n: flights.length })), name, g.id || g.fresh ? "" : esc(t("history-no-id"))].filter(Boolean).join(" · ");
         return `<div class="card">
-          <h2>${esc(g.label)} ${g.connected ? chip("pass", t("history-connected")) : ""}</h2>
+          <h2>${esc(g.label)} ${connected ? chip("pass", t("history-connected")) : ""}</h2>
           <p class="muted">${meta}</p>
           ${
             flights.length > 1
@@ -2009,10 +2207,12 @@ function historyView() {
                 </div>`
               : ""
           }
-          <div class="scroll-x"><table>
+          ${rows ? "" : `<p class="muted">${esc(t(state.vehicleLogs ? "vlogs-none" : "vlogs-no-list"))}</p>`}
+          <div class="scroll-x" ${rows ? "" : "hidden"}><table>
             <tr><th>${esc(t("history-flight"))}</th><th class="num">${esc(t("history-vibration"))}<div class="muted">${esc(t("unit-ms2"))}</div></th><th class="num">${esc(t("history-noise"))}<div class="muted">${esc(t("history-noise-sub"))}</div></th><th class="num">${esc(t("history-overshoot"))}<div class="muted">${esc(t("history-overshoot-sub"))}</div></th><th>${esc(t("history-tuning-changes"))}</th><th></th></tr>
             ${rows}
           </table></div>
+          ${connected && onDrone.length ? `<p class="muted">${esc(t("logs-drone-total", { n: onDrone.length, size: num(onDrone.reduce((a, x) => a + x.size_mb, 0)) }))} <button class="link quiet" data-action="askErase" ${off}>${esc(t("vlogs-erase-all"))}</button></p>` : ""}
         </div>`;
       })
       .join("")
@@ -2049,7 +2249,7 @@ function connectionView() {
       ${v.armed ? `<div class="banner fail">${esc(t("conn-armed-no-writes"))}</div>` : ""}
       ${state.vehicleBusy ? busy(state.vehicleBusy) : ""}
       <div class="actions">
-        <button class="btn" data-action="go" data-view="vlogs">${esc(navLabel("vlogs"))}</button>
+        <button class="btn" data-action="go" data-view="history">${esc(navLabel("logs"))}</button>
         <button class="btn" data-action="refreshStatus">${esc(t("conn-refresh"))}</button>
         <button class="btn" data-action="reboot" ${v.armed ? "disabled" : ""}>${esc(t("conn-reboot"))}</button>
         <button class="btn danger" data-action="disconnect">${esc(t("conn-disconnect"))}</button>
@@ -2098,56 +2298,16 @@ function notConnected(what) {
   return `<div class="banner info">${esc(t("not-connected", { what }))}</div><button class="btn primary" data-action="go" data-view="connection">${esc(t("connect-ellipsis"))}</button>`;
 }
 
-function vehicleLogsView() {
-  const head = `<h1>${esc(navLabel("vlogs"))}</h1><p class="lead">${esc(t("vlogs-lead"))} ${esc(t(WEB ? "vlogs-lead-web" : "vlogs-lead-desktop"))}</p>`;
-  if (!state.vehicle) return head + notConnected(t("nc-logs"));
-  const logs = state.vehicleLogs;
-  const off = state.vehicleBusy ? "disabled" : "";
-  return `${head}
-    ${state.vehicleBusy ? busy(state.vehicleBusy) : ""}
-    ${loggingCard()}
-    <div class="card">
-      ${
-        !logs
-          ? `<div class="muted">${esc(t("vlogs-no-list"))}</div>`
-          : logs.length
-            ? `<table><tr><th class="num">ID</th><th>${esc(t("vlogs-date"))}</th><th class="num">${esc(t("vlogs-size"))}</th><th>${WEB ? "" : esc(t("vlogs-on-computer"))}</th><th></th></tr>
-          ${logs
-            .slice()
-            .reverse()
-            .map(
-              (l) =>
-                `<tr><td class="num">${l.id}</td><td>${esc(l.date ?? t("no-gps-time"))}</td><td class="num">${esc(t("unit-mb", { v: num(l.size_mb, 1) }))}</td>
-                <td>${l.downloaded ? `<span title="${esc(l.downloaded)}">${chip("pass", t("vlogs-downloaded"))}</span>` : ""}</td>
-                <td class="num">${
-                  l.downloaded
-                    ? `<button class="btn primary" data-action="openHistoryLog" data-path="${esc(l.downloaded)}">${esc(t("vlogs-open"))}</button>
-                       <button class="btn" data-action="downloadLog" data-id="${l.id}" title="${esc(t("vlogs-download-again-title"))}" ${off}>${esc(t("vlogs-download-again"))}</button>`
-                    : `<button class="btn" data-action="downloadLog" data-id="${l.id}" ${off}>${esc(t("vlogs-download-open"))}</button>`
-                }
-                <button class="btn danger" data-action="askDelete" data-id="${l.id}" ${off}>${esc(t("delete"))}</button></td></tr>`,
-            )
-            .join("")}</table>`
-            : `<div class="muted">${esc(t("vlogs-none"))}</div>`
-      }
-      <div class="actions"><button class="btn" data-action="refreshVehicleLogs" ${off}>${esc(t("vlogs-refresh"))}</button>
-        ${logs?.length ? `<button class="btn danger" data-action="askErase" ${off}>${esc(t("vlogs-erase-all"))}</button>` : ""}</div>
-    </div>`;
-}
-
-/** Tuning or normal logs: the vehicle's logging, with a switch between the two presets. */
+/** Whether the drone records what tuning needs, and the switch for it. */
 function loggingCard() {
   const l = state.logging;
   if (!l) return "";
   const off = state.vehicleBusy ? "disabled" : "";
   const option = (mode, label, title) =>
     `<button class="${l.mode === mode ? "on" : ""}" ${l.mode === mode ? "disabled" : `data-action="write" data-source="logging:${mode}" data-title="${esc(title)}" ${off}`}>${esc(label)}</button>`;
-  const modeChip = l.mode === "partial" ? chip("warn", t("badge-mixed")) : chip("info", t(l.mode === "tuning" ? "badge-tuning" : "badge-normal"));
-  return `<div class="card">
-    <h2>${esc(t("logging-title"))} <span class="seg">${option("tuning", t("logging-tuning"), t("logging-tuning-title"))}${option("normal", t("logging-normal"), t("logging-normal-title"))}</span></h2>
-    <p>${modeChip} ${esc(l.summary)}</p>
-    <p class="muted">${esc(t(l.mode === "tuning" ? "logging-switch-back" : "logging-why-tuning"))} ${esc(t("logging-review"))}</p>
-  </div>`;
+  return `<div class="card loggingcard"><b>${esc(t("logging-title"))}</b> <span class="seg">${option("tuning", t("logging-tuning"), t("logging-tuning-title"))}${option("normal", t("logging-normal"), t("logging-normal-title"))}</span>
+    ${l.mode === "partial" ? chip("warn", t("badge-mixed")) : ""} <span class="muted">${esc(l.summary)}</span>
+    ${state.help ? `<p class="muted">${esc(t(l.mode === "tuning" ? "logging-switch-back" : "logging-why-tuning"))} ${esc(t("logging-review"))}</p>` : ""}</div>`;
 }
 
 function paramValueText(row, v) {
@@ -2551,7 +2711,7 @@ function autotuneView() {
           : `<p class="muted">${esc(t("at-log-no-autotune"))}</p>`
         : `<p class="muted">${esc(t("at-open-log"))}</p>`
     }
-    <div class="actions"><button class="btn" data-action="go" data-view="vlogs">${esc(navLabel("vlogs"))}</button></div>
+    <div class="actions"><button class="btn" data-action="go" data-view="history">${esc(navLabel("logs"))}</button></div>
     ${
       v.after.length
         ? `<h3>${esc(t("at-optional-after"))}</h3><p class="muted">${esc(t("at-optional-after-why"))}</p>${changesTable(v.after, true)}
@@ -3386,7 +3546,7 @@ function accelView() {
 function historyFlights() {
   const out = new Map();
   for (const g of state.history ?? []) {
-    for (const f of g.flights) out.set(f.path, { label: `#${f.number} · ${f.when ?? t("no-gps-time")}`, drone: g.label, autotune: f.summary.autotune, flight_s: f.summary.flight_s });
+    for (const f of g.flights) out.set(f.path, { label: `#${f.number} · ${f.when ?? t("no-gps-time")}`, number: f.number, when: f.when, drone: g.label, autotune: f.summary.autotune, flight_s: f.summary.flight_s });
   }
   return out;
 }
@@ -3603,10 +3763,10 @@ function wizardFinish() {
       <li>${esc(t("wizard-flight-1"))}</li>
       <li>${esc(t("wizard-flight-2"))}</li>
       <li>${esc(t("wizard-flight-3"))}</li>
-      <li>${t("wizard-flight-4-html", { logs: `<b>${esc(navLabel("vlogs"))}</b>` })}</li>
+      <li>${t("wizard-flight-4-html", { logs: `<b>${esc(navLabel("logs"))}</b>` })}</li>
       <li>${t("wizard-flight-5-html", { readiness: `<b>${esc(navLabel("overview"))}</b>`, filters: `<b>${esc(navLabel("filters"))}</b>`, autotune: `<b>${esc(navLabel("autotune"))}</b>` })}</li>
     </ol>
-    <div class="actions"><button class="btn" data-action="go" data-view="vlogs">${esc(navLabel("vlogs"))}</button> <button class="btn" data-action="go" data-view="autotune">${esc(navLabel("autotune"))}</button></div></div>`;
+    <div class="actions"><button class="btn" data-action="go" data-view="history">${esc(navLabel("logs"))}</button> <button class="btn" data-action="go" data-view="autotune">${esc(navLabel("autotune"))}</button></div></div>`;
 }
 
 function wizardView() {
@@ -4162,8 +4322,6 @@ function content() {
       return analysisView("pid", pidView);
     case "connection":
       return connectionView();
-    case "vlogs":
-      return vehicleLogsView();
     case "params":
       return paramsView();
     case "prearm":

@@ -792,8 +792,6 @@ buttons, placed differently from page to page.
        language; connecting works from any page and loads it.
      - Tabs with icons (names or icons only, remembered), one set without
        and one with a drone, marked when there is something to do.
-     - The Logs tab holds today's log pages as sub-tabs. The merged flight
-       list and Summary come with the pages.
      - One save bar for the edits of Frame and hardware, Radio (flight
        modes), GPS and Parameters. Edits stay until written, and over a lost
        link to the same drone; Disconnect asks first.
@@ -801,6 +799,13 @@ buttons, placed differently from page to page.
      - Left for Live status: battery, sensor icons, CPU load, link traffic
        and the message log.
   3. The pages, one at a time, into panels and onto the shared save bar.
+     - Done: Logs. One list (this computer and the drone's SD card), a
+       flight with Summary, Noise, Filters, Step response and Crash,
+       suggestions into the save bar, a warning when another drone flew it.
+       Suggestions need the drone connected, since they are compared with
+       its current values first.
+     - Next: a PIDs tab for editing the gains and filters, then the setup
+       pages.
   4. The setup page with the live attitude, together with Live status.
 - **Do it before** the Android phone layout and Live status's own screens,
   so they are built once on the new frame.

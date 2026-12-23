@@ -120,9 +120,10 @@ macOS and Linux.
   (single logs over MAVLink FTP, or erase all), back up parameters, and write
   recommended parameters directly, with verification.
 
-- Desktop app (Tauri 2): open a log or download one from the vehicle, then
-  readiness, crash diagnosis, noise, filters and PIDs with plots; every
-  recommendation can be written to the vehicle after a review of the changes
+- Desktop app (Tauri 2): one list of flights, from this computer and from
+  the vehicle's SD card. Each opens on a summary with what to do next, then
+  noise, filters, step response and crash diagnosis with plots. Suggestions
+  collect in the save bar and are written after a review of the changes
   (pick which ones), with an optional backup, verification and an optional
   reboot. Backups screen: back up on demand with a note, and restore any
   backup (or another `.param` file) value by value; values the firmware owns
