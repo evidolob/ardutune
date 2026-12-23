@@ -43,6 +43,8 @@
     vehicle.label = label(KAKUTE, vehicle.board);
   };
   let openPath = "";
+  const written = new Map(); // parameters written from the edits, for the PIDs page
+  let planned = [];
   let logs = [
     { id: 1, size_mb: 12.4, date: null, downloaded: "/logs/2026-11-12 18:30:00.bin" },
     { id: 2, size_mb: 89.6, date: "2026-11-13 11:47:12", downloaded: "/logs/2026-11-13 11:47:12.bin" },
@@ -137,6 +139,7 @@
     },
     prepare_changes: async ({ source, path, values, inputs }) => {
       const observations = inputs?.observations;
+      if (source === "edits") planned = values;
       if (source === "edits") return { rows: values.map(([name, value]) => ({ name, current: 0, value, reason: null })), unchanged: [], unknown: [], skipped: [], armed: false };
       if (source.startsWith("setup:")) {
         const step = (await fixture("setup")).steps.find((x) => x.id === source.slice(6));
@@ -180,6 +183,7 @@
     },
     apply_changes: async ({ backup, names: chosen }) => {
       await progress("Writing parameters", 4);
+      for (const [name, value] of planned) if (chosen.includes(name)) written.set(name, value);
       return { backup: backup ? "/Users/pilot/Documents/ArduTune/backups/backup-sys1-20261110-153000.param" : null, results: chosen.map((name) => ({ name, value: 1, error: null })) };
     },
     reboot: async ({ reconnect } = {}) => {
@@ -243,6 +247,31 @@
         switches: { autotune: null, test_gains: null, mode_channel: 6, althold: [4], autotune_mode: [] },
         log: null,
         after: large ? [ch("ATC_THR_MIX_MAX", 0.5, 0.9, "Less pitch overshoot in AltHold on large props, after a good tune")] : [],
+      };
+    },
+    vehicle_gains: async () => {
+      await sleep(200);
+      const rows = new Map((await fixture("params")).rows.map((r) => [r.name, r]));
+      const value = (n) => written.get(n) ?? rows.get(n)?.value;
+      const set = (name, label = name, unit = "", help = "", extra = {}) => ({ name, label, value: value(name), kind: "number", options: [], unit, help, reboot: false, range: rows.get(name)?.doc?.range ?? null, ...extra });
+      return {
+        axes: [["roll", "RLL"], ["pitch", "PIT"], ["yaw", "YAW"]].map(([axis, s]) => ({
+          axis,
+          rate: ["P", "I", "D", "FF", "FLTD"].map((x) => set(`ATC_RAT_${s}_${x}`)),
+          limits: [`ATC_ANG_${s}_P`, `ATC_RAT_${s}_FLTT`, `ATC_RAT_${s}_FLTE`, `ATC_RAT_${s}_SMAX`].map((x) => set(x)),
+        })),
+        groups: [
+          { title: "Gyro filters", settings: [
+            set("INS_GYRO_FILTER", "Gyro low-pass", "Hz", "Lower removes more noise but adds delay, which limits how high P and D can go."),
+            set("INS_HNTCH_ENABLE", "Harmonic notch", "", "Removes the motors' noise at their speed.", { kind: "select", options: [[0, "Off"], [1, "On"]], reboot: true }),
+            set("INS_HNTCH_MODE", "Notch follows", "", "", { kind: "select", options: [[0, "nothing, fixed frequency"], [1, "throttle"], [3, "ESC telemetry"]] }),
+            set("INS_HNTCH_FREQ", "Base frequency", "Hz", "With ESC telemetry, the lowest frequency the notch goes to."),
+            set("INS_HNTCH_BW", "Notch bandwidth", "Hz", "Usually half the base frequency."),
+            set("INS_HNTCH_HMNCS", "Harmonics", "", "Multiples of the motors' speed to filter.", { kind: "bits", options: [[0, "1×"], [1, "2×"], [2, "3×"], [3, "4×"]], reboot: true }),
+          ] },
+          { title: "Stick feel", settings: [set("ATC_INPUT_TC", "Stick response time", "s", "How quickly the drone follows a stick movement.")] },
+        ],
+        checks: [],
       };
     },
     vehicle_config: async () => {

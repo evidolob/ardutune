@@ -1969,3 +1969,56 @@ label.cmpref {
   margin-top: 2px;
 }
 
+
+/* The PIDs page. */
+table.gains {
+  width: 100%;
+}
+
+table.gains td {
+  padding: 5px 3px;
+}
+
+@media (min-width: 1001px) {
+  .configgrid.wide.pids {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+}
+
+table.gains th[scope="row"] {
+  text-align: left;
+}
+
+input.gain,
+.gpsform input[type="number"] {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+
+input.gain {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 74px;
+  padding-inline: 6px 3px;
+}
+
+input.gain.edited {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+input.gain.outside {
+  color: var(--fail);
+}
+
+.axislist {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}

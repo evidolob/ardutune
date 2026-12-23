@@ -1269,3 +1269,29 @@ next-pid-later = Then the PIDs, in small steps, after a flight with the new filt
 next-fly = Fly the same way again and compare the two flights.
 next-nothing = Nothing to change from this flight.
 diag-title = Crash diagnosis
+
+## The PIDs page
+
+nav-pids = PIDs
+pids-lead = The rate PIDs decide how firmly the drone follows the sticks and holds itself steady. Change one thing at a time in small steps, hover after each change, and check the step response from the log. On roll and pitch, I is usually kept equal to P. Hold the pointer over a value to see its parameter and usual range.
+pids-reading = Reading the PIDs…
+pids-axis = Axis
+pids-rate = Rate PIDs
+pids-col-dfilter = D filter, Hz
+pids-angle = Angle control and limits
+pids-col-angle = Angle P
+pids-col-target = Target filter, Hz
+pids-col-error = Error filter, Hz
+pids-col-slew = Slew limit
+pids-angle-note = Angle P sets how fast a tilt error is corrected. The slew limit cuts P and D when an axis starts to oscillate. For the filters and the slew limit, 0 is off.
+pids-now = on the drone: { $v }
+pids-outside = { $name }: { $v } is outside the usual range, { $lo } to { $hi }.
+pids-step = Step response
+pids-step-flight = Step response, { $flight }
+pids-no-flight = No flights of this drone on this computer yet. Download a log to see here how it follows the sticks.
+pids-open-lead = The newest flight on this computer, { $when }.
+pids-show-flight = Show { $flight }
+pids-open-in-logs = Details in Logs
+pids-changed-since = The PIDs on the drone have changed since this flight, so it no longer shows how the drone flies now.
+pids-suggested = Suggested from this flight
+pids-edit = Edit the PIDs

@@ -1031,3 +1031,30 @@ app-name-taken = Another vehicle is already called "{ $name }".
 app-not-file = Not a file.
 app-fc-short = Flight controller …{ $id }
 app-another-board = another board
+
+## The PIDs page
+
+gains-on = On
+gains-group-filters = Gyro filters
+gains-group-notch2 = Second harmonic notch
+gains-group-feel = Stick feel
+gains-gyro-lowpass = Gyro low-pass
+gains-gyro-lowpass-help = Lower removes more noise but adds delay, which limits how high P and D can go.
+gains-notch = Harmonic notch
+gains-notch-help = Removes the motors' noise at their speed. After turning it on, save and restart the drone to see its settings here.
+gains-notch-follows = Notch follows
+gains-follow-nothing = nothing, fixed frequency
+gains-follow-throttle = throttle
+gains-follow-rpm2 = second RPM sensor
+gains-notch-freq = Base frequency
+gains-notch-freq-help = With ESC telemetry, the lowest frequency the notch goes to. With throttle, the motors' frequency in a hover.
+gains-notch-bw = Notch bandwidth
+gains-notch-bw-help = Wider removes more around the motors' frequency but adds delay. Usually half the base frequency.
+gains-notch-harmonics = Harmonics
+gains-notch-harmonics-help = Multiples of the motors' speed to filter. Each one adds delay and processor load.
+gains-input-tc = Stick response time
+gains-input-tc-help = How quickly the drone follows a stick movement: 0.05 is very crisp, 0.15 medium, 0.5 very soft.
+gains-no-notch = The harmonic notch filter is off.
+gains-no-notch-detail = Motor noise reaches the PIDs. Record a hover and let Filters in Logs work out the settings.
+gains-no-rpm = The notch follows ESC telemetry, but no motor speed arrives.
+gains-no-rpm-detail = Turn on bidirectional DShot under Frame and hardware, or connect the ESCs' telemetry wire. Until then the notch stays at its base frequency.

@@ -159,6 +159,9 @@ macOS and Linux.
   against a voltmeter and a charger.
 - Logging switch: tuning logs (fast attitude, PIDs, high-rate gyro) or
   normal logs, in one step; AutoTune readiness at a glance.
+- PIDs page: rate gains, angle control, gyro filters and the harmonic notch
+  for editing, next to the step response of the latest flight and what it
+  suggests.
 - Compare flights: two or more logs against a reference flight, what changed
   between them and what it did to noise, vibration, hover and the step
   response, in words and with noise and step plots overlaid.

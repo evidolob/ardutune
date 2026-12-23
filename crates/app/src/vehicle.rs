@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ardutune_core::utc::{date_time, file_stamp};
-use ardutune_core::{arming, autotune, battery, config, gps, logging, motors, paramdoc, params, profile, rc, serial, setup, switch, tune};
+use ardutune_core::{arming, autotune, battery, config, gains, gps, logging, motors, paramdoc, params, profile, rc, serial, setup, switch, tune};
 use ardutune_link::{plan, ports, CompassCal, Link, Params};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
@@ -738,6 +738,18 @@ pub async fn vehicle_config<R: Runtime>(app: AppHandle<R>) -> CmdResult<config::
         let mut slot = lock(&state.vehicle);
         let c = connected(&mut slot)?;
         Ok(config::view(|n| c.params.get(n).map(|p| p.value as f64)))
+    })
+    .await
+}
+
+/// The PIDs page: rate gains, angle control and gyro filters.
+#[tauri::command]
+pub async fn vehicle_gains<R: Runtime>(app: AppHandle<R>) -> CmdResult<gains::View> {
+    blocking(app, |app| {
+        let state = app.state::<AppState>();
+        let mut slot = lock(&state.vehicle);
+        let c = connected(&mut slot)?;
+        Ok(gains::view(|n| c.params.get(n).map(|p| p.value as f64)))
     })
     .await
 }

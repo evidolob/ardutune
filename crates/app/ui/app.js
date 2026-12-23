@@ -123,6 +123,7 @@ function setLanguage(lang) {
   // Analyses and checks were worked out in the old language.
   Object.assign(state, { analyses: {}, setup: null, arming: null, battery: null });
   state.config = { ...state.config, view: null };
+  state.pids = { ...state.pids, view: null };
   state.motors = { ...state.motors, layout: null, verdict: null };
   go(state.view, state.wizard.open);
 }
@@ -136,8 +137,9 @@ const inLogs = (view) => LOG_VIEWS.includes(view) || LOGS_HOME.includes(view);
  *  Connected, they start in setup order: firmware first (an update can rename parameters), the build every step reads,
  *  hardware with one reboot, motor test, radio, sensors, battery and failsafes, the initial tune, then the pre-arm check. */
 const TABS_OFFLINE = ["connection", "firmware", "-", "logs", "params", "assistant"];
-const TABS_CONNECTED = ["setup", "firmware", "build", "config", "ports", "motors", "rc", "accel", "compass", "battery", "tune", "prearm", "-", "autotune", "allparams", "logs", "params", "assistant"];
+const TABS_CONNECTED = ["setup", "firmware", "build", "config", "ports", "motors", "rc", "accel", "compass", "battery", "tune", "prearm", "-", "pids", "autotune", "allparams", "logs", "params", "assistant"];
 const TAB_ICONS = {
+  pids: "M3 19h4c4 0 3-13 6-13 2 0 2 4 4 4h4M3 10h4M17 16h4",
   connection: "M9 7V3M15 7V3M7 7h10v5a5 5 0 0 1-10 0zM12 17v4",
   setup: "M4 6l1.5 1.5L8 5M4 12.5l1.5 1.5L8 11.5M4 19l1.5 1.5L8 18M12 6h8M12 13h8M12 20h8",
   firmware: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
@@ -194,6 +196,7 @@ const state = {
   profile: null, // the drone's build: { profile, missing, changes }
   build: { draft: null, calc: {}, showCalc: false }, // Drone build page: fields as typed, weight calculator
   mcp: { status: null, showToken: false }, // AI assistant (MCP server) page
+  pids: { view: null, staged: {} }, // rate gains and filters; staged: setting edits
   config: { view: null, staged: {} }, // frame and hardware page; staged: setting edits
   serial: { view: null, polling: false }, // serial ports page (state.ports is the connection list)
   gps: { page: null, polling: false, staged: {}, showSettings: false }, // GPS page; staged: setting edits
@@ -279,16 +282,17 @@ function toast(text, kind = "error") {
 
 // ---------- actions ----------
 
-async function openLog(path) {
-  if (state.log?.path === path) return go("overview");
-  set({ loadingLog: path.split(/[\\/]/).pop(), view: "overview", logsView: "overview", help: false });
+async function openLog(path, view = "overview") {
+  if (state.log?.path === path) return go(view);
+  set({ loadingLog: path.split(/[\\/]/).pop(), view, logsView: "overview", help: false });
   try {
     const log = await invoke("open_log", { path });
     set({ log, analyses: {}, loadingLog: null, showChecks: false });
+    if (view === "pids") await analyse("pid");
     analyseAll();
   } catch (e) {
     set({ loadingLog: null });
-    if (!state.log) go("history");
+    if (!state.log && view === "overview") go("history");
     toast(e);
   }
 }
@@ -347,6 +351,7 @@ function go(view, inWizard = false) {
   if (view === "compass" && state.vehicle) pollGps();
   if (view === "ports" && state.vehicle) pollPorts();
   if (view === "config" && state.vehicle) loadConfig();
+  if (view === "pids" && state.vehicle) loadPids();
   if (view === "autotune" && state.vehicle) loadAutotune();
   if (view === "build" && state.vehicle) refreshSummary();
   if (view === "accel" && state.vehicle) loadAccel();
@@ -394,6 +399,7 @@ async function connect() {
       build: { draft: null, calc: {}, showCalc: false },
     });
     state.config = { ...state.config, view: null };
+    state.pids = { ...state.pids, view: null };
     state.gps = { ...state.gps, page: null };
     state.serial = { ...state.serial, view: null };
     state.rc = { ...state.rc, status: null, seen: {} };
@@ -684,10 +690,10 @@ function stageParam(name, value) {
   const row = state.ptable?.rows.find((r) => r.name === name);
   if (!row || !Number.isFinite(value)) return toast(t("toast-enter-number"));
   if (row.integer && !Number.isInteger(value)) return toast(t("toast-whole-numbers", { name }));
-  const staged = { ...state.staged };
-  if (value === row.value) delete staged[name];
-  else staged[name] = value;
-  set({ staged });
+  // The last edit of a parameter counts, wherever it was made before.
+  const rest = dropEdits(new Set([name]));
+  if (value !== row.value) rest.staged[name] = value;
+  set(rest);
 }
 
 async function loadFirmware() {
@@ -763,10 +769,11 @@ async function reboot() {
   set({ modal: null });
   const vehicle = await rebootTask(t("rebooting-reconnecting"), () => invoke("reboot", { reconnect: true }));
   if (vehicle) {
-    set({ vehicle, vehicleLogs: null, setup: null, ptable: null, config: { ...state.config, view: null }, wizard: { ...state.wizard, rebootDue: false } });
+    set({ vehicle, vehicleLogs: null, setup: null, ptable: null, config: { ...state.config, view: null }, pids: { ...state.pids, view: null }, wizard: { ...state.wizard, rebootDue: false } });
     toast(t("rebooted-reconnected"), "info");
     refreshSummary();
     if (state.view === "config") loadConfig();
+    if (state.view === "pids") loadPids();
     return true;
   }
   // The reconnect failed: the connection is gone.
@@ -774,16 +781,23 @@ async function reboot() {
   return false;
 }
 
+/** The value waiting to be written for a parameter, from whichever page it was edited on. */
+function pendingValue(name) {
+  const at = [state.staged, state.pids.staged, state.config.staged, state.gps.staged, state.rc.modes, ...Object.values(state.logEdits).map((e) => e.values)].find((e) => name in e);
+  return at ? Number(at[name]) : undefined;
+}
+
 /** Every edit waiting to be saved, whichever page it was made on: [{ view, name, value, reboot }]. */
 function pendingEdits() {
   const rebootOf = (scope) => new Set(formSettings(scope).filter((s) => s.reboot).map((s) => s.name));
-  const [config, gps] = [rebootOf("config"), rebootOf("gps")];
+  const [config, gps, pids] = [rebootOf("config"), rebootOf("gps"), rebootOf("pids")];
   const table = new Map((state.ptable?.rows ?? []).map((r) => [r.name, r]));
   const from = (view, edits, reboot) => Object.entries(edits).map(([name, value]) => ({ view, name, value: Number(value), reboot: reboot(name) }));
   return [
     ...Object.entries(state.logEdits).flatMap(([group, e]) => from(LOG_EDIT_VIEWS[group], e.values, (n) => !!table.get(n)?.doc?.reboot)),
     ...from("config", state.config.staged, (n) => config.has(n)),
     ...from("rc", state.rc.modes, () => false),
+    ...from("pids", state.pids.staged, (n) => pids.has(n)),
     ...from("compass", state.gps.staged, (n) => gps.has(n)),
     ...from("allparams", state.staged, (n) => !!table.get(n)?.doc?.reboot),
   ];
@@ -796,6 +810,7 @@ function dropEdits(names = null) {
     staged: keep(state.staged),
     logEdits: Object.fromEntries(Object.entries(state.logEdits).map(([g, e]) => [g, { ...e, values: keep(e.values) }]).filter(([, e]) => Object.keys(e.values).length)),
     config: { ...state.config, staged: keep(state.config.staged) },
+    pids: { ...state.pids, staged: keep(state.pids.staged) },
     gps: { ...state.gps, staged: keep(state.gps.staged) },
     rc: { ...state.rc, modes: keep(state.rc.modes) },
   };
@@ -803,7 +818,6 @@ function dropEdits(names = null) {
 
 /** Reviews and writes the edits of every page. They stay until written, so closing the review loses nothing. */
 async function saveEdits() {
-  // The same parameter edited on two pages: the later page in the list wins.
   const values = new Map(pendingEdits().map((e) => [e.name, e.value]));
   writeValues(t("edits-title", { n: values.size }), [...values]);
 }
@@ -857,6 +871,17 @@ async function refreshSummary() {
 async function loadConfig() {
   try {
     set({ config: { ...state.config, view: await invoke("vehicle_config") } });
+  } catch (e) {
+    toast(e);
+  }
+}
+
+async function loadPids() {
+  if (state.log) analyse("pid");
+  // For the newest flight of this drone: a list read before connecting doesn't know which is its own.
+  refreshHistory();
+  try {
+    set({ pids: { ...state.pids, view: await invoke("vehicle_gains") } });
   } catch (e) {
     toast(e);
   }
@@ -1041,6 +1066,7 @@ async function confirmWrite(backup) {
     const written = new Set(result.results.filter((x) => !x.error).map((x) => x.name));
     set({ ...(m.source === "edits" ? dropEdits(written) : {}), modal: { ...m, stage: "done", result }, backups: null, setup: state.view === "setup" ? state.setup : null });
     if (state.view === "config") loadConfig();
+    if (state.view === "pids") loadPids();
     if (state.view === "allparams") loadParams();
     if (state.view === "setup") setupGuide();
     if (state.view === "tune") set({ tune: { ...state.tune, result: null } });
@@ -1333,11 +1359,8 @@ const actions = {
   openParam: (d) => set({ popen: state.popen === d.name ? null : d.name }),
   stageParam: (d) => stageParam(d.name, editorValue()),
   defaultParam: (d) => stageParam(d.name, Number(d.value)),
-  unstageParam: (d) => {
-    const staged = { ...state.staged };
-    delete staged[d.name];
-    set({ staged });
-  },
+  unstageParam: (d) => set(dropEdits(new Set([d.name]))),
+  openFlightPids: (d) => openLog(d.path, "pids"),
   discardEdits: () => set(dropEdits()),
   useSuggestion: (d) => useSuggestion(d.source),
   toggleChecks: () => set({ showChecks: !state.showChecks }),
@@ -1368,6 +1391,7 @@ const actions = {
   closeModal: () => {
     set({ modal: null });
     if (state.view === "config" && state.vehicle) loadConfig();
+    if (state.view === "pids" && state.vehicle) loadPids();
     if (state.view === "autotune" && state.vehicle) loadAutotune();
   },
   closeToast: () => set({ toast: null }),
@@ -1415,14 +1439,14 @@ document.addEventListener("change", (e) => {
     const scope = tgt.dataset.scope;
     const name = tgt.dataset.sname;
     const setting = formSettings(scope).find((s) => s.name === name);
-    const before = state[scope].staged[name] ?? setting?.value ?? 0;
+    const before = pendingValue(name) ?? setting?.value ?? 0;
     const bits = tgt.dataset.bit !== undefined;
     const value = bits ? (tgt.checked ? before | (1 << Number(tgt.dataset.bit)) : before & ~(1 << Number(tgt.dataset.bit))) : Number(tgt.value);
-    const staged = { ...state[scope].staged };
+    const rest = dropEdits(new Set([name]));
+    const staged = rest[scope].staged;
     const same = setting?.value !== null && setting?.value !== undefined && Math.abs(value - setting.value) <= Math.abs(setting.value) * 1e-6;
-    if (same || (!bits && tgt.value === "")) delete staged[name];
-    else staged[name] = value;
-    set({ [scope]: { ...state[scope], staged } });
+    if (!same && (bits || tgt.value !== "")) staged[name] = value;
+    set(rest);
   }
   if (tgt.dataset.fltmode) {
     const modes = { ...state.rc.modes, [tgt.dataset.fltmode]: tgt.value };
@@ -2037,6 +2061,7 @@ function pidView(r, svg) {
       r.suggestions.length
         ? `<div class="card"><h2>${esc(t("suggested-changes"))}</h2>${changesTable(r.suggestions, true)}
         <div class="actions">${suggestionButton("pid")}
+        ${state.vehicle ? `<button class="btn" data-action="go" data-view="pids">${esc(t("pids-edit"))}</button>` : ""}
         <span class="hint">${esc(t("pid-small-steps"))}</span></div></div>`
         : ""
     }
@@ -2318,7 +2343,7 @@ function paramValueText(row, v) {
 
 function paramEditor(row) {
   const d = row.doc;
-  const staged = state.staged[row.name];
+  const staged = pendingValue(row.name);
   const v = staged ?? row.value;
   let input;
   if (d?.bits?.length) {
@@ -2399,7 +2424,7 @@ function allParamsView() {
   const rows = shown
     .map((r) => {
       const changed = r.default !== null && r.default !== r.value;
-      const s = state.staged[r.name];
+      const s = pendingValue(r.name);
       return `<tr class="prow ${state.popen === r.name ? "open" : ""}" data-action="openParam" data-name="${esc(r.name)}">
         <td class="mono">${esc(r.name)}${changed ? ` <span class="dot on" title="${esc(t("params-changed-title"))}"></span>` : ""}</td>
         <td class="num">${s !== undefined ? `<s class="muted">${fmt(r.value)}</s> <b class="new">${fmt(s)}</b>` : paramValueText(r, r.value)}</td>
@@ -2788,19 +2813,108 @@ function assistantView() {
     </div>`;
 }
 
+/** What the PIDs page shows of flights: the open log when this drone flew it, else its newest flight to open. */
+function pidsFlight() {
+  const l = state.log;
+  if (l && (!l.vehicle?.uid || !state.vehicle.uid || l.vehicle.uid === state.vehicle.uid)) return { open: true, path: l.path, title: flightTitle(l).title };
+  const f = (state.history ?? []).find((g) => g.connected)?.flights[0];
+  return f ? { open: false, path: f.path, title: t("logs-flight-n", { n: f.number }), when: f.when } : null;
+}
+
+/** Whether the drone's rate gains are no longer those a flight was flown with. */
+function gainsChanged(report) {
+  const differ = (a, b) => a !== null && b !== null && b !== undefined && Math.abs(a - b) > Math.max(Math.abs(a), Math.abs(b)) * 1e-4;
+  return report.axes.some((a) => {
+    const now = state.pids.view.axes.find((x) => x.axis === a.axis);
+    return now && ["p", "i", "d", "ff", "fltd"].some((k, i) => differ(a.gains[k], now.rate[i]?.value));
+  });
+}
+
+function pidsStepCards() {
+  const f = pidsFlight();
+  const card = (title, body) => `<div class="card"><h2>${esc(title)}</h2>${body}</div>`;
+  if (state.loadingLog) return card(t("pids-step"), busy(t("ov-reading", { file: state.loadingLog })));
+  if (!f) return card(t("pids-step"), `<p class="muted">${esc(t(state.historyBusy ? "history-reading" : "pids-no-flight"))}</p><div class="actions"><button class="btn" data-action="go" data-view="history">${esc(navLabel("logs"))}</button></div>`);
+  const title = t("pids-step-flight", { flight: f.title });
+  if (!f.open) {
+    return card(title, `<p class="muted">${esc(t("pids-open-lead", { when: f.when ? `${f.when} UTC` : t("no-gps-time") }))}</p>
+      <div class="actions"><button class="btn" data-action="openFlightPids" data-path="${esc(f.path)}">${esc(t("pids-show-flight", { flight: f.title }))}</button></div>`);
+  }
+  const a = state.analyses.pid;
+  if (!a || a.loading) return card(title, busy(t("analysing")));
+  const link = `<div class="actions"><button class="btn" data-action="go" data-view="pid">${esc(t("pids-open-in-logs"))}</button></div>`;
+  if (a.error) return card(title, `<p class="muted">${esc(a.error)}</p>${link}`);
+  const r = a.data.report;
+  const axes = r.axes
+    .map((x) => {
+      const name = ["roll", "pitch", "yaw"].includes(x.axis) ? t(`axis-${x.axis}-cap`) : x.axis;
+      const over = x.step?.overshoot_pct;
+      return `<li><b>${esc(name)}</b> ${x.step ? chip(over > 25 ? "fail" : over > 15 ? "warn" : "pass", t("pid-overshoot-chip", { v: num(over) })) : `<span class="muted">${esc(t("pid-not-enough"))}</span>`} ${x.includes_autotune ? chip("warn", t("pid-includes-autotune")) : ""}</li>`;
+    })
+    .join("");
+  const suggested = (rows, source, primary) => (rows.length ? `<ul class="plain axislist">${rows.map((x) => `<li><span class="mono">${esc(x.name)}</span> ${fmt(x.current)} → <b>${fmt(x.value)}</b><div class="muted">${esc(x.reason)}</div></li>`).join("")}</ul><div class="actions">${suggestionButton(source, primary)}</div>` : "");
+  const changed = gainsChanged(r);
+  return (
+    card(title, `${changed ? `<div class="banner info">${esc(t("pids-changed-since"))}</div>` : ""}
+      ${a.data.svg ? `<div class="plot">${a.data.svg}</div>` : ""}<ul class="plain axislist">${axes}</ul>${link}`) +
+    (r.suggestions.length ? card(t("pids-suggested"), suggested(r.suggestions, "pid", true)) : "") +
+    (r.autotune.length ? card(t("pid-autotune-unsaved"), suggested(r.autotune, "pid_autotune", false)) : "")
+  );
+}
+
+/** A gain in a table: a number whose arrows go in small steps, about 5% of it. */
+function gainCell(c, label) {
+  if (!c) return `<td class="muted">–</td>`;
+  const staged = pendingValue(c.name);
+  const value = staged ?? c.value;
+  const shown = String(Number(value.toPrecision(6)));
+  const size = Math.abs(c.value) || (c.range ? c.range[1] / 20 : 1);
+  const step = Number((size / 20).toPrecision(1));
+  // Only an edit: ArduPilot's own values can be outside (AutoTune sets a yaw error filter of 2 Hz).
+  const outside = staged !== undefined && c.range && value !== 0 && (value < c.range[0] || value > c.range[1]);
+  const hint = [c.name, staged !== undefined ? t("pids-now", { v: fmt(c.value) }) : "", c.range ? t("params-range", { lo: fmt(c.range[0]), hi: fmt(c.range[1]) }) : ""].filter(Boolean).join(" · ");
+  return `<td><input type="number" class="gain ${staged !== undefined ? "edited" : ""} ${outside ? "outside" : ""}" step="${step}" min="${Math.min(0, value)}" data-scope="pids" data-sname="${esc(c.name)}" value="${shown}" title="${esc(hint)}" aria-label="${esc(`${label}, ${c.name}`)}"></td>`;
+}
+
+function pidsView() {
+  const head = `<h1>${esc(navLabel("pids"))}</h1><p class="lead">${esc(t("pids-lead"))}</p>`;
+  if (!state.vehicle) return head + notConnected(t("nc-config"));
+  const v = state.pids.view;
+  if (!v) return head + busy(t("pids-reading"));
+  const table = (title, key, columns, note) => `<div class="card"><h2>${esc(title)}</h2><div class="scroll-x"><table class="gains">
+      <thead><tr><th scope="col">${esc(t("pids-axis"))}</th>${columns.map((c) => `<th scope="col">${esc(c)}</th>`).join("")}</tr></thead>
+      <tbody>${v.axes.map((a) => `<tr><th scope="row">${esc(t(`axis-${a.axis}-cap`))}</th>${a[key].map((c, i) => gainCell(c, `${t(`axis-${a.axis}-cap`)} ${columns[i]}`)).join("")}</tr>`).join("")}</tbody>
+    </table></div>${note ? `<p class="muted">${esc(note)}</p>` : ""}</div>`;
+  const groups = v.groups
+    .map((g) => `<div class="card"><h2>${esc(g.title)}</h2><div class="form gpsform">${g.settings.map((s) => `<label>${esc(s.label)}</label><div>${formSetting(s, "pids")}</div>`).join("")}</div></div>`)
+    .join("");
+  const edited = v.axes.flatMap((a) => [...a.rate, ...a.limits]).filter((c) => c?.range && pendingValue(c.name));
+  const outside = edited.filter((c) => pendingValue(c.name) < c.range[0] || pendingValue(c.name) > c.range[1]);
+  return `${head}
+    ${v.checks.map((c) => `<div class="banner ${c.status === "warn" || c.status === "fail" ? c.status : "info"}"><b>${esc(c.title)}</b> ${esc(c.detail)}</div>`).join("")}
+    ${outside.map((c) => `<div class="banner warn">${esc(t("pids-outside", { name: c.name, v: fmt(pendingValue(c.name)), lo: fmt(c.range[0]), hi: fmt(c.range[1]) }))}</div>`).join("")}
+    <div class="configgrid wide pids">
+      <div>
+        ${table(t("pids-rate"), "rate", ["P", "I", "D", "FF", t("pids-col-dfilter")])}
+        ${table(t("pids-angle"), "limits", [t("pids-col-angle"), t("pids-col-target"), t("pids-col-error"), t("pids-col-slew")], t("pids-angle-note"))}
+        ${groups}
+      </div>
+      <div>${pidsStepCards()}</div>
+    </div>`;
+}
+
 function configView() {
   const head = `<h1>${esc(navLabel("config"))}</h1><p class="lead">${esc(t("cfg-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-config"));
   const v = state.config.view;
   if (!v) return head + busy(t("cfg-reading"));
   const kind = (st) => (st === "fail" ? "fail" : st === "warn" ? "warn" : "info");
-  const staged = state.config.staged;
-  const value = (name) => staged[name] ?? formSettings("config").find((s) => s.name === name)?.value;
+  const value = (name) => pendingValue(name) ?? formSettings("config").find((s) => s.name === name)?.value;
   const cls = value("FRAME_CLASS");
   const type = value("FRAME_TYPE");
   const preview = cls === 1 ? v.previews.find(([ft]) => ft === type)?.[1] : null;
   const typeName = formSettings("config").find((s) => s.name === "FRAME_TYPE")?.options.find(([x]) => x === type)?.[1];
-  const frameChanged = "FRAME_CLASS" in staged || "FRAME_TYPE" in staged;
+  const frameChanged = pendingValue("FRAME_CLASS") !== undefined || pendingValue("FRAME_TYPE") !== undefined;
   const groups = v.groups
     .map((g) => `<div class="card"><h2>${esc(g.title)}</h2><div class="form gpsform">${g.settings.map((s) => `<label>${esc(s.label)}</label><div>${formSetting(s, "config")}</div>`).join("")}</div></div>`)
     .join("");
@@ -2894,13 +3008,19 @@ function portsView() {
     </div>`;
 }
 
-/** The settings of a page ("gps", "config") with their staged edits. */
-const formSettings = (scope) => (scope === "gps" ? state.gps.page?.settings : state.config.view?.groups)?.flatMap((g) => g.settings) ?? [];
+/** The settings of a page ("gps", "config", "pids") with their staged edits. */
+const formSettings = (scope) => {
+  if (scope === "pids") {
+    const v = state.pids.view;
+    return v ? [...v.axes.flatMap((a) => [...a.rate, ...a.limits]).filter(Boolean), ...v.groups.flatMap((g) => g.settings)] : [];
+  }
+  return (scope === "gps" ? state.gps.page?.settings : state.config.view?.groups)?.flatMap((g) => g.settings) ?? [];
+};
 
 /** A setting as a form control: a list, ticks for a bitmask, or a number; edits are staged on state[scope]. */
 /** A setting as a form control: a list, ticks for a bitmask, or a number; edits are staged on state[scope]. */
 function formSetting(s, scope) {
-  const staged = state[scope].staged[s.name];
+  const staged = pendingValue(s.name);
   const value = staged !== undefined ? staged : s.value;
   const attrs = `data-scope="${scope}" data-sname="${esc(s.name)}"`;
   const help = s.help ? `<div class="muted fhelp">${esc(s.help)}</div>` : "";
@@ -4344,6 +4464,8 @@ function content() {
       return compassGpsView();
     case "ports":
       return portsView();
+    case "pids":
+      return pidsView();
     case "config":
       return configView();
     case "assistant":

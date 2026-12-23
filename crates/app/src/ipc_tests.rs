@@ -229,6 +229,16 @@ fn analyse_connect_download_write_and_reboot() {
     assert_eq!(cfg["motor_mask"], json!(15));
     assert!(cfg["checks"].as_array().unwrap().is_empty(), "{cfg}");
 
+    // PIDs: the gains per axis; an edited one is written and read back.
+    let gains = call("vehicle_gains", json!({})).unwrap();
+    let p = &gains["axes"][0]["rate"][0];
+    assert_eq!((&p["name"], &p["range"]), (&json!("ATC_RAT_RLL_P"), &json!([0.0, 0.35])), "{gains}");
+    call("prepare_changes", json!({ "source": "edits", "label": "PIDs", "values": [["ATC_RAT_RLL_P", 0.125]] })).unwrap();
+    call("apply_changes", json!({})).unwrap();
+    assert_eq!(call("vehicle_gains", json!({})).unwrap()["axes"][0]["rate"][0]["value"], json!(0.125));
+    call("prepare_changes", json!({ "source": "edits", "label": "undo", "values": [["ATC_RAT_RLL_P", 0.135]] })).unwrap();
+    call("apply_changes", json!({})).unwrap();
+
     // Serial ports: names and traffic from @SYS/uarts.txt, live GPS and
     // receiver; a common setup proposed for a port.
     let ports = call("serial_status", json!({})).unwrap();

@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use ardutune_core::sources::{self, Wanted};
-use ardutune_core::{arming, autotune, battery, config, gps, logging, motors, paramdoc, profile, rc, serial, setup, switch, tune};
+use ardutune_core::{arming, autotune, battery, config, gains, gps, logging, motors, paramdoc, profile, rc, serial, setup, switch, tune};
 use ardutune_link::{plan, Link, Params};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -227,6 +227,7 @@ fn run(s: &mut Session, cmd: &str, args: &Value, log: Option<&Loaded>) -> Result
             return Err(Failure::Link(ardutune_link::Error::Disconnected));
         }
         "vehicle_config" => to_value(config::view(s.p()))?,
+        "vehicle_gains" => to_value(gains::view(s.p()))?,
         "autotune_status" => to_value(autotune::view(s.p(), arg(args, "propIn")?, log.map(|l| &l.log)))?,
         "logging_status" => to_value(logging::view(s.p()))?,
         // Accelerometer calibration: six positions, level, simple.
@@ -543,6 +544,8 @@ mod tests {
         assert_eq!(info["board"], json!("KakuteH7-bdshot"), "{info}");
         let cfg = call(&mut session, "vehicle_config", &none, None).unwrap();
         assert_eq!(cfg["groups"][0]["title"], json!("Frame"));
+        let gains = call(&mut session, "vehicle_gains", &none, None).unwrap();
+        assert_eq!(gains["axes"][0]["rate"][0]["name"], json!("ATC_RAT_RLL_P"), "{gains}");
         let plan = call(&mut session, "prepare_changes", &json!({ "source": "serial:4:esc" }), None).unwrap();
         assert_eq!(plan["rows"][0]["name"], json!("SERIAL4_PROTOCOL"), "{plan}");
         let applied = call(&mut session, "apply_changes", &none, None).unwrap();

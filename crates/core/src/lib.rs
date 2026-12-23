@@ -9,6 +9,7 @@ pub mod dataflash;
 pub mod diagnose;
 pub mod filters;
 pub mod form;
+pub mod gains;
 pub mod gps;
 pub mod history;
 pub mod i18n;

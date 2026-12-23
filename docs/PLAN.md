@@ -804,8 +804,11 @@ buttons, placed differently from page to page.
        suggestions into the save bar, a warning when another drone flew it.
        Suggestions need the drone connected, since they are compared with
        its current values first.
-     - Next: a PIDs tab for editing the gains and filters, then the setup
-       pages.
+     - Done: PIDs. Rate gains, angle control and limits per axis, gyro
+       filters and stick feel, next to the step response and suggestions of
+       the newest flight. A parameter has one waiting edit, shown on every
+       page that has it.
+     - Next: the setup pages.
   4. The setup page with the live attitude, together with Live status.
 - **Do it before** the Android phone layout and Live status's own screens,
   so they are built once on the new frame.
