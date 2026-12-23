@@ -85,6 +85,11 @@ const STILL_MAX_SPEED: f32 = 3.0;
 /// Copter modes that need a position estimate (GPS) to arm in.
 const POSITION_MODES: [u32; 14] = [3, 4, 5, 6, 7, 11, 16, 17, 18, 19, 21, 23, 24, 27];
 /// Message ids of the sensors in SYS_STATUS, by bit.
+/// Sensors (SYS_STATUS bits) that are used and not healthy, by name.
+pub fn unhealthy_sensors(enabled: u32, healthy: u32) -> Vec<String> {
+    SENSOR_NAMES.iter().filter(|(bit, _)| enabled & bit != 0 && healthy & bit == 0).map(|(_, id)| crate::t!(id)).collect()
+}
+
 const SENSOR_NAMES: [(u32, &str); 14] = [
     (1, "arming-sensor-gyro"),
     (1 << 1, "arming-sensor-accelerometer"),
@@ -479,7 +484,7 @@ fn rc_problems(s: &Snapshot, param: &impl Fn(&str) -> Option<f64>) -> Vec<Proble
 /// Sensors the vehicle uses that it reports as unhealthy.
 fn unhealthy(s: &Snapshot) -> Option<Problem> {
     let (_, enabled, healthy) = s.sensors?;
-    let bad: Vec<String> = SENSOR_NAMES.iter().filter(|(bit, _)| enabled & bit != 0 && healthy & bit == 0).map(|(_, id)| crate::t!(id)).collect();
+    let bad: Vec<String> = unhealthy_sensors(enabled, healthy);
     if bad.is_empty() {
         return None;
     }

@@ -411,6 +411,7 @@ fn tools() -> Vec<Value> {
         ),
         tool("gps_status", "Each GPS live (fix, satellites, accuracy, position), the EKF's view, trust checks (spoofing, far from last position) and GPS settings.", none.clone(), &[]),
         tool("rc_status", "RC channels live: sticks, switches and their functions, flight modes per position, calibration and failsafe checks.", none.clone(), &[]),
+        tool("live_status", "What the vehicle reports right now: armed, mode, attitude, battery, GPS, EKF, vibration, RC, outputs, ESC telemetry, CPU load, unhealthy sensors, and its latest status messages.", none.clone(), &[]),
         tool("serial_ports", "Serial ports: protocol, baud, live traffic and what's on each (GPS fix, receiver signal), with checks.", none.clone(), &[]),
         tool("frame_and_hardware", "Frame and layout, ESC protocol and firmware, bidirectional DShot, motor poles, spin armed/min, board orientation, battery monitor, with checks.", none.clone(), &[]),
         tool("motor_layout", "The frame's motors in test order, where each sits and which way it should spin.", none.clone(), &[]),
@@ -618,6 +619,14 @@ fn call_tool<R: Runtime>(app: &AppHandle<R>, name: &str, args: &Value) -> Result
         "prearm_check" => block(vehicle::arming_check(app, num(args, "listen_s"))),
         "gps_status" => block(vehicle::gps_status(app)),
         "rc_status" => block(vehicle::rc_status(app)),
+        "live_status" => {
+            // The first call only asks for the messages: give them time to come.
+            block(vehicle::live_status(app.clone(), "full".to_owned(), None, None))?;
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            let mut view = block(vehicle::live_status(app, "full".to_owned(), None, None))?;
+            view.as_object_mut().map(|o| o.remove("raw"));
+            Ok(view)
+        }
         "serial_ports" => block(vehicle::serial_status(app)),
         "frame_and_hardware" => block(vehicle::vehicle_config(app)),
         "motor_layout" => block(vehicle::motor_layout(app)),

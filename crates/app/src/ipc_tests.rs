@@ -120,6 +120,32 @@ fn analyse_connect_download_write_and_reboot() {
     assert_eq!(chans[4]["kind"], "switch");
     assert_eq!(chans[5]["kind"], "mode");
     assert_eq!(chans[8]["value"], Value::Null, "channel 9 isn't received");
+    // Live status: gathered from what every page reads, all values on request,
+    // and still there while a task holds the link.
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let bar = call("live_status", json!({ "level": "bar" })).unwrap();
+    assert_eq!(
+        (bar["status"]["mode"].clone(), bar["status"]["gps_fix"].is_null(), bar["values"].as_array().unwrap().len()),
+        (json!("Stabilize"), false, 0),
+        "{bar}"
+    );
+    let live = call("live_status", json!({ "level": "full", "cells": 4 })).unwrap();
+    let value = |id: &str| live["values"].as_array().unwrap().iter().find(|v| v["id"] == id).and_then(|v| v["value"].as_f64());
+    assert!((value("pitch").unwrap() - 2.86).abs() < 0.01 && value("vibe-z") == Some(8.25), "{live}");
+    assert!((value("cell-voltage").unwrap() * 4.0 - value("voltage").unwrap()).abs() < 1e-6);
+    let raw = live["raw"].as_array().unwrap().iter().find(|m| m["name"] == "VIBRATION").unwrap().clone();
+    assert!(raw["fields"].as_array().unwrap().contains(&json!(["vibration_z", "8.25"])), "{raw}");
+    {
+        let state = tauri::Manager::state::<crate::AppState>(&app);
+        let _task = crate::lock(&state.vehicle);
+        assert_eq!(call("live_status", json!({ "level": "full" })).unwrap()["status"]["mode"], "Stabilize");
+    }
+    // The texts of the pre-arm check are kept, and only new ones are sent again.
+    let texts = live["texts"].as_array().unwrap();
+    assert!(texts.iter().any(|t| t["text"].as_str().unwrap().starts_with("PreArm")), "{texts:?}");
+    let last = texts.last().unwrap()["n"].clone();
+    assert!(call("live_status", json!({ "level": "bar", "since": last })).unwrap()["texts"].as_array().unwrap().is_empty());
+
     let choices = call("rc_choices", json!({})).unwrap();
     assert!(choices["options"].as_array().unwrap().iter().any(|o| o[1] == "GPS Disable"));
     let plan = call("prepare_changes", json!({ "source": "switch:5:0", "label": "remove arm switch" })).unwrap();

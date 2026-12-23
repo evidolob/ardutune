@@ -29,6 +29,8 @@ type CmdResult<T> = Result<T, String>;
 pub struct AppState {
     pub log: Mutex<Option<analysis::Loaded>>,
     pub vehicle: Mutex<Option<vehicle::Connected>>,
+    /// What the connected vehicle reports, readable while a task uses it.
+    pub live: Mutex<Option<std::sync::Arc<Mutex<ardutune_link::live::Live>>>>,
     pub pending: Mutex<Option<vehicle::Pending>>,
     pub firmware: Mutex<Option<firmware::PendingFirmware>>,
     pub mcp: Mutex<mcp::State>,
@@ -161,6 +163,7 @@ fn setup<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             vehicle::motor_check,
             vehicle::detect_switch,
             vehicle::rc_status,
+            vehicle::live_status,
             vehicle::rc_choices,
             vehicle::gps_status,
             vehicle::gps_accept_position,

@@ -37,6 +37,7 @@ use serde::Serialize;
 pub mod firmware;
 pub mod frames;
 pub mod ftp;
+pub mod live;
 #[cfg(feature = "native")]
 pub mod mock;
 #[cfg(feature = "native")]
@@ -257,6 +258,11 @@ pub struct Link {
     ftp_seq: u16,
     /// Whether to try reading the parameters as a file.
     params_as_file: bool,
+    /// The newest of everything read, for the status bar and page.
+    live: std::sync::Arc<std::sync::Mutex<live::Live>>,
+    live_level: Option<live::Level>,
+    /// When a calibration was last followed: its progress must not be read elsewhere.
+    cal_followed: Option<Instant>,
 }
 
 #[cfg(feature = "native")]
@@ -407,7 +413,7 @@ impl Link {
                         autopilot: hb.autopilot,
                         armed: hb.base_mode.contains(MavModeFlag::MAV_MODE_FLAG_SAFETY_ARMED),
                     };
-                    return Ok(Self { transport, vehicle, ftp_seq: 0, params_as_file: true });
+                    return Ok(Self { transport, vehicle, ftp_seq: 0, params_as_file: true, live: Default::default(), live_level: None, cal_followed: None });
                 }
                 Ok(Some(_)) => {}
                 Ok(None) => return Err(Error::NoVehicle),
@@ -469,12 +475,36 @@ impl Link {
                             self.vehicle.armed = hb.base_mode.contains(MavModeFlag::MAV_MODE_FLAG_SAFETY_ARMED);
                         }
                     }
+                    self.live.lock().unwrap_or_else(|e| e.into_inner()).take(&msg);
                     return Ok(Some(msg));
                 }
                 Err(_) => return Err(Error::Disconnected),
                 Ok(None) => return Ok(None),
             }
         }
+    }
+
+    /// What the vehicle reports, readable while something else uses the link.
+    pub fn live(&self) -> std::sync::Arc<std::sync::Mutex<live::Live>> {
+        self.live.clone()
+    }
+
+    /// Asks for the messages of `level` (when it changed) and reads what
+    /// arrives within `listen`. Does nothing while a calibration is being
+    /// followed: its progress would be read here instead.
+    pub fn live_listen(&mut self, level: live::Level, listen: Duration) -> Result<()> {
+        if self.cal_followed.is_some_and(|t| t.elapsed() < Duration::from_secs(5)) {
+            return Ok(());
+        }
+        if self.live_level != Some(level) {
+            for (id, interval) in live::intervals(self.live_level, level) {
+                self.command(MavCmd::MAV_CMD_SET_MESSAGE_INTERVAL, [id as f32, interval, 0.0, 0.0, 0.0, 0.0, 0.0])?;
+            }
+            self.live_level = Some(level);
+        }
+        let deadline = Instant::now() + listen;
+        while self.next(deadline)?.is_some() {}
+        Ok(())
     }
 
     /// Waits up to `timeout` for a message that `f` accepts.
@@ -696,6 +726,7 @@ impl Link {
     /// reported until the pilot starts again. Follow it with
     /// [`Link::compass_cal_poll`] while the vehicle is rotated.
     pub fn compass_cal_start(&mut self) -> Result<()> {
+        self.cal_followed = Some(Instant::now());
         if self.refresh_armed()? {
             return Err(Error::Armed);
         }
@@ -708,6 +739,7 @@ impl Link {
     /// Listens for `listen` and updates `cal` with the progress and results
     /// the vehicle reported.
     pub fn compass_cal_poll(&mut self, cal: &mut CompassCal, listen: Duration) -> Result<()> {
+        self.cal_followed = Some(Instant::now());
         let deadline = Instant::now() + listen;
         while let Some(msg) = self.next(deadline)? {
             match msg {
@@ -784,6 +816,7 @@ impl Link {
     /// vehicle then asks for each position: follow with
     /// [`Link::accel_cal_poll`] and confirm each with [`Link::accel_cal_place`].
     pub fn accel_cal_start(&mut self) -> Result<()> {
+        self.cal_followed = Some(Instant::now());
         if self.refresh_armed()? {
             return Err(Error::Armed);
         }
@@ -793,6 +826,7 @@ impl Link {
     /// Listens for `listen` and updates `cal` with the position the vehicle
     /// asks for, the outcome and what it said.
     pub fn accel_cal_poll(&mut self, cal: &mut AccelCal, listen: Duration) -> Result<()> {
+        self.cal_followed = Some(Instant::now());
         let deadline = Instant::now() + listen;
         while let Some(msg) = self.next(deadline)? {
             match msg {
@@ -811,6 +845,7 @@ impl Link {
     /// Tells the vehicle it is in `position` (1 level, 2 on its left side,
     /// 3 right side, 4 nose down, 5 nose up, 6 on its back).
     pub fn accel_cal_place(&mut self, position: u32) -> Result<()> {
+        self.cal_followed = Some(Instant::now());
         self.command_explained(MavCmd::MAV_CMD_ACCELCAL_VEHICLE_POS, [position as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "the accelerometer calibration position")
     }
 

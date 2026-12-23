@@ -321,6 +321,14 @@ fn run(s: &mut Session, cmd: &str, args: &Value, log: Option<&Loaded>) -> Result
             let tuning: BTreeMap<String, f64> = names.filter_map(|n| s.params.get(n).map(|p| (n.to_owned(), p.value as f64))).collect();
             json!({ "view": view, "ranges": sample.ranges, "rssi_pct": rssi_pct, "tuning": tuning })
         }
+        "live_status" => {
+            use ardutune_link::live::Level;
+            let level = Level::from_name(&arg::<String>(args, "level")?);
+            s.link.live_listen(level, Duration::from_millis(if level == Level::Bar { 20 } else { 80 }))?;
+            let live = s.link.live();
+            let live = live.lock().map_err(|e| e.to_string())?;
+            to_value(live.view(arg::<Option<u64>>(args, "since")?.unwrap_or(0), level == Level::Full, arg(args, "cells")?))?
+        }
         "detect_switch" => {
             let listen = Duration::from_secs_f64(arg::<Option<f64>>(args, "listenS")?.unwrap_or(6.0).clamp(1.0, 30.0));
             let moves = s.link.rc_ranges(listen)?;

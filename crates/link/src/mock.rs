@@ -371,6 +371,20 @@ fn run(conn: impl MavConnection<MavMessage>, state: Arc<Mutex<MockState>>, stop:
                 voltages: [mv, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
                 ..Default::default()
             }));
+            // Level but for a slow sway, for the horizon.
+            let sway = started.elapsed().as_secs_f32();
+            send(MavMessage::ATTITUDE(mavlink::dialects::ardupilotmega::ATTITUDE_DATA {
+                roll: 0.1 * sway.sin(),
+                pitch: 0.05,
+                yaw: -0.5,
+                ..Default::default()
+            }));
+            send(MavMessage::VIBRATION(mavlink::dialects::ardupilotmega::VIBRATION_DATA {
+                vibration_x: 3.5,
+                vibration_y: 4.0,
+                vibration_z: 8.25,
+                ..Default::default()
+            }));
             let rc = st.rc;
             send(MavMessage::RC_CHANNELS(RC_CHANNELS_DATA {
                 chancount: 8,

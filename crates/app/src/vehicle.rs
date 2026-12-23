@@ -659,6 +659,28 @@ pub async fn rc_status<R: Runtime>(app: AppHandle<R>) -> CmdResult<RcStatus> {
     .await
 }
 
+/// What the vehicle reports right now: for the status bar, the horizon and
+/// (`level` "full") the status page, with the texts numbered above `since`.
+/// While a task uses the link, what that task has read.
+#[tauri::command]
+pub async fn live_status<R: Runtime>(app: AppHandle<R>, level: String, since: Option<u64>, cells: Option<u32>) -> CmdResult<ardutune_link::live::View> {
+    use ardutune_link::live::Level;
+    blocking(app, move |app| {
+        let state = app.state::<AppState>();
+        let level = Level::from_name(&level);
+        if let Ok(mut slot) = state.vehicle.try_lock() {
+            let c = connected(&mut slot)?;
+            *lock(&state.live) = Some(c.link.live());
+            let r = c.link.live_listen(level, Duration::from_millis(if level == Level::Bar { 20 } else { 80 }));
+            check(&mut slot, r)?;
+        }
+        let live = lock(&state.live).clone().ok_or_else(|| ardutune_core::t!("app-not-connected"))?;
+        let view = lock(&live).view(since.unwrap_or(0), level == Level::Full, cells);
+        Ok(view)
+    })
+    .await
+}
+
 /// The GPS page: each GPS live, the EKF's view, checks and settings.
 #[tauri::command]
 pub async fn gps_status<R: Runtime>(app: AppHandle<R>) -> CmdResult<gps::Page> {
