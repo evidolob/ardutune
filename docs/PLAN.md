@@ -485,6 +485,14 @@ localization.
 
 ### Live status
 
+**Done** (first version): the readings in the header, the CPU load and the
+latest message in the bottom bar, the Live status page (values with search
+and pins, messages, every raw message), the attitude on Setup overview, the
+web app and the assistant's `live_status`. The link gathers the newest of
+each message from whatever reads it, so it also works while a task runs.
+Left: sensor icons, link traffic and loop rate, explanations for more of
+the messages.
+
 A way to see what the vehicle reports right now, like Mission Planner's
 Status tab and its quick view, for the bench and for checking a problem
 before a flight. Today the app shows live values only on the page that
@@ -816,7 +824,7 @@ buttons, placed differently from page to page.
        after a review, because a measurement or a retest goes with them:
        motor test fixes, radio and battery calibration, the logging switch,
        backups.
-  4. The setup page with the live attitude, together with Live status.
+  4. Done: the setup page with the live attitude, together with Live status.
 - **Do it before** the Android phone layout and Live status's own screens,
   so they are built once on the new frame.
 

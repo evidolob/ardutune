@@ -214,6 +214,32 @@
       tune: [[1, "Stab Roll/Pitch kP", "ATC_ANG_RLL_P"], [4, "Rate Roll/Pitch kP", "ATC_RAT_RLL_P"], [5, "Rate Roll/Pitch kI", "ATC_RAT_RLL_I"], [21, "Rate Roll/Pitch kD", "ATC_RAT_RLL_D"], [6, "Rate Yaw kP", "ATC_RAT_YAW_P"], [38, "Declination", null]],
       knob_options: [219, 212, 213, 214],
     }),
+    live_status: async ({ level, since, cells }) => {
+      if (!connected) throw "Not connected to a vehicle.";
+      await sleep(level === "bar" ? 20 : 80);
+      const at = Date.now() / 1000;
+      const [roll, pitch, yaw] = [25 * Math.sin(at), 12 * Math.sin(at * 0.7), (at * 8) % 360];
+      const texts = [
+        [6, "ArduCopter V4.7.0-dev (d0b31066)"], [6, "KakuteH7-bdshot 003A0024 3233510A 33353533"], [6, "EKF3 IMU0 is using GPS"],
+        [4, "Battery 1 is low 21.10V used 3300 mAh"], [2, "PreArm: Check mag field (xy diff:117>100)"],
+      ].map(([severity, text], i) => ({ n: i + 1, age_s: 40 - i * 8, severity, text })).filter((x) => x.n > (since ?? 0));
+      const v = (group, id, value, unit, decimals, field, index = null) => ({ group, id, index, value, unit, decimals, field });
+      const each = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1)).flat();
+      const volts = 24.6 + 0.05 * Math.sin(at * 3);
+      const values = level !== "full" ? [] : [
+        v("battery", "voltage", volts, "v", 2, "BATTERY_STATUS.voltages"), v("battery", "cell-voltage", volts / (cells ?? 6), "v", 2, "BATTERY_STATUS.voltages"), v("battery", "current", 0.8, "a", 1, "BATTERY_STATUS.current_battery"), v("battery", "used", 40, "mah", 0, "BATTERY_STATUS.current_consumed"), v("battery", "remaining", 97, "pct", 0, "BATTERY_STATUS.battery_remaining"),
+        v("attitude", "roll", roll, "deg", 1, "ATTITUDE.roll"), v("attitude", "pitch", pitch, "deg", 1, "ATTITUDE.pitch"), v("attitude", "yaw", yaw, "deg", 1, "ATTITUDE.yaw"), v("attitude", "roll-rate", 25 * Math.cos(at), "degs", 1, "ATTITUDE.rollspeed"),
+        v("position", "altitude", 0.2, "m", 1, "GLOBAL_POSITION_INT.relative_alt"), v("position", "latitude", 0.123456, "deg", 6, "GLOBAL_POSITION_INT.lat"), v("position", "longitude", 0.654321, "deg", 6, "GLOBAL_POSITION_INT.lon"), v("position", "home-distance", 2, "m", 0, "HOME_POSITION"),
+        v("gps", "gps-fix", 3, "fix", 0, "GPS_RAW_INT.fix_type"), v("gps", "satellites", 17, "", 0, "GPS_RAW_INT.satellites_visible"), v("gps", "hdop", 0.72, "", 2, "GPS_RAW_INT.eph"), v("gps", "gps-accuracy", 1.4, "m", 1, "GPS_RAW_INT.h_acc"),
+        v("ekf", "ekf-velocity", 0.12, "", 2, "EKF_STATUS_REPORT.velocity_variance"), v("ekf", "ekf-compass", 0.85, "", 2, "EKF_STATUS_REPORT.compass_variance"),
+        v("vibration", "vibe-x", 3.5, "mss", 1, "VIBRATION.vibration_x"), v("vibration", "vibe-z", 8 + Math.sin(at * 5), "mss", 1, "VIBRATION.vibration_z"), v("vibration", "clipping", 0, "", 0, "VIBRATION.clipping_0..2"),
+        ...each(4, (n) => [v("esc", "esc-rpm", 0, "rpm", 0, `ESC_TELEMETRY_1_TO_4.rpm[${n - 1}]`, n), v("esc", "esc-temperature", 31 + n, "c", 0, `ESC_TELEMETRY_1_TO_4.temperature[${n - 1}]`, n)]),
+        ...each(4, (n) => v("outputs", "output", 1000, "us", 0, `SERVO_OUTPUT_RAW.servo${n}_raw`, n)), ...each(8, (n) => v("rc", "channel", 1500, "us", 0, `RC_CHANNELS.chan${n}_raw`, n)),
+        v("system", "cpu-load", 41, "pct", 0, "SYS_STATUS.load"), v("system", "board-voltage", 5.12, "v", 2, "POWER_STATUS.Vcc"), v("system", "mcu-temperature", 47, "c", 0, "MCU_STATUS.MCU_temperature"), v("system", "free-memory", 312, "kb", 0, "MEMINFO.freemem"), v("system", "uptime", at % 3600, "s", 0, "SYSTEM_TIME.time_boot_ms"),
+      ];
+      const raw = level !== "full" ? [] : [{ name: "ATTITUDE", age_s: 0, fields: [["roll", String(roll / 57.3)], ["pitch", String(pitch / 57.3)]] }, { name: "SYS_STATUS", age_s: 0.2, fields: [["onboard_control_sensors_health", "MavSysStatusSensor(MAV_SYS_STATUS_SENSOR_3D_GYRO | MAV_SYS_STATUS_SENSOR_3D_ACCEL | MAV_SYS_STATUS_SENSOR_GPS)"], ["load", "410"]] }];
+      return { status: { armed: false, mode: "AltHold", volts, amps: 0.8, remaining_pct: 97, gps_fix: 3, gps_label: "3D fix", satellites: 17, rssi_pct: 87, ekf_worst: 0.85, ready: false, unhealthy: ["compass"], load_pct: 41, roll, pitch, yaw }, texts, values, raw };
+    },
     rc_status: async () => {
       await sleep(250);
       const t = Date.now() / 1000;

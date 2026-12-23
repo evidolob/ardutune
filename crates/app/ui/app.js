@@ -137,8 +137,9 @@ const inLogs = (view) => LOG_VIEWS.includes(view) || LOGS_HOME.includes(view);
  *  Connected, they start in setup order: firmware first (an update can rename parameters), the build every step reads,
  *  hardware with one reboot, motor test, radio, sensors, battery and failsafes, the initial tune, then the pre-arm check. */
 const TABS_OFFLINE = ["connection", "firmware", "-", "logs", "params", "assistant"];
-const TABS_CONNECTED = ["setup", "firmware", "build", "config", "ports", "motors", "rc", "accel", "compass", "battery", "tune", "prearm", "-", "pids", "autotune", "allparams", "logs", "params", "assistant"];
+const TABS_CONNECTED = ["setup", "status", "firmware", "build", "config", "ports", "motors", "rc", "accel", "compass", "battery", "tune", "prearm", "-", "pids", "autotune", "allparams", "logs", "params", "assistant"];
 const TAB_ICONS = {
+  status: "M3 12h4l3-8 4 16 3-8h4",
   pids: "M3 19h4c4 0 3-13 6-13 2 0 2 4 4 4h4M3 10h4M17 16h4",
   connection: "M9 7V3M15 7V3M7 7h10v5a5 5 0 0 1-10 0zM12 17v4",
   setup: "M4 6l1.5 1.5L8 5M4 12.5l1.5 1.5L8 11.5M4 19l1.5 1.5L8 18M12 6h8M12 13h8M12 20h8",
@@ -1217,6 +1218,11 @@ const actions = {
   askNameDrone: (d) =>
     set({ modal: { stage: "nameDrone", title: d.name ? t("name-rename-title", { name: d.name }) : t("name-title"), uid: d.uid, name: d.name ?? "", fromLog: d.fromLog === "true", board: d.board ?? null } }),
   refreshHistory,
+  pinLive: (d) => {
+    const pins = livePins();
+    safeSet(quickKey(), JSON.stringify(pins.includes(d.key) ? pins.filter((k) => k !== d.key) : [...pins, d.key]));
+    paintLive();
+  },
   rcAssign: (d) =>
     set({ modal: { stage: "rcAssign", title: d.option ? t("rc-put-on-switch", { name: d.oname }) : t("rc-assign-title"), ch: d.ch ? Number(d.ch) : null, option: d.option ? [Number(d.option), d.oname] : null, query: "", error: null } }),
   rcPick: (d) => set({ modal: { ...state.modal, option: [Number(d.value), d.name], error: null } }),
@@ -1510,6 +1516,10 @@ document.addEventListener("input", (e) => {
     const total = document.getElementById("wtotal");
     if (total) total.textContent = `${Math.round(weightTotal())} g`;
   }
+  if (e.target.id === "lsearch") {
+    live.filter = e.target.value;
+    paintLive();
+  }
   if (e.target.id === "psearch") set({ pfilter: { ...state.pfilter, text: e.target.value }, popen: null });
 });
 
@@ -1617,7 +1627,7 @@ function header() {
   const v = state.vehicle;
   const build = state.profile ? buildSummary(state.profile.profile) : "";
   const drone = v
-    ? `<button class="hdrone" data-action="go" data-view="connection" title="${esc(t("header-drone-title"))}"><span class="dot ${state.rebooting ? "waiting" : v.armed ? "armed" : "on"}"></span><span><b>${esc(v.label ?? `${v.kind} · sys ${v.system_id}`)}</b><small>${esc(state.rebooting ? t("rebooting") : [v.armed ? t("header-armed") : t("header-disarmed"), build].filter(Boolean).join(" · "))}</small></span></button>`
+    ? `<button class="hdrone" data-action="go" data-view="connection" title="${esc(t("header-drone-title"))}"><span class="dot ${state.rebooting ? "waiting" : v.armed ? "armed" : "on"}"></span><span><b>${esc(v.label ?? `${v.kind} · sys ${v.system_id}`)}</b><small>${esc(state.rebooting ? t("rebooting") : v.armed ? t("header-armed") : t("header-disarmed"))}${!state.rebooting && build ? `<span class="build"> · ${esc(build)}</span>` : ""}</small></span></button>`
     : "";
   const known = (state.ports ?? []).some((p) => p.address === state.address);
   const ports = [
@@ -1635,6 +1645,7 @@ function header() {
   return `
     <div class="brand">Ardu<span>Tune</span></div>
     ${drone}
+    ${v ? liveBar() : ""}
     <div class="spacer"></div>
     <select id="themesel" title="${esc(t("header-theme"))}">${themes}</select>
     <select id="langsel" title="${esc(t("header-language"))}">${LANGUAGES.map(([l, name]) => `<option value="${l}" ${l === LANG ? "selected" : ""}>${name}</option>`).join("")}</select>
@@ -1717,7 +1728,8 @@ function statusBar() {
   const items = v
     ? [t("status-connected", { address: v.address }), v.board, t("status-parameters", { n: v.params }), state.vehicleBusy]
     : [t(state.connecting ? "conn-connecting" : "status-offline")];
-  return `${items.filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}<span class="spacer"></span>${state.version ? `<span>ArduTune ${esc(state.version)}</span>` : ""}`;
+  const last = v ? `<span data-live="load"></span><button class="link lastmsg" data-action="go" data-view="status" title="${esc(t("live-messages"))}" data-live="message"></button>` : "";
+  return `${items.filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}${last}<span class="spacer"></span>${state.version ? `<span>ArduTune ${esc(state.version)}</span>` : ""}`;
 }
 
 /** Where each kind of suggestion from a log shows. */
@@ -2539,11 +2551,211 @@ function firmwareView() {
     ${fw.banner?.length ? `<div class="card"><h2>${esc(t("fw-banner"))}</h2>${list(fw.banner)}</div>` : ""}`;
 }
 
+// ---------- live status ----------
+
+/** What the drone reports now. Kept out of `state`: it changes many times a second and is painted
+ *  into the page in place, so buttons and text fields aren't replaced under the pointer. */
+const live = { data: null, texts: [], since: 0, uid: null, polling: false, filter: "" };
+const LIVE_TEXTS = 300;
+
+const liveLevel = () => (state.wizard.open ? "bar" : state.view === "status" ? "full" : state.view === "setup" ? "attitude" : "bar");
+
+async function pollLive() {
+  if (live.polling) return;
+  live.polling = true;
+  while (state.vehicle) {
+    const level = liveLevel();
+    // The browser's worker does one thing at a time: a long task there can't be asked meanwhile.
+    const skip = document.hidden || state.rebooting || state.modal?.stage.startsWith("fw-") || (WEB && state.vehicleBusy);
+    if (!skip) {
+      try {
+        if (live.uid !== (state.vehicle.uid ?? null)) Object.assign(live, { data: null, texts: [], uid: state.vehicle.uid ?? null });
+        const data = await invoke("live_status", { level, since: live.since, cells: Number(state.profile?.profile?.cells) || null });
+        for (const x of data.texts) live.texts.push({ ...x, at: new Date(Date.now() - x.age_s * 1000) });
+        if (live.texts.length > LIVE_TEXTS) live.texts.splice(0, live.texts.length - LIVE_TEXTS);
+        live.since = data.texts.at(-1)?.n ?? live.since;
+        live.data = data;
+        if (state.vehicle && data.status.mode && state.vehicle.armed !== data.status.armed) set({ vehicle: { ...state.vehicle, armed: data.status.armed } });
+        else paintLive();
+      } catch (e) {
+        live.data = null;
+        if (String(e).includes(LOST)) toast(e);
+        else paintLive();
+      }
+    }
+    // Quick again for a moving picture; a new view needn't wait for the slow round.
+    const until = Date.now() + (skip || !live.data || level === "bar" ? 1000 : 20);
+    while (Date.now() < until && liveLevel() === level) await new Promise((r) => setTimeout(r, Math.min(100, until - Date.now())));
+  }
+  live.data = null;
+  live.polling = false;
+}
+
+/** What each live item in the header, the bottom bar and the setup page says: [text, kind, tooltip]; null hides it. */
+const LIVE_ITEMS = {
+  mode: (s) => s.mode && [s.mode],
+  battery: (s) => {
+    if (s.volts === null || s.volts < 1) return null;
+    const pct = s.remaining_pct;
+    return [`${num(s.volts, 1)} ${t("unit-v")}${pct === null ? "" : ` · ${pct} %`}`, pct === null ? "" : pct < 20 ? "fail" : pct < 35 ? "warn" : ""];
+  },
+  gps: (s) => (s.gps_fix ? [`${s.gps_label}${s.satellites === null ? "" : ` · ${s.satellites}`}`, s.gps_fix < 3 ? "warn" : "", t("live-gps-title")] : null),
+  radio: (s) => (s.rssi_pct ? [`${s.rssi_pct} %`, s.rssi_pct < 40 ? "warn" : ""] : null),
+  ekf: (s) => (s.ekf_worst === null ? null : [t(s.ekf_worst > 1 ? "live-ekf-bad" : s.ekf_worst > 0.8 ? "live-ekf-poor" : "live-ekf-good"), s.ekf_worst > 1 ? "fail" : s.ekf_worst > 0.8 ? "warn" : "", t("live-ekf-title", { v: num(s.ekf_worst, 2) })]),
+  ready: (s) => {
+    const why = s.unhealthy.length ? t("live-unhealthy", { what: s.unhealthy.join(", ") }) : "";
+    if (s.armed || (s.ready === null && !why)) return null;
+    return s.ready && !why ? [t("live-ready-yes"), "pass"] : [t(s.ready === false ? "live-not-ready" : "live-problem"), "warn", why || t("live-not-ready-title")];
+  },
+  load: (s) => (s.load_pct === null ? null : [t("live-load", { v: num(s.load_pct) }), s.load_pct > 90 ? "warn" : ""]),
+  message: () => {
+    const last = live.texts.at(-1);
+    return last && [last.text, textKind(last.severity)];
+  },
+  roll: (s) => s.roll !== null && [`${num(s.roll, 1)}°`],
+  pitch: (s) => s.pitch !== null && [`${num(s.pitch, 1)}°`],
+  yaw: (s) => s.yaw !== null && [`${num(s.yaw)}°`],
+};
+
+const textKind = (severity) => (severity <= 3 ? "fail" : severity === 4 ? "warn" : "");
+
+/** The always visible readings; each opens the page that deals with it. */
+function liveBar() {
+  const items = [["mode", "rc"], ["battery", "battery"], ["gps", "compass"], ["radio", "rc"], ["ekf", "status"], ["ready", "prearm"]];
+  return `<div class="livebar">${items
+    .map(([id, view]) => `<button data-action="go" data-view="${view}" data-livebox="${id}" hidden><small>${esc(t(`live-${id}`))}</small><b data-live="${id}"></b></button>`)
+    .join("")}</div>`;
+}
+
+/** The drone from behind, tilting as it does, and the horizon a pilot would see. */
+function attitudeCard(setup = false) {
+  const prop = (x, y, front) => `<circle cx="${x}" cy="${y}" r="27" class="${front ? "front" : ""}"/>`;
+  const drone = `<div class="dronebox"><svg class="drone3d" id="drone3d" viewBox="0 0 200 200" aria-hidden="true">
+      <path d="M45 45L155 155M155 45L45 155" class="arm"/>${prop(45, 45, true)}${prop(155, 45, true)}${prop(45, 155)}${prop(155, 155)}
+      <rect x="78" y="66" width="44" height="68" rx="12" class="body"/><path d="M100 52l11 16H89z" class="nose"/></svg></div>`;
+  const marks = [-30, -20, -10, 10, 20, 30].map((d) => `<path d="M${Math.abs(d) % 20 ? 85 : 78} ${100 - d * 2}H${Math.abs(d) % 20 ? 115 : 122}"/>`).join("");
+  const horizon = `<svg class="horizon" viewBox="0 0 200 200" aria-hidden="true"><defs><clipPath id="hzclip"><circle cx="100" cy="100" r="92"/></clipPath></defs>
+      <g clip-path="url(#hzclip)"><g id="horizon"><rect x="-200" y="-300" width="600" height="400" class="sky"/><rect x="-200" y="100" width="600" height="400" class="ground"/><path d="M-200 100H400"/>${marks}</g></g>
+      <path d="M55 100h28l8 9M145 100h-28l-8 9" class="wings"/><circle cx="100" cy="100" r="2.5" class="dot"/></svg>`;
+  const reading = (id) => `<div><div class="label">${esc(t(`live-${id}`))}</div><div class="value" data-live="${id}">–</div></div>`;
+  const link = (view, label) => `<button class="btn" data-action="go" data-view="${view}">${esc(t(label))}</button>`;
+  return `<div class="card"><h2>${esc(t("live-attitude"))}</h2>
+    <div class="attitude">${drone}${horizon}
+      <div class="readings">${["roll", "pitch", "yaw"].map(reading).join("")}</div>
+      ${setup ? `<div class="attside"><p class="muted">${esc(t("live-attitude-check"))}</p><div class="actions">${link("accel", "live-go-accel")}${link("compass", "live-go-compass")}${link("rc", "live-go-radio")}</div></div>` : ""}
+    </div></div>`;
+}
+
+const LIVE_GROUPS = ["battery", "attitude", "position", "gps", "ekf", "vibration", "esc", "outputs", "rc", "system"];
+const liveKey = (x) => (x.index ? `${x.id}:${x.index}` : x.id);
+const liveName = (x) => t(`live-${x.id}`) + (x.index ? ` ${x.index}` : "");
+const quickKey = () => `ardutune.quick.${state.vehicle?.uid ?? "any"}`;
+
+function livePins() {
+  try {
+    const pins = JSON.parse(safeGet(quickKey()));
+    if (Array.isArray(pins)) return pins;
+  } catch {
+    // Not saved in a way we can read: the usual ones.
+  }
+  return ["voltage", "current", "altitude", "vibe-z"];
+}
+
+function liveValue(x) {
+  if (x.unit === "fix") return t(`live-fix-${Math.min(x.value, 7)}`);
+  if (x.id === "uptime") return `${Math.floor(x.value / 60)}:${String(Math.floor(x.value % 60)).padStart(2, "0")}`;
+  const v = num(x.value, x.decimals);
+  return x.unit ? `${v}${x.unit === "deg" ? "" : " "}${t(`live-unit-${x.unit}`)}` : v;
+}
+
+function statusView() {
+  const head = `<h1>${esc(navLabel("status"))}</h1><p class="lead">${esc(t("live-lead"))}</p>`;
+  if (!state.vehicle) return head + notConnected(t("nc-status"));
+  return `${head}
+    <div class="stats" id="livequick"></div>
+    <div class="configgrid wide"><div>${attitudeCard()}</div>
+      <div><div class="card"><h2>${esc(t("live-messages"))}</h2><div class="livetexts" id="livetexts"></div></div></div></div>
+    <div class="card"><h2>${esc(t("live-values"))} <input id="lsearch" type="text" placeholder="${esc(t("live-search"))}" value="${esc(live.filter)}"></h2>
+      <div class="livegroups" id="livegroups"></div></div>
+    <details class="card" id="liverawbox"><summary>${esc(t("live-raw"))}</summary><p class="muted">${esc(t("live-raw-note"))}</p><div class="livegroups" id="liveraw"></div></details>`;
+}
+
+/** Fills `el` only when what it is made of changes; the values inside are updated by themselves. */
+function fill(id, signature, html) {
+  const el = document.getElementById(id);
+  if (!el || el.dataset.sig === signature) return;
+  el.dataset.sig = signature;
+  el.innerHTML = html();
+}
+
+const setText = (el, text) => {
+  if (el.textContent !== text) el.textContent = text;
+};
+
+function paintLive() {
+  const s = live.data?.status;
+  for (const el of document.querySelectorAll("[data-live]")) {
+    const [text, kind = "", title = ""] = (s && LIVE_ITEMS[el.dataset.live](s)) || [];
+    setText(el, text ?? (el.classList.contains("value") ? "–" : ""));
+    if ((el.dataset.kind ?? "") !== kind) el.dataset.kind = kind;
+    const box = el.closest("[data-livebox]");
+    if (box) {
+      box.hidden = !text;
+      box.title = title;
+    }
+  }
+  const drone = document.getElementById("drone3d");
+  if (drone) {
+    const [roll, pitch] = [s?.roll ?? 0, s?.pitch ?? 0];
+    drone.style.transform = `rotateX(${(52 - pitch).toFixed(1)}deg) rotateY(${roll.toFixed(1)}deg)`;
+    document.getElementById("horizon").setAttribute("transform", `rotate(${(-roll).toFixed(1)} 100 100) translate(0 ${(Math.max(-60, Math.min(60, pitch)) * 2).toFixed(1)})`);
+  }
+  if (state.view !== "status" || !state.vehicle) return;
+
+  const values = live.data?.values ?? [];
+  const pins = livePins();
+  const by = new Map(values.map((x) => [liveKey(x), x]));
+  const pinned = pins.map((k) => by.get(k)).filter(Boolean);
+  fill("livequick", LANG + pinned.map(liveKey), () => pinned.map((x) => stat(liveName(x), `<span data-lv="${liveKey(x)}"></span>`)).join(""));
+
+  const words = live.filter.toLowerCase().trim();
+  const wanted = (...texts) => !words || texts.some((x) => x.toLowerCase().includes(words));
+  const shown = values.filter((x) => wanted(liveName(x), x.field, t(`live-group-${x.group}`)));
+  const row = (x) => {
+    const k = liveKey(x);
+    const on = pins.includes(k);
+    return `<tr title="${esc(x.field)}"><td><button class="pin ${on ? "on" : ""}" data-action="pinLive" data-key="${k}" title="${esc(t(on ? "live-unpin" : "live-pin"))}" aria-pressed="${on}">${on ? "★" : "☆"}</button> ${esc(liveName(x))}</td><td class="num" data-lv="${k}"></td></tr>`;
+  };
+  fill("livegroups", LANG + words + pins + shown.map(liveKey), () =>
+    LIVE_GROUPS.map((g) => [g, shown.filter((x) => x.group === g)])
+      .filter(([, rows]) => rows.length)
+      .map(([g, rows]) => `<div><h3>${esc(t(`live-group-${g}`))}</h3><table>${rows.map(row).join("")}</table></div>`)
+      .join("") || `<p class="muted">${esc(t(values.length ? "live-none-found" : "live-waiting"))}</p>`,
+  );
+  for (const el of document.querySelectorAll("[data-lv]")) {
+    const x = by.get(el.dataset.lv);
+    if (x) setText(el, liveValue(x));
+  }
+
+  fill("livetexts", `${LANG}${live.texts.at(-1)?.n ?? 0}`, () =>
+    [...live.texts]
+      .reverse()
+      .map((x) => `<div class="${textKind(x.severity)}"><time>${x.at.toTimeString().slice(0, 8)}</time><span>${esc(x.text)}</span>${/^PreArm|^Arm:/i.test(x.text) ? `<button class="link" data-action="go" data-view="prearm">${esc(t("live-explain"))}</button>` : ""}</div>`)
+      .join("") || `<p class="muted">${esc(t("live-no-messages"))}</p>`,
+  );
+
+  if (!document.getElementById("liverawbox")?.open) return;
+  const raw = (live.data?.raw ?? []).map((m) => [m, m.fields.filter(([f]) => wanted(m.name, f))]).filter(([, f]) => f.length);
+  fill("liveraw", words + raw.map(([m, f]) => m.name + f.length), () => raw.map(([m, f]) => `<div><h3 class="mono">${esc(m.name)}</h3><table>${f.map(([n]) => `<tr><td class="mono">${esc(n)}</td><td class="num mono"></td></tr>`).join("")}</table></div>`).join(""));
+  const cells = document.querySelectorAll("#liveraw td.num");
+  raw.flatMap(([, f]) => f).forEach(([, v], i) => cells[i] && setText(cells[i], v));
+}
+
 function setupView() {
   const head = `<h1>${esc(navLabel("setup"))}</h1><p class="lead">${esc(t("setup-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-setup"));
   const head2 = head + `<div class="banner info"><b>${esc(t("setup-guided"))}</b> ${esc(t("setup-guided-text"))} <div class="actions">${wizardLink(true)}</div></div>`;
-  return setupOverviewBody(head2);
+  return setupOverviewBody(head2 + attitudeCard(true));
 }
 
 function setupOverviewBody(head) {
@@ -4508,6 +4720,8 @@ function content() {
       return prearmView();
     case "setup":
       return setupView();
+    case "status":
+      return statusView();
     case "tune":
       return tuneView();
     case "build":
@@ -4598,6 +4812,8 @@ function render() {
   put("#savebar", saveBar());
   put("footer", statusBar());
   animateDots();
+  if (state.vehicle) pollLive();
+  paintLive();
   put(
     "#overlay",
     modal() + (toastMsg ? `<div class="toast" data-action="closeToast" style="${toastMsg.kind === "info" ? "background:var(--info-bg);color:var(--info)" : ""}">${esc(toastMsg.text)}</div>` : ""),

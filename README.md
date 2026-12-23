@@ -102,6 +102,9 @@ macOS and Linux.
   - Settings for the prop size, and QuikTune setup.
   - A field checklist for starting, testing, saving or discarding the tune.
   - What the flight's log saved, with optional changes after the tune.
+- Live status: mode, battery, GPS, signal, EKF and readiness to arm always in
+  view; a page with every value the vehicle reports, its messages and its
+  attitude.
 - Pre-arm check: asks the vehicle to run its pre-arm checks, collects what it
   says (also while you try to arm), and explains each problem in fix order
   with advice: compass, attitude, radio, logging, GPS (live fix, satellites,
