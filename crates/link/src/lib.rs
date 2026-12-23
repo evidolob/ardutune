@@ -88,6 +88,10 @@ pub trait Transport {
     /// thread sends the GCS heartbeat from here.
     fn recv(&mut self, timeout: Duration) -> std::result::Result<Option<(MavHeader, MavMessage)>, String>;
     fn sleep(&mut self, duration: Duration);
+    /// Whether the connection is known to be gone, e.g. the cable unplugged.
+    fn lost(&self) -> bool {
+        false
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -267,6 +271,8 @@ struct Native {
     conn: Conn,
     rx: Receiver<Incoming>,
     stop: Arc<AtomicBool>,
+    /// Set when the port reports that it is gone.
+    lost: Arc<AtomicBool>,
     sequence: Arc<AtomicU8>,
 }
 
@@ -281,7 +287,12 @@ impl Drop for Native {
 impl Transport for Native {
     fn send(&mut self, msg: &MavMessage) -> std::result::Result<(), String> {
         send_patiently(SEND_PATIENCE, || self.conn.send(&header(&self.sequence), msg).map(|_| ())).map_err(|e| match e {
-            MessageWriteError::Io(e) => e.to_string(),
+            MessageWriteError::Io(e) => {
+                if !is_transient(&e) {
+                    self.lost.store(true, Ordering::Relaxed);
+                }
+                e.to_string()
+            }
             e => e.to_string(),
         })
     }
@@ -297,6 +308,10 @@ impl Transport for Native {
 
     fn sleep(&mut self, duration: Duration) {
         thread::sleep(duration);
+    }
+
+    fn lost(&self) -> bool {
+        self.lost.load(Ordering::Relaxed)
     }
 }
 
@@ -325,7 +340,7 @@ fn send_patiently(patience: Duration, mut send: impl FnMut() -> std::result::Res
 }
 
 #[cfg(feature = "native")]
-fn spawn_reader(conn: Conn, stop: Arc<AtomicBool>, tx: Sender<Incoming>) {
+fn spawn_reader(conn: Conn, stop: Arc<AtomicBool>, lost: Arc<AtomicBool>, tx: Sender<Incoming>) {
     thread::spawn(move || {
         while !stop.load(Ordering::Relaxed) {
             match conn.try_recv() {
@@ -336,6 +351,7 @@ fn spawn_reader(conn: Conn, stop: Arc<AtomicBool>, tx: Sender<Incoming>) {
                 }
                 Err(MessageReadError::Io(e)) if is_transient(&e) => thread::sleep(POLL_SLEEP),
                 Err(MessageReadError::Io(e)) => {
+                    lost.store(true, Ordering::Relaxed);
                     let _ = tx.send(Err(e));
                     break;
                 }
@@ -368,9 +384,10 @@ impl Link {
         let stop = Arc::new(AtomicBool::new(false));
         let sequence = Arc::new(AtomicU8::new(0));
         let (tx, rx) = mpsc::channel();
-        spawn_reader(conn.clone(), stop.clone(), tx);
+        let lost = Arc::new(AtomicBool::new(false));
+        spawn_reader(conn.clone(), stop.clone(), lost.clone(), tx);
         spawn_heartbeat(conn.clone(), stop.clone(), sequence.clone());
-        Link::open(Box::new(Native { conn, rx, stop, sequence }), timeout)
+        Link::open(Box::new(Native { conn, rx, stop, lost, sequence }), timeout)
     }
 
     /// Waits on `transport` for an ArduPilot heartbeat.
@@ -429,7 +446,12 @@ impl Link {
     }
 
     fn send(&mut self, msg: &MavMessage) -> Result<()> {
-        self.transport.send(msg).map_err(Error::Send)
+        self.transport.send(msg).map_err(|e| if self.transport.lost() { Error::Disconnected } else { Error::Send(e) })
+    }
+
+    /// Whether the connection is known to be gone. Asks nothing of the vehicle.
+    pub fn is_lost(&self) -> bool {
+        self.transport.lost()
     }
 
     /// Next message from our vehicle, or `None` at `deadline`. Keeps the

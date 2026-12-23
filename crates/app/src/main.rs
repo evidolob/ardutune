@@ -144,6 +144,7 @@ fn setup<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             vehicle::connect,
             vehicle::disconnect,
             vehicle::vehicle_status,
+            vehicle::connection_lost,
             vehicle::list_vehicle_logs,
             vehicle::download_vehicle_log,
             vehicle::delete_vehicle_log,

@@ -574,10 +574,12 @@ fn analyse_connect_download_write_and_reboot() {
     assert!(back["params"].as_u64().unwrap() > 10, "{back}");
     assert_eq!(mock.state().reboots, 2);
     assert!(!call("vehicle_status", json!({})).unwrap().is_null());
+    assert_eq!(call("connection_lost", json!({})).unwrap(), json!(false));
 
     call("reboot", json!({})).unwrap();
     assert_eq!(mock.state().reboots, 3);
     assert_eq!(call("vehicle_status", json!({})).unwrap(), Value::Null);
+    assert_eq!(call("connection_lost", json!({})).unwrap(), json!(true));
 
     let _ = std::fs::remove_dir_all(&data);
 }

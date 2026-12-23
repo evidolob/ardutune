@@ -359,3 +359,31 @@ fn calibrates_the_compass() {
     assert_eq!(cal.compasses[0].status, "bad_radius");
     assert!(cal.finished() && !cal.compasses[0].ok);
 }
+
+/// An unplugged cable is a lost connection, whichever side notices first.
+#[test]
+fn an_unplugged_vehicle_is_a_lost_connection() {
+    use mavlink::dialects::ardupilotmega::{MavAutopilot, MavMessage, HEARTBEAT_DATA};
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("tcpout:{}", port.local_addr().unwrap());
+    let (unplug, unplugged) = std::sync::mpsc::channel::<()>();
+    let vehicle = std::thread::spawn(move || {
+        let (mut stream, _) = port.accept().unwrap();
+        let heartbeat = MavMessage::HEARTBEAT(HEARTBEAT_DATA { autopilot: MavAutopilot::MAV_AUTOPILOT_ARDUPILOTMEGA, ..Default::default() });
+        mavlink::write_v2_msg(&mut stream, mavlink::MavHeader { system_id: 1, component_id: 1, sequence: 0 }, &heartbeat).unwrap();
+        unplugged.recv().unwrap();
+    });
+    let mut link = Link::connect(&address, TIMEOUT).unwrap();
+    assert!(!link.is_lost());
+
+    unplug.send(()).unwrap();
+    vehicle.join().unwrap();
+    let deadline = std::time::Instant::now() + TIMEOUT;
+    while !link.is_lost() {
+        assert!(std::time::Instant::now() < deadline, "not noticed");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    for _ in 0..3 {
+        assert!(matches!(link.fetch_params(&mut |_, _| {}), Err(Error::Disconnected)));
+    }
+}

@@ -227,6 +227,18 @@ pub async fn vehicle_status<R: Runtime>(app: AppHandle<R>) -> CmdResult<Option<V
     .await
 }
 
+/// Whether the connection dropped by itself (the cable was unplugged), which
+/// also forgets it. While a task uses the link, that task reports it.
+#[tauri::command]
+pub fn connection_lost(state: tauri::State<'_, AppState>) -> bool {
+    let Ok(mut slot) = state.vehicle.try_lock() else { return false };
+    if slot.as_ref().is_some_and(|c| !c.link.is_lost()) {
+        return false;
+    }
+    *slot = None;
+    true
+}
+
 #[derive(Serialize)]
 pub struct LogView {
     id: u16,

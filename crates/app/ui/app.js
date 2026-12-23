@@ -257,7 +257,19 @@ function applyTheme() {
   else document.documentElement.dataset.theme = state.theme;
 }
 
+/** What the backends say when the drone's port is gone. */
+const LOST = "connection to the vehicle was lost";
+
+/** The link dropped (cable unplugged): back to "not connected". Unsaved edits stay for the same drone. */
+function lostVehicle() {
+  const n = state.vehicle ? new Set(pendingEdits().map((e) => e.name)).size : 0;
+  const keep = !state.modal || state.modal.stage === "done" || state.modal.stage.startsWith("fw-");
+  set({ vehicle: null, vehicleLogs: null, ...(keep ? {} : { modal: null }) });
+  toast(n ? `${t("lost-link")} ${t("lost-link-edits", { n })}` : t("lost-link"));
+}
+
 function toast(text, kind = "error") {
+  if (kind === "error" && state.vehicle && String(text).includes(LOST)) return lostVehicle();
   set({ toast: { text: String(text), kind } });
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => set({ toast: null }), kind === "error" ? 9000 : 5000);
@@ -366,6 +378,7 @@ async function connect() {
     });
     state.config = { ...state.config, view: null };
     state.gps = { ...state.gps, page: null };
+    state.serial = { ...state.serial, view: null };
     state.rc = { ...state.rc, status: null, seen: {} };
     toast(t("toast-connected", { kind: vehicle.kind, n: vehicle.params }), "info");
     refreshSummary();
@@ -409,7 +422,6 @@ async function vehicleTask(text, fn) {
     return await fn();
   } catch (e) {
     toast(e);
-    if (String(e).includes("connection to the vehicle was lost")) set({ vehicle: null });
   } finally {
     set({ vehicleBusy: null });
     hideProgress();
@@ -4266,4 +4278,11 @@ if (!WEB) {
   setInterval(() => {
     if (!state.vehicle && !state.connecting && !document.hidden) invoke("list_ports").then((ports) => JSON.stringify(ports) !== JSON.stringify(state.ports) && set({ ports }), () => {});
   }, 3000);
+  // An unplugged cable shows without anything being asked of the drone.
+  setInterval(async () => {
+    const vehicle = state.vehicle;
+    if (!vehicle || state.vehicleBusy || state.modal?.stage.startsWith("fw-")) return;
+    const lost = await invoke("connection_lost").catch(() => false);
+    if (lost && state.vehicle === vehicle && !state.vehicleBusy) lostVehicle();
+  }, 2000);
 }

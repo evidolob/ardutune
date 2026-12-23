@@ -92,6 +92,7 @@
       changes: [{ name: "SERVO_BLH_RVMASK", current: 0, value: mask, reason: "Reverse the motors (takes effect after a reboot)" }],
     };
   };
+  window.mockUnplug = () => (connected = false);
   const commands = {
     pick_file: async () => "/Users/pilot/logs/flight.bin",
     open_log: () => fixture("overview"),
@@ -113,6 +114,8 @@
     },
     disconnect: async () => (connected = false),
     vehicle_status: async () => (connected ? vehicle : null),
+    // Try it with `mockUnplug()` in the console.
+    connection_lost: async () => !connected,
     list_vehicle_logs: async () => logs,
     delete_vehicle_log: async ({ id }) => {
       await sleep(400);

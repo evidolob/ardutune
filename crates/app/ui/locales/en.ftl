@@ -1228,6 +1228,11 @@ savebar-save = Review and save…
 status-connected = Connected: { $address }
 status-parameters = { $n } parameters
 status-offline = Not connected
+lost-link = The connection to the drone was lost. Check the USB cable, then click Connect.
+lost-link-edits = { $n ->
+    [one] Your unsaved change is kept.
+    *[other] Your { $n } unsaved changes are kept.
+    }
 leave-title = You have unsaved changes
 leave-body = { $n ->
     [one] { $n } change isn't written to the drone yet. Disconnecting loses it.
