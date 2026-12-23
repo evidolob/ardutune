@@ -1273,7 +1273,7 @@ diag-title = Crash diagnosis
 ## The PIDs page
 
 nav-pids = PIDs
-pids-lead = The rate PIDs decide how firmly the drone follows the sticks and holds itself steady. Change one thing at a time in small steps, hover after each change, and check the step response from the log. On roll and pitch, I is usually kept equal to P. Hold the pointer over a value to see its parameter and usual range.
+pids-lead = The rate PIDs decide how firmly the drone follows the sticks and holds itself steady. Change one thing at a time in small steps, hover after each change, and check the step response from the log. On roll and pitch, I is usually kept equal to P. The Up and Down keys change a value by about 5%. Hold the pointer over a value to see its parameter, exact value and usual range.
 pids-reading = Reading the PIDs…
 pids-axis = Axis
 pids-rate = Rate PIDs

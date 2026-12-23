@@ -1979,9 +1979,14 @@ table.gains td {
   padding: 5px 3px;
 }
 
-@media (min-width: 1001px) {
+.configgrid.wide.pids {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+
+/* Narrower, the tables need the whole width. */
+@media (max-width: 1180px) {
   .configgrid.wide.pids {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -2003,12 +2008,20 @@ input.gain {
   box-sizing: border-box;
   width: 100%;
   min-width: 74px;
-  padding-inline: 6px 3px;
+  padding-inline: 6px;
+  font-size: 13px;
+  /* No arrows inside: WebKit always draws them, over the number. */
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+input.gain::-webkit-inner-spin-button {
+  display: none;
 }
 
 input.gain.edited {
   border-color: var(--accent);
-  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 input.gain.outside {

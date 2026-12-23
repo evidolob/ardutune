@@ -43,7 +43,7 @@
     vehicle.label = label(KAKUTE, vehicle.board);
   };
   let openPath = "";
-  const written = new Map(); // parameters written from the edits, for the PIDs page
+  const written = new Map(Object.entries({ ATC_RAT_RLL_P: 0.05429947, ATC_RAT_RLL_I: 0.05429947, ATC_RAT_RLL_D: 0.003292415, ATC_RAT_PIT_P: 0.04574812, ATC_RAT_PIT_I: 0.04574812, ATC_RAT_PIT_D: 0.002740318, ATC_RAT_YAW_P: 0.4146561, ATC_RAT_YAW_I: 0.04146561, ATC_ANG_RLL_P: 2.294861, ATC_ANG_PIT_P: 1.967563, ATC_ANG_YAW_P: 2.436852 })); // parameters written from the edits, for the PIDs page
   let planned = [];
   let logs = [
     { id: 1, size_mb: 12.4, date: null, downloaded: "/logs/2026-11-12 18:30:00.bin" },

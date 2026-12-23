@@ -1444,9 +1444,11 @@ document.addEventListener("change", (e) => {
     const value = bits ? (tgt.checked ? before | (1 << Number(tgt.dataset.bit)) : before & ~(1 << Number(tgt.dataset.bit))) : Number(tgt.value);
     const rest = dropEdits(new Set([name]));
     const staged = rest[scope].staged;
-    const same = setting?.value !== null && setting?.value !== undefined && Math.abs(value - setting.value) <= Math.abs(setting.value) * 1e-6;
+    const same = setting?.value !== null && setting?.value !== undefined && (Math.abs(value - setting.value) <= Math.abs(setting.value) * 1e-6 || (tgt.dataset.step && value === shortGain(setting.value)));
     if (!same && (bits || tgt.value !== "")) staged[name] = value;
-    set(rest);
+    // A gain: after Tab has moved on, so that the next field keeps the focus.
+    if (tgt.dataset.step) setTimeout(() => set(rest));
+    else set(rest);
   }
   if (tgt.dataset.fltmode) {
     const modes = { ...state.rc.modes, [tgt.dataset.fltmode]: tgt.value };
@@ -1512,6 +1514,12 @@ document.addEventListener("change", (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
+  if ((e.key === "ArrowUp" || e.key === "ArrowDown") && e.target.dataset.step) {
+    e.preventDefault();
+    const by = Number(e.target.dataset.step) * (e.key === "ArrowUp" ? 1 : -1);
+    e.target.value = shortGain(Math.max(0, Number(e.target.value) + by));
+    e.target.dispatchEvent(new Event("change", { bubbles: true }));
+  }
   if (e.key === "Enter" && e.target.dataset.build) saveBuild();
   if (e.key === "Enter" && e.target.id === "droneNameInline") nameDrone(state.vehicle?.uid, e.target.value);
   if (e.key === "Enter" && e.target.id === "droneName") nameDrone(state.modal?.uid, e.target.value);
@@ -2862,18 +2870,22 @@ function pidsStepCards() {
   );
 }
 
-/** A gain in a table: a number whose arrows go in small steps, about 5% of it. */
+/** A gain as shown: four digits. AutoTune saves long ones, such as 0.05429947. */
+const shortGain = (v) => Number(v.toPrecision(4));
+
+/** A gain in a table: a number the Up and Down keys change in small steps, about 5% of it. */
 function gainCell(c, label) {
   if (!c) return `<td class="muted">–</td>`;
   const staged = pendingValue(c.name);
   const value = staged ?? c.value;
-  const shown = String(Number(value.toPrecision(6)));
+  // What was typed here shows as typed.
+  const shown = c.name in state.pids.staged ? Number(value.toPrecision(6)) : shortGain(value);
   const size = Math.abs(c.value) || (c.range ? c.range[1] / 20 : 1);
   const step = Number((size / 20).toPrecision(1));
   // Only an edit: ArduPilot's own values can be outside (AutoTune sets a yaw error filter of 2 Hz).
   const outside = staged !== undefined && c.range && value !== 0 && (value < c.range[0] || value > c.range[1]);
-  const hint = [c.name, staged !== undefined ? t("pids-now", { v: fmt(c.value) }) : "", c.range ? t("params-range", { lo: fmt(c.range[0]), hi: fmt(c.range[1]) }) : ""].filter(Boolean).join(" · ");
-  return `<td><input type="number" class="gain ${staged !== undefined ? "edited" : ""} ${outside ? "outside" : ""}" step="${step}" min="${Math.min(0, value)}" data-scope="pids" data-sname="${esc(c.name)}" value="${shown}" title="${esc(hint)}" aria-label="${esc(`${label}, ${c.name}`)}"></td>`;
+  const hint = [`${c.name} = ${fmt(value)}`, staged !== undefined ? t("pids-now", { v: fmt(c.value) }) : "", c.range ? t("params-range", { lo: fmt(c.range[0]), hi: fmt(c.range[1]) }) : ""].filter(Boolean).join(" · ");
+  return `<td><input type="number" class="gain ${staged !== undefined ? "edited" : ""} ${outside ? "outside" : ""}" step="any" id="gain-${esc(c.name)}" data-step="${step}" data-scope="pids" data-sname="${esc(c.name)}" value="${shown}" title="${esc(hint)}" aria-label="${esc(`${label}, ${c.name}`)}"></td>`;
 }
 
 function pidsView() {
