@@ -724,7 +724,7 @@ fn propose<R: Runtime>(
     reasons: Vec<(String, String)>,
 ) -> Result<Value, String> {
     let label = format!("writing {title} (proposed by the AI assistant)");
-    let mut plan = block(vehicle::prepare_changes(app.clone(), source.clone(), None, Some(label), values, None))?;
+    let mut plan = block(vehicle::prepare_changes(app.clone(), source.clone(), None, Some(label), values, None, None))?;
     // The assistant's reasons, where the parameter docs gave none.
     if let Some(rows) = plan.get_mut("rows").and_then(Value::as_array_mut) {
         for row in rows {

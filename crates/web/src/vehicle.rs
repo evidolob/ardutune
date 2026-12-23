@@ -455,7 +455,9 @@ fn prepare(s: &mut Session, args: &Value, log: Option<&Loaded>) -> Result<Value,
     let source: String = arg(args, "source")?;
     let inputs: Inputs = arg::<Option<Inputs>>(args, "inputs")?.unwrap_or_default();
     let values: Option<Vec<(String, f64)>> = arg(args, "values")?;
-    let p = s.p();
+    // Edits waiting in the save bar count as written.
+    let staged: Option<Vec<(String, f64)>> = arg(args, "staged")?;
+    let p = |n: &str| staged.iter().flatten().find(|(x, _)| x == n).map(|(_, v)| *v).or_else(|| s.p()(n));
     let wanted: Vec<Wanted> = match values {
         Some(values) if source == "edits" => values
             .into_iter()
@@ -466,27 +468,26 @@ fn prepare(s: &mut Session, args: &Value, log: Option<&Loaded>) -> Result<Value,
             .collect(),
         _ if source == "initial_tune" => {
             let t = inputs.tune.ok_or_else(|| ardutune_core::t!("app-no-prop"))?;
-            reasons(tune::initial_tune_with(&p, t.prop_in, t.cells, t.chemistry, &tune::Motors { blades: t.blades, kv: t.motor_kv })?.changes)
+            reasons(tune::initial_tune_with(p, t.prop_in, t.cells, t.chemistry, &tune::Motors { blades: t.blades, kv: t.motor_kv })?.changes)
         }
-        _ if source == "rc_calibration" => reasons(rc::calibration(&p, &inputs.captured.ok_or_else(|| ardutune_core::t!("app-no-rc-cal"))?)?),
-        _ if source == "motors" => reasons(motors::check(&p, &inputs.observations.ok_or_else(|| ardutune_core::t!("app-no-motor-results"))?)?.changes),
-        _ if source == "profile" => reasons(profile::view(&p, &s.profile).changes),
-        _ if source == "battery" => reasons(battery::page(&p, &s.profile, battery::Live::default()).changes),
+        _ if source == "rc_calibration" => reasons(rc::calibration(p, &inputs.captured.ok_or_else(|| ardutune_core::t!("app-no-rc-cal"))?)?),
+        _ if source == "motors" => reasons(motors::check(p, &inputs.observations.ok_or_else(|| ardutune_core::t!("app-no-motor-results"))?)?.changes),
+        _ if source == "profile" => reasons(profile::view(p, &s.profile).changes),
+        _ if source == "battery" => reasons(battery::page(p, &s.profile, battery::Live::default()).changes),
         _ if source == "battery_volts" || source == "battery_current" => {
             let (read, measured) = inputs.readings.ok_or_else(|| ardutune_core::t!("app-no-readings"))?;
             let ch =
-                if source == "battery_volts" { battery::voltage_calibration(&p, read, measured)? } else { battery::current_calibration(&p, read, measured)? };
+                if source == "battery_volts" { battery::voltage_calibration(p, read, measured)? } else { battery::current_calibration(p, read, measured)? };
             reasons(vec![ch])
         }
         _ => {
             let ctx = sources::Context { last_arming: s.last_arming.as_ref(), last_gps: s.last_gps.as_ref() };
-            match sources::from_params(&p, &source, &ctx) {
+            match sources::from_params(p, &source, &ctx) {
                 Some(r) => r?,
                 None => log_source(&p, &source, log)?,
             }
         }
     };
-    drop(p);
     let pairs: Vec<(String, f64)> = wanted.iter().map(|(n, v, _)| (n.clone(), *v)).collect();
     let pl = plan(&s.params, &pairs);
     let rows: Vec<Value> = pl
@@ -494,10 +495,12 @@ fn prepare(s: &mut Session, args: &Value, log: Option<&Loaded>) -> Result<Value,
         .iter()
         .map(|ch| {
             let reason = wanted.iter().find(|(n, ..)| *n == ch.name).and_then(|(.., r)| r.clone());
-            json!({ "name": ch.name, "current": ch.current.value as f64, "value": ch.value, "reason": reason })
+            json!({ "name": ch.name, "current": ch.current.value as f64, "value": ch.value, "reason": reason, "reboot": paramdoc::doc(&ch.name).is_some_and(|d| d.reboot) })
         })
         .collect();
-    s.pending = Some(pairs);
+    if staged.is_none() {
+        s.pending = Some(pairs);
+    }
     Ok(json!({ "rows": rows, "unchanged": pl.unchanged, "unknown": pl.unknown, "skipped": [], "armed": s.link.vehicle().armed, "warning": Value::Null }))
 }
 

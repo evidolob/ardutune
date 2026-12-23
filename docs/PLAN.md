@@ -798,7 +798,7 @@ buttons, placed differently from page to page.
      - Explanations behind "?", and a status bar with the connection.
      - Left for Live status: battery, sensor icons, CPU load, link traffic
        and the message log.
-  3. The pages, one at a time, into panels and onto the shared save bar.
+  3. Done: the pages, one at a time, into panels and onto the shared save bar.
      - Done: Logs. One list (this computer and the drone's SD card), a
        flight with Summary, Noise, Filters, Step response and Crash,
        suggestions into the save bar, a warning when another drone flew it.
@@ -808,7 +808,14 @@ buttons, placed differently from page to page.
        filters and stick feel, next to the step response and suggestions of
        the newest flight. A parameter has one waiting edit, shown on every
        page that has it.
-     - Next: the setup pages.
+     - Done: the setup pages. Their suggestions, ports and switches wait in
+       the save bar like any edit, and later choices build on the waiting
+       ones: a port freed there can take the receiver. A port or channel
+       shows what it will do, with Undo. Saving reloads the page in view, and
+       the guided setup moves on once nothing is unsaved. Written at once,
+       after a review, because a measurement or a retest goes with them:
+       motor test fixes, radio and battery calibration, the logging switch,
+       backups.
   4. The setup page with the live attitude, together with Live status.
 - **Do it before** the Android phone layout and Live status's own screens,
   so they are built once on the new frame.

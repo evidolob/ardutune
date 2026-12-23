@@ -221,7 +221,7 @@ const state = {
   theme: ["light", "dark"].includes(safeGet("ardutune.theme")) ? safeGet("ardutune.theme") : "system",
   help: false, // the page's explanation is open
   logsView: null, // where the Logs tab goes back to
-  logEdits: {}, // suggestions from logs waiting in the save bar: group → { source, values, reasons }
+  proposed: {}, // suggested changes waiting in the save bar: group → { source, view, title, values, reasons, reboot }
   showChecks: false, // the recording checks on a flight's Summary
   lastUid: null, // the drone last connected: unsaved edits survive a lost link to it
   version: null, // ArduTune's own
@@ -497,7 +497,7 @@ async function detectSwitch() {
   set({ modal: { ...m, stage: "switchListening", error: null } });
   try {
     const ch = await invoke("detect_switch", { listenS: 6, option: m.option });
-    writeChanges(`switch:${ch}:${m.option}`, `GPS off switch on channel ${ch}`);
+    await stageChanges(`switch:${ch}:${m.option}`, { title: t("rc-gps-off") });
   } catch (e) {
     set({ modal: { ...m, stage: "switchLearn", error: String(e) } });
   }
@@ -783,7 +783,7 @@ async function reboot() {
 
 /** The value waiting to be written for a parameter, from whichever page it was edited on. */
 function pendingValue(name) {
-  const at = [state.staged, state.pids.staged, state.config.staged, state.gps.staged, state.rc.modes, ...Object.values(state.logEdits).map((e) => e.values)].find((e) => name in e);
+  const at = [state.staged, state.pids.staged, state.config.staged, state.gps.staged, state.rc.modes, ...Object.values(state.proposed).map((e) => e.values)].find((e) => name in e);
   return at ? Number(at[name]) : undefined;
 }
 
@@ -794,7 +794,7 @@ function pendingEdits() {
   const table = new Map((state.ptable?.rows ?? []).map((r) => [r.name, r]));
   const from = (view, edits, reboot) => Object.entries(edits).map(([name, value]) => ({ view, name, value: Number(value), reboot: reboot(name) }));
   return [
-    ...Object.entries(state.logEdits).flatMap(([group, e]) => from(LOG_EDIT_VIEWS[group], e.values, (n) => !!table.get(n)?.doc?.reboot)),
+    ...Object.entries(state.proposed).flatMap(([, e]) => from(e.view, e.values, (n) => e.reboot.includes(n))),
     ...from("config", state.config.staged, (n) => config.has(n)),
     ...from("rc", state.rc.modes, () => false),
     ...from("pids", state.pids.staged, (n) => pids.has(n)),
@@ -808,7 +808,7 @@ function dropEdits(names = null) {
   const keep = (edits) => (names ? Object.fromEntries(Object.entries(edits).filter(([n]) => !names.has(n))) : {});
   return {
     staged: keep(state.staged),
-    logEdits: Object.fromEntries(Object.entries(state.logEdits).map(([g, e]) => [g, { ...e, values: keep(e.values) }]).filter(([, e]) => Object.keys(e.values).length)),
+    proposed: Object.fromEntries(Object.entries(state.proposed).map(([g, e]) => [g, { ...e, values: keep(e.values) }]).filter(([, e]) => Object.keys(e.values).length)),
     config: { ...state.config, staged: keep(state.config.staged) },
     pids: { ...state.pids, staged: keep(state.pids.staged) },
     gps: { ...state.gps, staged: keep(state.gps.staged) },
@@ -829,7 +829,7 @@ async function writeValues(title, values) {
   try {
     const plan = await invoke("prepare_changes", { source: "edits", label: `writing ${title}`, values });
     // Suggestions from a log say why.
-    const why = Object.assign({}, ...Object.values(state.logEdits).map((e) => e.reasons));
+    const why = Object.assign({}, ...Object.values(state.proposed).map((e) => e.reasons));
     plan.rows = plan.rows.map((x) => ({ ...x, reason: x.reason ?? why[x.name] ?? null }));
     set({ modal: { stage: "confirm", title, source: "edits", plan, selected: new Set(plan.rows.map((r) => r.name)) } });
   } catch (e) {
@@ -978,7 +978,7 @@ async function detectRcSwitch() {
   set({ modal: { ...m, stage: "rcListening", error: null } });
   try {
     const ch = await invoke("detect_switch", { listenS: 6, option: m.option[0] });
-    writeChanges(`switch:${ch}:${m.option[0]}`, `"${m.option[1]}" on channel ${ch}`);
+    stageChanges(`switch:${ch}:${m.option[0]}`, { title: m.option[1] });
   } catch (e) {
     set({ modal: { ...m, stage: "rcAssign", error: String(e) } });
   }
@@ -1024,14 +1024,14 @@ async function detectKnob() {
 
 function writeKnob() {
   const m = state.modal;
-  const name = state.rc.choices?.options.find(([v]) => v === Number(m.func))?.[1] ?? "function";
-  if (m.func === "219") writeChanges(`knob:${m.ch}:${m.tune}:${Number(m.min)}:${Number(m.max)}`, `tuning knob on channel ${m.ch}`);
-  else writeChanges(`switch:${m.ch}:${m.func}`, `"${name}" on channel ${m.ch}`);
+  const named = (list, v) => list?.find(([x]) => x === Number(v))?.[1] ?? "";
+  if (m.func === "219") stageChanges(`knob:${m.ch}:${m.tune}:${Number(m.min)}:${Number(m.max)}`, { title: named(state.rc.choices?.tune, m.tune) });
+  else stageChanges(`switch:${m.ch}:${m.func}`, { title: named(state.rc.choices?.options, m.func) });
 }
 
 function writeSplit() {
   const m = state.modal;
-  writeChanges(`split:${m.a}:${m.up}:${m.b}:${m.down}`, `two functions on switch ${m.sw}`);
+  stageChanges(`split:${m.a}:${m.up}:${m.b}:${m.down}`, { title: t("rc-split") });
 }
 
 function finishRcCalibration() {
@@ -1064,12 +1064,20 @@ async function confirmWrite(backup) {
   try {
     const result = await invoke("apply_changes", { names: [...m.selected], backup });
     const written = new Set(result.results.filter((x) => !x.error).map((x) => x.name));
-    set({ ...(m.source === "edits" ? dropEdits(written) : {}), modal: { ...m, stage: "done", result }, backups: null, setup: state.view === "setup" ? state.setup : null });
+    set({ ...(m.source === "edits" ? dropEdits(written) : {}), modal: { ...m, stage: "done", result }, backups: null });
+    // Every page works from the parameters: the one in view reads them again now, the others when they are opened.
+    const stale = (view, patch) => state.view !== view && set(patch);
+    stale("setup", { setup: null });
+    stale("prearm", { arming: null });
+    stale("allparams", { ptable: null });
+    stale("motors", { motors: { ...state.motors, layout: null } });
     if (state.view === "config") loadConfig();
     if (state.view === "pids") loadPids();
     if (state.view === "allparams") loadParams();
     if (state.view === "setup") setupGuide();
-    if (state.view === "tune") set({ tune: { ...state.tune, result: null } });
+    set({ tune: { ...state.tune, result: null } });
+    if (state.view === "autotune") loadAutotune();
+    if (state.view === "prearm") armingCheck();
     if (state.view === "motors") {
       set({ motors: { ...state.motors, layout: null } });
       loadMotors();
@@ -1216,11 +1224,11 @@ const actions = {
   rcAssignChannel: (d) => {
     const m = state.modal;
     const ch = Number(d.ch ?? document.getElementById("rcch")?.value);
-    if (ch) writeChanges(`switch:${ch}:${m.option[0]}`, `"${m.option[1]}" on channel ${ch}`);
+    if (ch) stageChanges(`switch:${ch}:${m.option[0]}`, { title: m.option[1] });
   },
   detectRcSwitch,
-  rcRemove: (d) => writeChanges(`switch:${d.ch}:0`, `removing "${d.role}" from channel ${d.ch}`),
-  rcReverse: (d) => writeValues(`channel ${d.ch} ${d.rev === "true" ? "normal" : "reversed"}`, [[`RC${d.ch}_REVERSED`, d.rev === "true" ? 0 : 1]]),
+  rcRemove: (d) => stageChanges(`switch:${d.ch}:0`, { title: t("rc-no-function") }),
+  rcReverse: (d) => stageChanges("edits", { group: `reverse:${d.ch}`, title: t(d.rev === "true" ? "rc-not-reversed" : "rc-reversed"), values: [[`RC${d.ch}_REVERSED`, d.rev === "true" ? 0 : 1]] }),
   rcShowAll: () => set({ rc: { ...state.rc, showAll: !state.rc.showAll } }),
   portEdit: (d) => {
     const p = state.serial.view?.ports.find((x) => x.n === Number(d.n));
@@ -1230,12 +1238,16 @@ const actions = {
   portSetup: (d) => {
     const n = Number(d.n ?? document.getElementById("portn")?.value);
     const name = state.serial.view?.setups.find((s) => s.id === d.setup)?.name ?? d.setup;
-    writeChanges(`serial:${n}:${d.setup}`, `SERIAL${n}: ${name.toLowerCase()}`);
+    stageChanges(`serial:${n}:${d.setup}`, { title: name });
   },
   portCustom: () => set({ modal: { ...state.modal, custom: true } }),
   portWriteCustom: () => {
     const m = state.modal;
-    writeValues(`SERIAL${m.n} settings`, [[`SERIAL${m.n}_PROTOCOL`, Number(m.protocol)], [`SERIAL${m.n}_BAUD`, Number(m.baud)], [`SERIAL${m.n}_OPTIONS`, Number(m.options)]]);
+    stageChanges("edits", {
+      group: `serial:${m.n}`,
+      title: state.serial.view?.protocols.find(([x]) => x === Number(m.protocol))?.[1] ?? "",
+      values: [[`SERIAL${m.n}_PROTOCOL`, Number(m.protocol)], [`SERIAL${m.n}_BAUD`, Number(m.baud)], [`SERIAL${m.n}_OPTIONS`, Number(m.options)]],
+    });
   },
   goPorts: () => go("ports"),
   gpsSettings: () => set({ gps: { ...state.gps, showSettings: !state.gps.showSettings } }),
@@ -1349,7 +1361,6 @@ const actions = {
     if (state.build.draft) state.build.draft.weight_g = String(Math.round(weightTotal()));
     set({ build: { ...state.build, showCalc: false } });
   },
-  writeTune: () => writeChanges("initial_tune", t("tune-title", { prop: fmt(state.tune.result.prop_in) }), null, { tune: tuneInput() }),
   loadParams,
   loadFirmware,
   checkReleases,
@@ -1362,7 +1373,11 @@ const actions = {
   unstageParam: (d) => set(dropEdits(new Set([d.name]))),
   openFlightPids: (d) => openLog(d.path, "pids"),
   discardEdits: () => set(dropEdits()),
-  useSuggestion: (d) => useSuggestion(d.source),
+  stage: (d) => stageChanges(d.source, d.source === "initial_tune" ? { inputs: { tune: tuneInput() } } : {}),
+  unstage: (d) => {
+    const { [d.group]: _, ...proposed } = state.proposed;
+    set({ proposed });
+  },
   toggleChecks: () => set({ showChecks: !state.showChecks }),
   refreshLogs: () => {
     refreshHistory();
@@ -1707,36 +1722,67 @@ function statusBar() {
 
 /** Where each kind of suggestion from a log shows. */
 const LOG_EDIT_VIEWS = { readiness: "overview", filters: "filters", pid: "pid", pid_autotune: "pid" };
-/** The two filter options replace each other; the rest stand on their own. */
-const editGroup = (source) => (source === "filters_quieter" ? "filters" : source);
+/** What a newer choice replaces: the other filter option, a port's or a switch's earlier setup. */
+const editGroup = (source) => (source === "filters_quieter" ? "filters" : (/^(serial|switch|knob):\d+/.exec(source)?.[0].replace("knob", "switch") ?? source));
 
-/** Puts a log's suggestion into the save bar, compared with what the drone has now. */
-async function useSuggestion(source) {
+/**
+ * Works out a suggested change and puts it into the save bar, compared with what the drone has now.
+ * The other waiting edits count as written: a port freed there can take the receiver.
+ */
+async function stageChanges(source, { title = null, values = null, inputs = null, group = editGroup(source), view = LOG_EDIT_VIEWS[source] ?? state.view } = {}) {
   if (!state.vehicle) {
     if (WEB) return toast(t("toast-connect-first"), "info");
     return set({ modal: { stage: "connect", title: t("logs-use-connect-title") } });
   }
+  set({ modal: null });
+  const { [group]: _, ...others } = state.proposed;
+  const before = state.proposed;
+  state.proposed = others;
+  const staged = pendingEdits().map((e) => [e.name, e.value]);
+  state.proposed = before;
   try {
-    const { rows } = await invoke("prepare_changes", { source });
-    if (!rows.length) return toast(t("logs-already-set"), "info");
-    const group = editGroup(source);
-    const names = new Set(rows.map((x) => x.name));
-    // The same parameter edited elsewhere: the last choice counts.
-    const rest = dropEdits(names);
-    const { [group]: _, ...others } = rest.logEdits;
-    set({ ...rest, logEdits: { ...others, [group]: { source, values: Object.fromEntries(rows.map((x) => [x.name, x.value])), reasons: Object.fromEntries(rows.map((x) => [x.name, x.reason])) } } });
-    toast(t("logs-in-savebar", { n: rows.length }), "info");
+    const { rows, unchanged } = await invoke("prepare_changes", { source, values, inputs, staged });
+    const { [group]: replaced, ...rest } = state.proposed;
+    state.proposed = rest;
+    // The same parameter edited elsewhere: the last choice counts, also when it is what the drone has.
+    const names = new Set([...rows.map((x) => x.name), ...unchanged]);
+    const undone = replaced || staged.some(([n]) => names.has(n));
+    const kept = dropEdits(names);
+    if (rows.length) {
+      const by = (field) => Object.fromEntries(rows.map((x) => [x.name, x[field]]));
+      kept.proposed[group] = { source, view, title, values: by("value"), reasons: by("reason"), reboot: rows.filter((x) => x.reboot).map((x) => x.name) };
+    }
+    set(kept);
+    toast(rows.length ? t("logs-in-savebar", { n: rows.length }) : t(undone ? "stage-back" : "logs-already-set"), "info");
   } catch (e) {
     toast(e);
   }
 }
 
-function suggestionButton(source, primary = true) {
-  const waiting = state.vehicle && state.logEdits[editGroup(source)]?.source === source;
+/** Whether every one of these changes already waits in the save bar. */
+const isWaiting = (changes) =>
+  changes.length > 0 &&
+  changes.every((c) => {
+    const v = pendingValue(c.name);
+    return v !== undefined && Math.abs(v - c.value) <= Math.abs(c.value) * 1e-6;
+  });
+
+/** Puts suggested changes into the save bar, or says they are there. */
+function stageButton(source, { changes = null, label = t("logs-use"), primary = true } = {}) {
+  const waiting = state.vehicle && (changes ? isWaiting(changes) : state.proposed[editGroup(source)]?.source === source);
   return waiting
     ? `<button class="btn" disabled>✓ ${esc(t("logs-waiting"))}</button>`
-    : `<button class="btn ${primary ? "primary" : ""}" data-action="useSuggestion" data-source="${source}" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("logs-use"))}</button>`;
+    : `<button class="btn ${primary ? "primary" : ""}" data-action="stage" data-source="${esc(source)}" ${state.vehicleBusy ? "disabled" : ""}>${esc(label)}</button>`;
 }
+
+/** What a port or a channel will do once saved, by its parameters, with a way back. */
+function waitingNote(...names) {
+  const [group, e] = Object.entries(state.proposed).find(([, x]) => names.some((n) => n in x.values)) ?? [];
+  return e ? `<div class="waiting">${e.title ? `→ <b>${esc(e.title)}</b> ` : ""}${chip("warn", t("stage-unsaved"))} <button class="link" data-action="unstage" data-group="${esc(group)}">${esc(t("params-undo"))}</button></div>` : "";
+}
+
+/** Two columns of panels; one when there is nothing for the second. */
+const panels = (left, right) => (right ? `<div class="configgrid wide"><div>${left}</div><div>${right}</div></div>` : left);
 
 /** Pages whose line under the title says something about what's open, not what the page is for. */
 const KEEP_LEAD = new Set(["welcome", "connection", "noise", "pid", "filters"]);
@@ -1815,10 +1861,10 @@ function nextSteps() {
   if (report("diagnose")?.incidents.length) return [`${esc(t("next-crash"))} ${page("diagnose")}`];
   const r = state.log.readiness;
   const steps = [];
-  if (r.recommended_params.length) steps.push(`${esc(t("next-recording"))}<div class="actions">${suggestionButton("readiness")}</div>`);
+  if (r.recommended_params.length) steps.push(`${esc(t("next-recording"))}<div class="actions">${stageButton("readiness")}</div>`);
   const [filters, pid] = [report("filters"), report("pid")];
   const gains = pid && (pid.suggestions.length || pid.autotune.length);
-  if (filters?.recommended) steps.push(`${esc(t("next-filters"))} ${page("filters")}<div class="actions">${suggestionButton("filters")}</div>`);
+  if (filters?.recommended) steps.push(`${esc(t("next-filters"))} ${page("filters")}<div class="actions">${stageButton("filters")}</div>`);
   if (gains) steps.push(`${esc(t(filters?.recommended ? "next-pid-later" : "next-pid"))} ${page("pid")}`);
   if (steps.length) steps.push(esc(t("next-fly")));
   return steps;
@@ -1884,7 +1930,7 @@ function recommendations(r) {
     ${r.recommended_params
       .map((p) => `<tr><td class="mono">${esc(p.name)}</td><td class="num">${p.current === null ? "–" : fmt(p.current)}</td><td class="num new">${fmt(p.value)}</td><td>${esc(p.reason)}</td></tr>`)
       .join("")}</table>
-    <div class="actions">${suggestionButton("readiness")}
+    <div class="actions">${stageButton("readiness")}
     <span class="hint">${esc(t("ov-checked-again"))}</span></div>
   </div>`;
 }
@@ -1985,11 +2031,11 @@ function noiseView(r, svg) {
 }
 
 function changesTable(changes, reasons = false) {
-  return `<table class="changes"><tr><th>${esc(t("col-parameter"))}</th><th class="num">${esc(t("col-current"))}</th><th></th><th class="num">${esc(t("col-proposed"))}</th>${reasons ? `<th>${esc(t("col-why"))}</th>` : ""}</tr>
+  return `<table class="changes"><tr><th>${esc(t("col-parameter"))}</th><th class="num">${esc(t("col-current"))}</th><th></th><th class="num">${esc(t("col-proposed"))}</th></tr>
     ${changes
       .map(
         (c) =>
-          `<tr><td class="mono">${esc(c.name)}</td><td class="num">${c.current === null ? esc(t("unset")) : fmt(c.current)}</td><td class="arrow">→</td><td class="num new">${fmt(c.value)}</td>${reasons ? `<td>${esc(c.reason)}</td>` : ""}</tr>`,
+          `<tr><td><span class="mono">${esc(c.name)}</span>${reasons && c.reason ? `<div class="muted">${esc(c.reason)}</div>` : ""}</td><td class="num">${c.current === null ? esc(t("unset")) : fmt(c.current)}</td><td class="arrow">→</td><td class="num new">${fmt(c.value)}</td></tr>`,
       )
       .join("")}</table>`;
 }
@@ -1999,7 +2045,7 @@ function filtersView(r, svg) {
   const row = (label, e, tag = "") => (e ? `<tr><td><b>${esc(label)}</b> ${tag}</td>${cells(e)}</tr>` : "");
   const n = r.frontier.length;
   const picks = [...new Set([0, 1, 2, 3, 4, 5].map((i) => Math.round((i * (n - 1)) / 5)))].filter((i) => n > 2 && i < n);
-  const use = (source, primary) => `<div class="actions">${suggestionButton(source, primary)}</div>`;
+  const use = (source, primary) => `<div class="actions">${stageButton(source, { primary: primary })}</div>`;
   return `
     <h1>${esc(t("filters-title"))}</h1>
     <p class="lead">${esc(t("filters-lead", { hz: num(r.lag_ref_hz) }))}</p>
@@ -2068,7 +2114,7 @@ function pidView(r, svg) {
     ${
       r.suggestions.length
         ? `<div class="card"><h2>${esc(t("suggested-changes"))}</h2>${changesTable(r.suggestions, true)}
-        <div class="actions">${suggestionButton("pid")}
+        <div class="actions">${stageButton("pid")}
         ${state.vehicle ? `<button class="btn" data-action="go" data-view="pids">${esc(t("pids-edit"))}</button>` : ""}
         <span class="hint">${esc(t("pid-small-steps"))}</span></div></div>`
         : ""
@@ -2076,7 +2122,7 @@ function pidView(r, svg) {
     ${
       r.autotune.length
         ? `<div class="card"><h2>${esc(t("pid-autotune-unsaved"))}</h2>${changesTable(r.autotune, true)}
-        <div class="actions">${suggestionButton("pid_autotune", false)}</div></div>`
+        <div class="actions">${stageButton("pid_autotune", { primary: false })}</div></div>`
         : ""
     }
     ${r.notes.length ? `<div class="card"><h2>${esc(t("notes"))}</h2>${list(r.notes)}</div>` : ""}
@@ -2509,7 +2555,7 @@ function setupOverviewBody(head) {
   return `${head}
     <div class="stats">${counts.map(([st, n]) => stat(st === "fail" ? t("setup-count-fix") : st === "warn" ? t("setup-count-check") : t("setup-count-ok"), n)).join("")}</div>
     ${state.vehicleBusy ? busy(state.vehicleBusy) : ""}
-    ${g.steps
+    <div class="cardcols">${g.steps
       .map(
         (st, i) => `<div class="card">
         <h2>${i + 1}. ${esc(st.title)} ${chip(st.status, label[st.status])}</h2>
@@ -2520,12 +2566,12 @@ function setupOverviewBody(head) {
         ${
           st.changes.length
             ? `<h2 style="margin-top:14px">${esc(t("suggested-changes"))}</h2>${changesTable(st.changes, true)}
-              <div class="actions"><button class="btn primary" data-action="write" data-source="setup:${esc(st.id)}" data-title="${esc(t("setup-step-settings", { step: st.title }))}" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("write-to-vehicle"))}</button></div>`
+              <div class="actions">${stageButton(`setup:${st.id}`, { changes: st.changes })}</div>`
             : ""
         }
       </div>`,
       )
-      .join("")}
+      .join("")}</div>
     ${again}`;
 }
 
@@ -2547,7 +2593,7 @@ function rcSeen(ch) {
 /** A channel that moved since the page opened, or already does something. */
 function rcUsed(c) {
   const s = rcSeen(c.ch);
-  return c.kind !== "free" || s.hi - s.lo >= 100;
+  return c.kind !== "free" || s.hi - s.lo >= 100 || pendingValue(`RC${c.ch}_OPTION`) !== undefined;
 }
 
 /** A knob or slider: it rests at many values, not just a switch's two or three. */
@@ -2593,10 +2639,11 @@ function sticksCard(v) {
   const rightG = mode1 ? gimbal("gr", stickAxis(roll), thrUp, roll, thr) : gimbal("gr", stickAxis(roll), pitchUp, roll, pitch);
   const rows = [roll, pitch, thr, yaw]
     .filter(Boolean)
-    .map(
-      (c) => `<tr><td class="muted">CH ${c.ch}</td><td>${esc(stickRole(c.role))}${c.reversed ? ` <span class="muted">· ${esc(t("rc-reversed"))}</span>` : ""}</td><td class="num mono">${c.value ? `${c.value} µs` : "–"}</td>
-        <td class="num"><button class="btn small" data-action="rcReverse" data-ch="${c.ch}" data-rev="${c.reversed}">${esc(t(c.reversed ? "rc-unreverse" : "rc-reverse"))}</button></td></tr>`,
-    )
+    .map((c) => {
+      const waiting = waitingNote(`RC${c.ch}_REVERSED`);
+      return `<tr><td class="muted">CH ${c.ch}</td><td>${esc(stickRole(c.role))}${c.reversed ? ` <span class="muted">· ${esc(t("rc-reversed"))}</span>` : ""}${waiting}</td><td class="num mono">${c.value ? `${c.value} µs` : "–"}</td>
+        <td class="num">${waiting ? "" : `<button class="btn small" data-action="rcReverse" data-ch="${c.ch}" data-rev="${c.reversed}">${esc(t(c.reversed ? "rc-unreverse" : "rc-reverse"))}</button>`}</td></tr>`;
+    })
     .join("");
   return `<div class="card">
     <h2>${esc(t("rc-sticks"))} <span class="seg">${[2, 1].map((n) => `<button class="${(state.rc.stickMode ?? 2) === n ? "on" : ""}" data-action="rcStickMode" data-mode="${n}">${esc(t("rc-mode-n", { n }))}</button>`).join("")}</span></h2>
@@ -2647,7 +2694,7 @@ function otherRow(c) {
     <div class="rcch">CH ${c.ch}</div>
     ${indicator}
     <div class="rcval">${c.value ? `${c.value} µs` : "–"}</div>
-    <div class="rcrole">${role}</div>
+    <div class="rcrole">${role}${waitingNote(`RC${c.ch}_OPTION`)}</div>
     <div class="rcact">${actions}</div>
   </div>`;
 }
@@ -2678,7 +2725,7 @@ function autotuneView() {
   const checks = v.checks
     .map((c) => {
       const btns = [
-        c.changes.length ? `<button class="btn primary" data-action="write" data-source="autotune:${c.id}:${pr}" data-title="${esc(c.title.toLowerCase())}" ${busyOff}>${esc(t("fix-it"))}</button>` : "",
+        c.changes.length ? stageButton(`autotune:${c.id}:${pr}`, { changes: c.changes, label: t("fix-it") }) : "",
         c.switch ? switchBtn(c.switch, t("at-put-on-switch")) : "",
         c.view ? `<button class="btn" data-action="go" data-view="${c.view}">${esc(t("open-page", { page: navLabel(c.view) }))}</button>` : "",
       ].join("");
@@ -2708,7 +2755,7 @@ function autotuneView() {
     <p class="muted">${esc(v.recommended_note)}</p>
     ${
       v.recommended.length
-        ? `${changesTable(v.recommended, true)}<div class="actions"><button class="btn primary" data-action="write" data-source="autotune:recommended:${pr}" data-title="${esc(t("at-settings-title"))}" ${busyOff}>${esc(t("write"))}</button></div>`
+        ? `${changesTable(v.recommended, true)}<div class="actions">${stageButton(`autotune:recommended:${pr}`, { changes: v.recommended })}</div>`
         : v.prop_in
           ? `<p>${chip("pass", t("at-set"))} ${esc(t("at-already"))}</p>`
           : ""
@@ -2724,11 +2771,11 @@ function autotuneView() {
   const quikBody = {
     builtin: `<p>${q.enabled ? chip("pass", t("at-on")) : chip("info", t("at-off"))} ${esc(t("at-quik-builtin"))}${q.channel ? " " + esc(t("at-quik-channel", { ch: q.channel })) : ""}</p>
       ${q.changes.length ? `${changesTable(q.changes, true)}` : ""}
-      <div class="actions">${q.changes.length ? `<button class="btn primary" data-action="write" data-source="autotune:quiktune:${pr}" data-title="QuikTune" ${busyOff}>${esc(t("at-quik-turn-on"))}</button>` : ""}${q.channel ? "" : switchBtn(q.function, t("at-quik-switch"))}</div>
+      <div class="actions">${q.changes.length ? stageButton(`autotune:quiktune:${pr}`, { changes: q.changes, label: t("at-quik-turn-on") }) : ""}${q.channel ? "" : switchBtn(q.function, t("at-quik-switch"))}</div>
       ${quikFly}`,
     script: `<p>${t("at-quik-script-html", repo)}</p>`,
     scripting_off: `<p>${t("at-quik-scripting-off-html", repo)}</p>
-      ${changesTable(q.changes, true)}<div class="actions"><button class="btn" data-action="write" data-source="autotune:quiktune:${pr}" data-title="${esc(t("at-lua-title"))}" ${busyOff}>${esc(t("at-scripting-on"))}</button></div>`,
+      ${changesTable(q.changes, true)}<div class="actions">${stageButton(`autotune:quiktune:${pr}`, { changes: q.changes, label: t("at-scripting-on"), primary: false })}</div>`,
     unsupported: `<p class="muted">${esc(t("at-quik-unsupported"))}</p>`,
   }[q.availability];
   const quik = `<div class="card"><h2>QuikTune ${chip("info", t("at-optional"))}</h2>
@@ -2748,7 +2795,7 @@ function autotuneView() {
     ${
       v.after.length
         ? `<h3>${esc(t("at-optional-after"))}</h3><p class="muted">${esc(t("at-optional-after-why"))}</p>${changesTable(v.after, true)}
-          <div class="actions"><button class="btn" data-action="write" data-source="autotune:after:${pr}" data-title="${esc(t("at-after-title"))}" ${busyOff}>${esc(t("write"))}</button></div>`
+          <div class="actions">${stageButton(`autotune:after:${pr}`, { changes: v.after, primary: false })}</div>`
         : ""
     }
   </div>`;
@@ -2860,7 +2907,7 @@ function pidsStepCards() {
       return `<li><b>${esc(name)}</b> ${x.step ? chip(over > 25 ? "fail" : over > 15 ? "warn" : "pass", t("pid-overshoot-chip", { v: num(over) })) : `<span class="muted">${esc(t("pid-not-enough"))}</span>`} ${x.includes_autotune ? chip("warn", t("pid-includes-autotune")) : ""}</li>`;
     })
     .join("");
-  const suggested = (rows, source, primary) => (rows.length ? `<ul class="plain axislist">${rows.map((x) => `<li><span class="mono">${esc(x.name)}</span> ${fmt(x.current)} → <b>${fmt(x.value)}</b><div class="muted">${esc(x.reason)}</div></li>`).join("")}</ul><div class="actions">${suggestionButton(source, primary)}</div>` : "");
+  const suggested = (rows, source, primary) => (rows.length ? `<ul class="plain axislist">${rows.map((x) => `<li><span class="mono">${esc(x.name)}</span> ${fmt(x.current)} → <b>${fmt(x.value)}</b><div class="muted">${esc(x.reason)}</div></li>`).join("")}</ul><div class="actions">${stageButton(source, { primary: primary })}</div>` : "");
   const changed = gainsChanged(r);
   return (
     card(title, `${changed ? `<div class="banner info">${esc(t("pids-changed-since"))}</div>` : ""}
@@ -3002,9 +3049,10 @@ function portsView() {
           : `${esc(setupName(p.setup) && p.setup !== "off" ? setupName(p.setup) : p.protocol_name)}${p.setup && setupName(p.setup) !== p.protocol_name && p.setup !== "off" ? ` <span class="muted">· ${esc(p.protocol_name)}</span>` : ""}`;
       const opts = p.options.length ? ` <span class="muted">· ${esc(p.options.join(", "))}</span>` : "";
       const live = p.live ? esc(p.live) : p.rx_bps === null ? "" : `<span class="muted">${esc(t("ports-quiet"))}</span>`;
-      return `<tr class="${p.protocol === -1 ? "dim" : ""}">
+      const waiting = waitingNote(...["PROTOCOL", "BAUD", "OPTIONS"].map((x) => `SERIAL${p.n}_${x}`));
+      return `<tr class="${p.protocol === -1 && !waiting ? "dim" : ""}">
         <td><b>SERIAL${p.n}</b>${p.hw ? ` <span class="muted">${esc(p.usb ? "USB" : p.hw)}</span>` : ""}</td>
-        <td>${what}${opts}</td>
+        <td>${what}${opts}${waiting}</td>
         <td class="muted">${p.usb || p.protocol === -1 ? "" : esc(p.baud_name ?? "")}</td>
         <td>${live}</td>
         <td class="num">${p.usb ? "" : `<button class="btn small" data-action="portEdit" data-n="${p.n}">${esc(t("change"))}</button>`}</td>
@@ -3088,7 +3136,7 @@ function gpsView(embedded = false) {
       const off = c.changes.some((x) => /GPS\d?_TYPE2?$/.test(x.name) && x.value === 0);
       const buttons = [
         c.changes.length
-          ? `<button class="btn ${c.status === "fail" ? "primary" : ""}" data-action="write" data-source="gps:${i}" data-title="${esc(t("gps-fix-title", { n: c.changes.length }))}" ${state.vehicleBusy ? "disabled" : ""}>${esc(t(off ? "gps-turn-off" : "fix-it"))}</button>`
+          ? stageButton(`gps:${i}`, { changes: c.changes, label: t(off ? "gps-turn-off" : "fix-it"), primary: c.status === "fail" })
           : "",
         c.gps_switch ? `<button class="btn" data-action="askGpsSwitch" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("gps-put-on-switch"))}</button>` : "",
         c.accept_position ? `<button class="btn" data-action="gpsAccept">${esc(t("gps-really-here"))}</button>` : "",
@@ -3545,7 +3593,7 @@ function buildView() {
     ? `<div class="card"><h2>${esc(t("build-mismatch"))}</h2>
         <p class="muted">${esc(t("build-mismatch-hint"))}</p>
         ${changesTable(v.changes, true)}
-        <div class="actions"><button class="btn primary" data-action="write" data-source="profile" data-title="${esc(t("build-mismatch-title"))}" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("write-to-vehicle"))}</button></div></div>`
+        <div class="actions">${stageButton("profile", { changes: v.changes })}</div></div>`
     : "";
   const pw = v.power;
   const power = pw
@@ -3558,7 +3606,7 @@ function buildView() {
         <div class="banner ${pw.status === "warn" ? "warn" : pw.status === "pass" ? "pass" : "info"}">${esc(pw.verdict)}</div>
         <p class="muted">${esc(t("power-note"))}</p></div>`
     : "";
-  return head + form + (state.build.showCalc ? weightCalculator() : "") + power + changes;
+  return head + panels(form + (state.build.showCalc ? weightCalculator() : ""), changes + power);
 }
 
 // ---------- battery and failsafes ----------
@@ -3590,7 +3638,7 @@ function batteryView() {
     : `<div class="banner warn">${esc(t("battery-unknown-pack"))} <button class="link" data-action="go" data-view="build">${esc(t("battery-enter-pack"))}</button></div>`;
   const changes = b.changes.length
     ? `<div class="card"><h2>${esc(t("suggested-changes"))}</h2>${changesTable(b.changes, true)}
-        <div class="actions"><button class="btn primary" data-action="write" data-source="battery" data-title="${esc(t("battery-title-settings"))}" ${off}>${esc(t("write-to-vehicle"))}</button></div></div>`
+        <div class="actions">${stageButton("battery", { changes: b.changes })}</div></div>`
     : "";
   const consumed = L.consumed_mah ?? "";
   const calibrate = `<div class="card"><h2>${esc(t("battery-calibrate"))}</h2>
@@ -3610,10 +3658,12 @@ function batteryView() {
       }
     </div>`;
   return `${head}${live}
-    <div class="actions"><button class="btn" data-action="loadBattery" ${off}>${esc(t("read-again"))}</button></div>
-    <div class="card"><h2>${esc(t("battery-card"))}</h2>${pack}${checkList(b.monitor_items)}</div>
-    <div class="card"><h2>${esc(t("battery-failsafes"))}</h2>${checkList(b.failsafe_items)}</div>
-    ${changes}${calibrate}`;
+    <div class="actions" style="margin:0 0 14px"><button class="btn" data-action="loadBattery" ${off}>${esc(t("read-again"))}</button></div>
+    ${panels(
+      `<div class="card"><h2>${esc(t("battery-card"))}</h2>${pack}${checkList(b.monitor_items)}</div>
+      <div class="card"><h2>${esc(t("battery-failsafes"))}</h2>${checkList(b.failsafe_items)}</div>`,
+      changes + calibrate,
+    )}`;
 }
 
 // ---------- accelerometer ----------
@@ -3926,7 +3976,8 @@ function wizardView() {
       <span class="spacer"></span>
       <button class="btn" data-action="wizardBack" ${i === 0 ? "disabled" : ""}>${esc(t("back"))}</button>
       ${last ? "" : `<button class="btn" data-action="wizardSkip">${esc(t("wizard-skip"))}</button>`}
-      <button class="btn primary" data-action="wizardNext">${esc(w.rebootDue ? t("wizard-reboot-next") : last ? t("wizard-finish") : t("wizard-next"))}</button>
+      ${pendingEdits().length ? `<span class="muted">${esc(t("wizard-save-first"))}</span>` : ""}
+      <button class="btn primary" data-action="wizardNext" ${pendingEdits().length ? "disabled" : ""}>${esc(w.rebootDue ? t("wizard-reboot-next") : last ? t("wizard-finish") : t("wizard-next"))}</button>
     </div>`;
 }
 
@@ -3947,18 +3998,17 @@ function tuneView() {
     : `<div class="banner warn"><b>${esc(t("tune-describe-first"))}</b> ${esc(t("tune-describe-why"))} <div class="actions"><button class="btn primary" data-action="go" data-view="build">${esc(navLabel("build"))}</button></div></div>`;
   if (!r) return head + form + (state.vehicleBusy ? busy(state.vehicleBusy) : "");
   const tuned = r.looks_tuned ? `<div class="banner warn"><b>${esc(t("tune-looks-tuned"))}</b> ${esc(t("tune-looks-tuned-text"))}</div>` : "";
-  return `${head}${form}
-    <div class="card">
+  const values = `<div class="card">
       <h2>${esc(t("tune-values-for", { prop: fmt(r.prop_in), cells: r.cells, chem: CHEM_NAMES[r.chemistry] }))}</h2>
       ${tuned}
       ${
         r.changes.length
           ? `${changesTable(r.changes, true)}
-            <div class="actions"><button class="btn primary" data-action="writeTune" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("write-to-vehicle"))}</button></div>`
+            <div class="actions">${stageButton("initial_tune", { changes: r.changes })}</div>`
           : `<div class="banner pass">${esc(t("tune-already"))}</div>`
       }
-    </div>
-    <div class="card"><h2>${esc(t("tune-after-hover"))}</h2>${list(r.after)}</div>`;
+    </div>`;
+  return head + panels(values, `${form}<div class="card"><h2>${esc(t("tune-after-hover"))}</h2>${list(r.after)}</div>`);
 }
 
 /** A pre-arm problem area (an English id from the core) in the chosen language. */
@@ -3973,7 +4023,7 @@ function prearmView() {
   if (!state.vehicle) return head + notConnected(t("nc-prearm"));
   const r = state.arming;
   const props = `<div class="banner warn"><b>${esc(t("prearm-props"))}</b> ${esc(t("prearm-props-why"))}</div>`;
-  const run = `${props}<div class="actions"><button class="btn primary" data-action="armingCheck" ${state.vehicleBusy ? "disabled" : ""}>${esc(t(r ? "prearm-again" : "prearm-run"))}</button></div>`;
+  const run = `${props}<div class="actions" style="margin-bottom:14px"><button class="btn primary" data-action="armingCheck" ${state.vehicleBusy ? "disabled" : ""}>${esc(t(r ? "prearm-again" : "prearm-run"))}</button></div>`;
   if (!r) return head + (state.vehicleBusy ? busy(state.vehicleBusy) : run);
   const gps = r.gps.length
     ? r.gps
@@ -4003,7 +4053,7 @@ function prearmView() {
     </div>
     ${banner}
     ${state.vehicleBusy ? busy(state.vehicleBusy) : ""}
-    ${r.problems
+    ${panels(r.problems
       .map(
         (p) => `<div class="card">
         <h2>${chip(kind(p.status), p.status)} <span class="muted">${esc(areaName(p.area))}:</span> ${esc(p.title)}</h2>
@@ -4013,17 +4063,15 @@ function prearmView() {
           p.changes?.length
             ? `<h2 style="margin-top:14px">${esc(t("suggested-changes"))}</h2>${changesTable(p.changes, true)}
               <div class="actions">
-                <button class="btn primary" data-action="write" data-source="prearm:${esc(p.area)}" data-title="${esc(p.area === "GPS" ? t("prearm-gps-title") : t("prearm-fixes-title", { area: areaName(p.area).toLowerCase() }))}" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("write-to-vehicle"))}</button>
+                ${stageButton(`prearm:${p.area}`, { changes: p.changes })}
                 ${p.area === "GPS" ? `<button class="btn" data-action="askGpsSwitch" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("prearm-gps-switch"))}</button>` : ""}
               </div>`
             : ""
         }
       </div>`,
       )
-      .join("")}
-    <div class="card"><h2>${esc(t("prearm-how-to-arm"))}</h2>${list(r.how_to_arm)}</div>
-    ${r.messages.length ? `<div class="card"><h2>${esc(t("prearm-everything"))}</h2>${list(r.messages)}</div>` : ""}
-    ${run}`;
+      .join("") || run, `${r.problems.length ? run : ""}<div class="card"><h2>${esc(t("prearm-how-to-arm"))}</h2>${list(r.how_to_arm)}</div>
+    ${r.messages.length ? `<div class="card"><h2>${esc(t("prearm-everything"))}</h2>${list(r.messages)}</div>` : ""}`)}`;
 }
 
 /** Backups grouped by vehicle: the connected one first, then the others by their latest backup, untagged files last. */

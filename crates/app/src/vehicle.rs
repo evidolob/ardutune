@@ -372,6 +372,8 @@ pub struct Row {
     current: f64,
     value: f64,
     reason: Option<String>,
+    /// Takes effect after a reboot.
+    reboot: bool,
 }
 
 #[derive(Serialize)]
@@ -402,6 +404,9 @@ pub struct Inputs {
 /// vehicle and keeps it for `apply_changes`. `source` names the
 /// recommendations: `readiness`, `filters`, `filters_quieter`, `pid`,
 /// `pid_autotune`, or `file` (a .param file at `path`).
+///
+/// With `staged` (edits waiting in the save bar, maybe none) it only works the
+/// changes out, as if those were written already: they join the save bar.
 #[tauri::command]
 pub async fn prepare_changes<R: Runtime>(
     app: AppHandle<R>,
@@ -410,12 +415,20 @@ pub async fn prepare_changes<R: Runtime>(
     label: Option<String>,
     values: Option<Vec<(String, f64)>>,
     inputs: Option<Inputs>,
+    staged: Option<Vec<(String, f64)>>,
 ) -> CmdResult<PlanView> {
     let Inputs { tune, observations, captured, readings } = inputs.unwrap_or_default();
     blocking(app, move |app| {
         let state = app.state::<AppState>();
         let mut slot = lock(&state.vehicle);
         let c = connected(&mut slot)?;
+        let mut live = c.params.clone();
+        for (n, v) in staged.iter().flatten() {
+            if let Some(p) = live.get_mut(n) {
+                p.value = *v as f32;
+            }
+        }
+        let live = live;
         let mut wanted = match values {
             // Edits from the parameter list, with anything worth a second look.
             Some(values) if source == "edits" => values
@@ -427,25 +440,25 @@ pub async fn prepare_changes<R: Runtime>(
                 .collect(),
             _ if source == "initial_tune" => {
                 let t = tune.ok_or_else(|| ardutune_core::t!("app-no-prop"))?;
-                initial(&c.params, &t)?.changes.into_iter().map(|c| (c.name, c.value, Some(c.reason))).collect()
+                initial(&live, &t)?.changes.into_iter().map(|c| (c.name, c.value, Some(c.reason))).collect()
             }
             _ if source == "rc_calibration" => {
                 let captured = captured.ok_or_else(|| ardutune_core::t!("app-no-rc-cal"))?;
-                rc::calibration(|n| c.params.get(n).map(|p| p.value as f64), &captured)?.into_iter().map(|c| (c.name, c.value, Some(c.reason))).collect()
+                rc::calibration(|n| live.get(n).map(|p| p.value as f64), &captured)?.into_iter().map(|c| (c.name, c.value, Some(c.reason))).collect()
             }
             _ if source == "motors" => {
                 let seen = observations.ok_or_else(|| ardutune_core::t!("app-no-motor-results"))?;
-                motor_verdict(&c.params, &seen)?.changes.into_iter().map(|c| (c.name, c.value, Some(c.reason))).collect()
+                motor_verdict(&live, &seen)?.changes.into_iter().map(|c| (c.name, c.value, Some(c.reason))).collect()
             }
             // Battery sensor calibration: (read, measured) volts or (counted, charged) mAh.
             _ if source == "battery_volts" || source == "battery_current" => {
                 let (read, measured) = readings.ok_or_else(|| ardutune_core::t!("app-no-readings"))?;
-                let p = |n: &str| c.params.get(n).map(|p| p.value as f64);
+                let p = |n: &str| live.get(n).map(|p| p.value as f64);
                 let ch =
                     if source == "battery_volts" { battery::voltage_calibration(p, read, measured)? } else { battery::current_calibration(p, read, measured)? };
                 vec![(ch.name, ch.value, Some(ch.reason))]
             }
-            _ => wanted(app, c, &source, path.clone())?,
+            _ => wanted(app, c, &live, &source, path.clone())?,
         };
         let mut skipped = Vec::new();
         let warning = path.as_deref().filter(|_| source == "file").and_then(|p| backups::other_vehicle(app, p, c));
@@ -468,10 +481,13 @@ pub async fn prepare_changes<R: Runtime>(
                 current: ch.current.value as f64,
                 value: ch.value,
                 reason: wanted.iter().find(|(n, ..)| *n == ch.name).and_then(|(.., r)| r.clone()),
+                reboot: paramdoc::doc(&ch.name).is_some_and(|d| d.reboot),
             })
             .collect();
-        let label = label.unwrap_or_else(|| format!("writing {source}"));
-        *lock(&state.pending) = Some(Pending { wanted: pairs, label });
+        if staged.is_none() {
+            let label = label.unwrap_or_else(|| format!("writing {source}"));
+            *lock(&state.pending) = Some(Pending { wanted: pairs, label });
+        }
         Ok(PlanView { rows, unchanged: p.unchanged, unknown: p.unknown, skipped, armed: c.link.vehicle().armed, warning })
     })
     .await
@@ -479,8 +495,7 @@ pub async fn prepare_changes<R: Runtime>(
 
 use ardutune_core::sources::{self, Wanted};
 
-fn wanted<R: Runtime>(app: &AppHandle<R>, c: &Connected, source: &str, path: Option<String>) -> CmdResult<Vec<Wanted>> {
-    let live = &c.params;
+fn wanted<R: Runtime>(app: &AppHandle<R>, c: &Connected, live: &Params, source: &str, path: Option<String>) -> CmdResult<Vec<Wanted>> {
     let ctx = sources::Context { last_arming: c.last_arming.as_ref(), last_gps: c.last_gps.as_ref() };
     if let Some(r) = sources::from_params(|n| live.get(n).map(|p| p.value as f64), source, &ctx) {
         return r;

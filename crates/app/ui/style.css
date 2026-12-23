@@ -2035,3 +2035,15 @@ input.gain.outside {
   padding: 0;
   list-style: none;
 }
+
+/* Not saved yet, next to what the drone has now. */
+.waiting {
+  margin-top: 4px;
+}
+
+.cardcols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  gap: 0 16px;
+  align-items: start;
+}

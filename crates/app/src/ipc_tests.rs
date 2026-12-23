@@ -250,6 +250,20 @@ fn analyse_connect_download_write_and_reboot() {
     let plan = call("prepare_changes", json!({ "source": "serial:4:esc", "label": "ESC telemetry" })).unwrap();
     assert!(plan["rows"].as_array().unwrap().iter().any(|r| r["name"] == "SERIAL4_PROTOCOL" && r["value"] == json!(16.0)), "{plan}");
     assert!(call("prepare_changes", json!({ "source": "serial:4:elrs", "label": "x" })).unwrap_err().contains("SERIAL6 already has it"));
+    // With SERIAL6 turned off in the save bar the receiver can move there. It
+    // is only worked out: what was prepared before is still what gets written.
+    let moved = call("prepare_changes", json!({ "source": "serial:4:elrs", "staged": [["SERIAL6_PROTOCOL", -1.0]] })).unwrap();
+    let row = |plan: &Value, n: &str| plan["rows"].as_array().unwrap().iter().find(|r| r["name"] == n).cloned();
+    assert_eq!(row(&moved, "SERIAL4_PROTOCOL").unwrap()["reboot"], json!(true), "{moved}");
+    let back = call("prepare_changes", json!({ "source": "serial:6:elrs", "staged": [["SERIAL6_PROTOCOL", -1.0]] })).unwrap();
+    assert!(
+        row(&back, "SERIAL6_PROTOCOL").is_none() && back["unchanged"].as_array().unwrap().contains(&json!("SERIAL6_PROTOCOL")),
+        "the drone already has it: {back}"
+    );
+    let written = call("apply_changes", json!({ "names": ["SERIAL4_PROTOCOL", "SERIAL6_PROTOCOL"] })).unwrap();
+    assert_eq!(written["results"][0]["value"], json!(16.0), "the ESC telemetry prepared above: {written}");
+    call("prepare_changes", json!({ "source": "edits", "label": "undo", "values": [["SERIAL4_PROTOCOL", -1.0]] })).unwrap();
+    call("apply_changes", json!({})).unwrap();
 
     // GPS page: a healthy GPS on SERIAL3 whose position is remembered; then a
     // spoofed one far away, with GPS off offered and the place accepted.

@@ -137,9 +137,25 @@
       await progress("Downloading log", 89_600_000);
       return `/Users/pilot/Documents/ArduTune/logs/log_${id}.bin`;
     },
-    prepare_changes: async ({ source, path, values, inputs }) => {
+    prepare_changes: async ({ source, path, values, inputs, staged }) => {
+      const pend = new Map(staged ?? []);
+      const plan = (rows) => ({ rows, unchanged: [], unknown: [], skipped: [], armed: false });
+      if (source.startsWith("serial:")) {
+        const [, n, id] = source.split(":");
+        const now = { 1: 2, 2: 42, 3: 5, 4: -1, 6: 23 };
+        const to = { gps: 5, elrs: 23, crsf: 23, osd: 42, esc: 16, radio: 2, mavlink: 2, off: -1 }[id];
+        const at = (m) => pend.get(`SERIAL${m}_PROTOCOL`) ?? now[m];
+        const other = [23, 42].includes(to) && Object.keys(now).find((m) => m !== n && at(m) === to);
+        if (other) throw `SERIAL${other} already has it: turn that port off first.`;
+        const name = `SERIAL${n}_PROTOCOL`;
+        return to === now[n] ? { ...plan([]), unchanged: [name] } : plan([{ name, current: now[n], value: to, reason: `SERIAL${n}: ${id}`, reboot: true }]);
+      }
+      if (source === "battery") return plan((await commands.battery_page()).changes);
+      if (source === "profile") return plan((await commands.drone_profile()).changes);
+      if (source.startsWith("autotune:recommended")) return plan((await commands.autotune_status({ propIn: 15 })).recommended);
+
       const observations = inputs?.observations;
-      if (source === "edits") planned = values;
+      if (source === "edits" && !staged) planned = values;
       if (source === "edits") return { rows: values.map(([name, value]) => ({ name, current: 0, value, reason: null })), unchanged: [], unknown: [], skipped: [], armed: false };
       if (source.startsWith("setup:")) {
         const step = (await fixture("setup")).steps.find((x) => x.id === source.slice(6));
@@ -244,7 +260,7 @@
           ? "Large props: a gentler AutoTune (0.075), and the tune may need more than one pack. If a pack doesn't last the whole tune, tune one axis per flight: set Axes to Roll, fly and save, then Pitch, then Yaw."
           : propIn ? "ArduPilot's defaults suit this size: full aggressiveness and all three axes in one flight (about 5-10 minutes of twitching)." : "Enter the prop size for settings that suit the vehicle.",
         quiktune: { availability: "scripting_off", enabled: false, channel: null, function: 300, changes: [ch("SCR_ENABLE", 0, 1, "Turn Lua scripting on (after a reboot), to run the QuikTune script")] },
-        switches: { autotune: null, test_gains: null, mode_channel: 6, althold: [4], autotune_mode: [] },
+        switches: { autotune: null, test_gains: null, mode_channel: 6, althold: [4], position_hold: [], autotune_mode: [] },
         log: null,
         after: large ? [ch("ATC_THR_MIX_MAX", 0.5, 0.9, "Less pitch overshoot in AltHold on large props, after a good tune")] : [],
       };
