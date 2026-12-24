@@ -116,6 +116,17 @@ fn analyse_connect_download_write_and_reboot() {
     // radio calibration from captured ranges.
     let rc = call("rc_status", json!({})).unwrap();
     let chans = rc["view"]["channels"].as_array().unwrap();
+    // The drone's reaction, with an edit that isn't written yet, and the check.
+    let pitch = chans[1]["value"].as_u64().unwrap() as u16;
+    mock.state().rc[1] = 1900;
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let args = |staged: Value| json!({ "staged": staged, "check": { "wanted": "pitch_forward", "start": [1500, 1500, 1000, 1500] } });
+    let plain = call("rc_status", args(json!(null))).unwrap();
+    assert!(plain["reaction"]["pitch_to"].as_f64().unwrap() > 10.0 && plain["check"]["result"] == "reversed", "{plain}");
+    let reversed = call("rc_status", args(json!([["RC2_REVERSED", 1.0]]))).unwrap();
+    assert!(reversed["reaction"]["pitch_to"].as_f64().unwrap() < -10.0 && reversed["check"]["result"] == "ok", "{reversed}");
+    assert_ne!(plain["signature"], reversed["signature"]);
+    mock.state().rc[1] = pitch;
     assert_eq!((chans[2]["role"].clone(), chans[2]["value"].clone()), (json!("Throttle"), json!(1000)), "{rc}");
     assert_eq!(chans[4]["kind"], "switch");
     assert_eq!(chans[5]["kind"], "mode");

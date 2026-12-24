@@ -29,6 +29,7 @@ pub mod serial;
 pub mod setup;
 pub mod sources;
 pub mod stats;
+pub mod sticks;
 pub mod switch;
 pub mod synth;
 pub mod tune;

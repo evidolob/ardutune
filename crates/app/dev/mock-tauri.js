@@ -240,19 +240,20 @@
       const raw = level !== "full" ? [] : [{ name: "ATTITUDE", age_s: 0, fields: [["roll", String(roll / 57.3)], ["pitch", String(pitch / 57.3)]] }, { name: "SYS_STATUS", age_s: 0.2, fields: [["onboard_control_sensors_health", "MavSysStatusSensor(MAV_SYS_STATUS_SENSOR_3D_GYRO | MAV_SYS_STATUS_SENSOR_3D_ACCEL | MAV_SYS_STATUS_SENSOR_GPS)"], ["load", "410"]] }];
       return { status: { armed: false, mode: "AltHold", volts, amps: 0.8, remaining_pct: 97, gps_fix: 3, gps_label: "3D fix", satellites: 17, rssi_pct: 87, ekf_worst: 0.85, ready: false, unhealthy: ["compass"], load_pct: 41, roll, pitch, yaw }, texts, values, raw };
     },
-    rc_status: async () => {
+    rc_status: async ({ staged, check } = {}) => {
       await sleep(250);
       const t = Date.now() / 1000;
       const wave = (f, a = 450) => Math.round(1500 + a * Math.sin(t * f));
       const sw3 = Math.floor(t / 2) % 3; // a 3-position switch split over channels 7 and 8
       const values = [wave(0.9), wave(0.7), Math.round(1250 + 250 * Math.sin(t * 0.5)), wave(1.1, 200), 999, 1550, sw3 === 0 ? 2011 : 988, sw3 === 2 ? 2011 : 988, 999, 999, wave(0.4, 480), 1500, 880, 880, 2011, 2011];
+      if (window.mockSticks) window.mockSticks.forEach((x, i) => (values[i] = x));
       const roles = [["stick", "Roll"], ["stick", "Pitch"], ["stick", "Throttle"], ["stick", "Yaw"], ["switch", "ArmDisarm", 153], ["mode", "Flight mode"], ["free", ""], ["free", ""]];
       const positions = { 153: ["disarm", "no change", "arm"] };
       const channels = Array.from({ length: 16 }, (_, i) => {
         const [kind, role, option] = roles[i] ?? ["free", ""];
         const value = values[i] ?? null;
         const position = kind === "switch" && value ? (value < 1200 ? "low" : value > 1800 ? "high" : "middle") : null;
-        return { ch: i + 1, value, min: i < 8 ? 988 : null, max: i < 8 ? 2011 : null, trim: i < 8 ? (i === 2 ? 988 : 1500) : null, reversed: i === 1, kind, role, option: option ?? null, position, positions: positions[option] ?? null };
+        return { ch: i + 1, value, min: i < 8 ? 988 : null, max: i < 8 ? 2011 : null, trim: i < 8 ? (i === 2 ? 988 : 1500) : null, reversed: false, kind, role, option: option ?? null, position, positions: positions[option] ?? null };
       });
       const modes = [[0, "Stabilize"], [0, "Stabilize"], [2, "AltHold"], [2, "AltHold"], [5, "Loiter"], [5, "Loiter"]].map(([mode, name], i) => ({
         position: i + 1,
@@ -261,7 +262,24 @@
         name,
         active: i === 3,
       }));
-      return { view: { channels, mode_channel: 6, modes, notes: [], signal: true }, ranges: channels.map((c) => [c.ch, c.value ?? 0, c.value ?? 0]), rssi_pct: 87, tuning: { TUNE: 0, TUNE_MIN: 0, TUNE_MAX: 0, ATC_RAT_RLL_P: 0.135, ATC_RAT_RLL_I: 0.135, ATC_RAT_RLL_D: 0.0036, ATC_ANG_RLL_P: 4.5, ATC_RAT_YAW_P: 0.18 } };
+      const pend = new Map(staged ?? []);
+      const map = ["ROLL", "PITCH", "THROTTLE", "YAW"].map((a, i) => pend.get(`RCMAP_${a}`) ?? i + 1);
+      const rev = (ch) => (pend.get(`RC${ch}_REVERSED`) ? -1 : 1);
+      const [roll, pitch, thr, yaw] = map.map((ch, i) => (i === 2 ? (values[ch - 1] - 988) / 1023 : (rev(ch) * (values[ch - 1] - 1500)) / 511));
+      const reaction = { roll, pitch, yaw, throttle: thr, acro: false, roll_to: roll * 30, pitch_to: pitch * 30, yaw_rate: yaw * 202.5, climb: Math.abs(thr - 0.5) < 0.1 ? 0 : (thr - 0.5) * 5 };
+      const signature = map.map((ch) => `${ch}/${rev(ch)}`).join(" ");
+      let checked = null;
+      if (check) {
+        const [axis, sign] = { roll_right: [0, 1], pitch_forward: [1, -1], throttle_up: [2, 1], yaw_right: [3, 1] }[check.wanted];
+        const d = values.slice(0, 4).map((x, i) => x - check.start[i]);
+        const big = d.findIndex((x) => Math.abs(x) === Math.max(...d.map(Math.abs)));
+        const ch = map[axis];
+        const own = d[ch - 1];
+        checked = { expected: ch, moved: null, rest: d.every((x) => Math.abs(x) < 80), result: "waiting" };
+        if (Math.abs(own) >= 250) Object.assign(checked, { moved: ch, result: Math.sign(own) * rev(ch) === sign ? "ok" : "reversed" });
+        else if (Math.abs(d[big]) >= 250) Object.assign(checked, { moved: big + 1, result: "other" });
+      }
+      return { reaction, check: checked, signature, view: { channels, mode_channel: 6, modes, notes: [], signal: true }, ranges: channels.map((c) => [c.ch, c.value ?? 0, c.value ?? 0]), rssi_pct: 87, tuning: { TUNE: 0, TUNE_MIN: 0, TUNE_MAX: 0, ATC_RAT_RLL_P: 0.135, ATC_RAT_RLL_I: 0.135, ATC_RAT_RLL_D: 0.0036, ATC_ANG_RLL_P: 4.5, ATC_RAT_YAW_P: 0.18 } };
     },
     autotune_status: async ({ propIn }) => {
       await sleep(250);

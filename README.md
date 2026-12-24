@@ -67,6 +67,9 @@ macOS and Linux.
   protocol, baud and wiring options yourself. It checks for a GPS with no
   port, a receiver or OSD on two ports, a device that sends nothing, and data
   arriving on a port that's off.
+- Stick preview: a drone on screen reacts to the real sticks the way ArduPilot
+  would fly it, and a guided check finds a reversed axis or another channel
+  order before the first take-off.
 - RC channels: the sticks as two animated gimbals (mode 1 or 2) to check
   directions, with reversing; switches and knobs with their position now and
   what the function does low, in the middle and high; channels that haven't

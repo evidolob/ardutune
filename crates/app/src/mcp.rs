@@ -618,7 +618,7 @@ fn call_tool<R: Runtime>(app: &AppHandle<R>, name: &str, args: &Value) -> Result
         "setup_guide" => block(vehicle::setup_guide(app)),
         "prearm_check" => block(vehicle::arming_check(app, num(args, "listen_s"))),
         "gps_status" => block(vehicle::gps_status(app)),
-        "rc_status" => block(vehicle::rc_status(app)),
+        "rc_status" => block(vehicle::rc_status(app, None, None)),
         "live_status" => {
             // The first call only asks for the messages: give them time to come.
             block(vehicle::live_status(app.clone(), "full".to_owned(), None, None))?;

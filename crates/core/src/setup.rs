@@ -24,6 +24,8 @@ pub struct Live {
 #[derive(Debug, Clone, Serialize)]
 pub struct Guide {
     pub steps: Vec<Step>,
+    /// What a check of the stick directions was made for (`sticks::signature`).
+    pub sticks: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -66,7 +68,10 @@ const POSITION_MODES: [u32; 14] = [3, 4, 5, 6, 7, 11, 16, 17, 18, 19, 21, 23, 24
 
 pub fn assess(param: impl Fn(&str) -> Option<f64>, live: &Live) -> Guide {
     let p: Param = &param;
-    Guide { steps: vec![frame(p), esc_telemetry(p), radio(p, live), failsafes(p), battery(p, live), sensors(p, live), logging(p, live)] }
+    Guide {
+        steps: vec![frame(p), esc_telemetry(p), radio(p, live), failsafes(p), battery(p, live), sensors(p, live), logging(p, live)],
+        sticks: crate::sticks::signature(p),
+    }
 }
 
 pub(crate) fn item(status: Status, title: impl Into<String>, detail: impl Into<String>) -> Item {

@@ -201,7 +201,7 @@ const state = {
   config: { view: null, staged: {} }, // frame and hardware page; staged: setting edits
   serial: { view: null, polling: false }, // serial ports page (state.ports is the connection list)
   gps: { page: null, polling: false, staged: {}, showSettings: false }, // GPS page; staged: setting edits
-  rc: { status: null, choices: null, polling: false, showAll: false, modes: {}, seen: {}, stickMode: Number(safeGet("ardutune.stickMode")) === 1 ? 1 : 2 },
+  rc: { status: null, choices: null, polling: false, showAll: false, modes: {}, seen: {}, check: null, stickMode: Number(safeGet("ardutune.stickMode")) === 1 ? 1 : 2 },
   motors: { layout: null, propsOff: false, throttle: 7, seen: [], verdict: null, spinning: null }, // motor test
   tune: { prop: "", cells: null, chemistry: null, pack: null, result: null }, // initial tune inputs and result
   ptable: null, // full parameter list from the vehicle
@@ -403,7 +403,7 @@ async function connect() {
     state.pids = { ...state.pids, view: null };
     state.gps = { ...state.gps, page: null };
     state.serial = { ...state.serial, view: null };
-    state.rc = { ...state.rc, status: null, seen: {} };
+    state.rc = { ...state.rc, status: null, seen: {}, check: null };
     toast(t("toast-connected", { kind: vehicle.kind, n: vehicle.params }), "info");
     refreshSummary();
     // A flight controller ArduTune hasn't seen set up: start the guided setup.
@@ -941,7 +941,11 @@ async function pollRc() {
         await new Promise((r) => setTimeout(r, 300));
         continue;
       }
-      const status = await invoke("rc_status");
+      const chk = state.rc.check;
+      const status = await invoke("rc_status", {
+        staged: pendingEdits().map((e) => [e.name, e.value]),
+        check: chk && chk.phase !== "done" ? { wanted: STICK_CHECK[chk.step][0], start: chk.start } : null,
+      });
       if (m?.stage === "rcCalMove" && state.modal === m) {
         const cap = { ...m.captured };
         for (const [ch, lo, hi] of status.ranges) {
@@ -965,7 +969,9 @@ async function pollRc() {
         const pos = a > 1800 && b < 1200 ? "up" : a < 1200 && b < 1200 ? "mid" : b > 1800 && a < 1200 ? "down" : null;
         if (pos && !m.checked[pos]) state.modal = { ...m, checked: { ...m.checked, [pos]: true } };
       }
-      set({ rc: { ...state.rc, status, seen } });
+      // Not if it was started again or stopped meanwhile.
+      const check = chk && state.rc.check === chk ? followCheck(chk, status) : state.rc.check;
+      set({ rc: { ...state.rc, status, seen, check } });
     }
   } catch (e) {
     toast(e);
@@ -1308,6 +1314,20 @@ const actions = {
   rcKnobChannel: () => {
     const ch = Number(document.getElementById("rcknobch")?.value);
     if (ch) set({ modal: { ...state.modal, ch } });
+  },
+  stickCheck: () => {
+    const start = state.rc.status.view.channels.map((c) => c.value ?? 0);
+    set({ rc: { ...state.rc, check: { step: 0, phase: "move", start, found: {}, problem: null } } });
+  },
+  stickCheckStop: () => set({ rc: { ...state.rc, check: null } }),
+  // The stick works on another channel: go on, and offer the order at the end.
+  stickCheckOther: () => {
+    const c = state.rc.check;
+    set({ rc: { ...state.rc, check: nextStick({ ...c, found: { ...c.found, [STICK_CHECK[c.step][0]]: c.problem.moved }, order: true }, state.rc.status) } });
+  },
+  stickOrder: async () => {
+    await stageChanges("edits", { group: "rcmap", title: t("stick-order"), values: foundOrder(state.rc.check) });
+    set({ rc: { ...state.rc, check: null } });
   },
   rcCal: () => set({ modal: { stage: "rcCalStart", title: t("rc-calibrate") } }),
   rcCalMove: () => set({ modal: { ...state.modal, stage: "rcCalMove", captured: {} } }),
@@ -2627,12 +2647,16 @@ function liveBar() {
     .join("")}</div>`;
 }
 
+function droneSvg(attrs) {
+  const prop = (x, y, front) => `<circle cx="${x}" cy="${y}" r="27" class="${front ? "front" : ""}"/>`;
+  return `<svg class="drone3d" ${attrs} viewBox="0 0 200 200" aria-hidden="true">
+      <path d="M45 45L155 155M155 45L45 155" class="arm"/>${prop(45, 45, true)}${prop(155, 45, true)}${prop(45, 155)}${prop(155, 155)}
+      <rect x="78" y="66" width="44" height="68" rx="12" class="body"/><path d="M100 52l11 16H89z" class="nose"/></svg>`;
+}
+
 /** The drone from behind, tilting as it does, and the horizon a pilot would see. */
 function attitudeCard(setup = false) {
-  const prop = (x, y, front) => `<circle cx="${x}" cy="${y}" r="27" class="${front ? "front" : ""}"/>`;
-  const drone = `<div class="dronebox"><svg class="drone3d" id="drone3d" viewBox="0 0 200 200" aria-hidden="true">
-      <path d="M45 45L155 155M155 45L45 155" class="arm"/>${prop(45, 45, true)}${prop(155, 45, true)}${prop(45, 155)}${prop(155, 155)}
-      <rect x="78" y="66" width="44" height="68" rx="12" class="body"/><path d="M100 52l11 16H89z" class="nose"/></svg></div>`;
+  const drone = `<div class="dronebox">${droneSvg('id="drone3d"')}</div>`;
   const marks = [-30, -20, -10, 10, 20, 30].map((d) => `<path d="M${Math.abs(d) % 20 ? 85 : 78} ${100 - d * 2}H${Math.abs(d) % 20 ? 115 : 122}"/>`).join("");
   const horizon = `<svg class="horizon" viewBox="0 0 200 200" aria-hidden="true"><defs><clipPath id="hzclip"><circle cx="100" cy="100" r="92"/></clipPath></defs>
       <g clip-path="url(#hzclip)"><g id="horizon"><rect x="-200" y="-300" width="600" height="400" class="sky"/><rect x="-200" y="100" width="600" height="400" class="ground"/><path d="M-200 100H400"/>${marks}</g></g>
@@ -2758,6 +2782,12 @@ function setupView() {
   return setupOverviewBody(head2 + attitudeCard(true));
 }
 
+/** Whether the stick directions were checked for the channels as they are. */
+function stickItem(signature) {
+  const done = safeGet(sticksKey()) === signature;
+  return `<li><div>${chip(done ? "pass" : "info")}</div><div><div class="title">${esc(t(done ? "stick-checked" : "stick-not-checked"))}</div>${done ? "" : `<div class="detail">${esc(t("stick-check-why"))} <button class="link" data-action="go" data-view="rc">${esc(navLabel("rc"))}</button></div>`}</div></li>`;
+}
+
 function setupOverviewBody(head) {
   const g = state.setup;
   const again = `<div class="actions"><button class="btn" data-action="setupGuide" ${state.vehicleBusy ? "disabled" : ""}>${esc(g ? t("setup-check-again") : t("setup-check"))}</button></div>`;
@@ -2774,7 +2804,7 @@ function setupOverviewBody(head) {
         <p class="muted" style="margin-top:-4px">${esc(st.why)}</p>
         <ul class="checks">${st.items
           .map((it) => `<li><div>${chip(it.status)}</div><div><div class="title">${esc(it.title)}</div>${it.detail ? `<div class="detail">${esc(it.detail)}</div>` : ""}</div></li>`)
-          .join("")}</ul>
+          .join("")}${st.id === "radio" ? stickItem(g.sticks) : ""}</ul>
         ${
           st.changes.length
             ? `<h2 style="margin-top:14px">${esc(t("suggested-changes"))}</h2>${changesTable(st.changes, true)}
@@ -2815,16 +2845,6 @@ function rcIsKnob(c) {
   return s.vals.size >= 6 && s.hi - s.lo >= 200;
 }
 
-/** A stick's deflection, -1..1 (throttle 0..1), as ArduPilot reads it after RCn_REVERSED. */
-function stickAxis(c) {
-  if (!c?.value || !c.min || !c.max) return 0;
-  const v = c.reversed ? c.min + c.max - c.value : c.value;
-  if (c.role === "Throttle") return Math.max(0, Math.min(1, (v - c.min) / (c.max - c.min)));
-  const trim = c.trim ?? (c.min + c.max) / 2;
-  const d = v >= trim ? (v - trim) / (c.max - trim) : (v - trim) / (trim - c.min);
-  return Math.max(-1, Math.min(1, d));
-}
-
 /** One gimbal: x right, y up, both -1..1. */
 /** One gimbal: x right, y up, both -1..1. */
 function gimbal(id, x, y, xs, ys) {
@@ -2840,15 +2860,123 @@ function gimbal(id, x, y, xs, ys) {
 /** A stick's role (the core names them in English: Roll, Pitch, Throttle, Yaw) in the chosen language. */
 const stickRole = (role) => (["Roll", "Pitch", "Throttle", "Yaw"].includes(role) ? t(`rc-role-${role.toLowerCase()}`) : role);
 
+/** What the check asks for, in order: the movement (core::sticks), its channel's parameter. */
+const STICK_CHECK = [["roll_right", "RCMAP_ROLL"], ["pitch_forward", "RCMAP_PITCH"], ["yaw_right", "RCMAP_YAW"], ["throttle_up", "RCMAP_THROTTLE"]];
+const sticksKey = () => `ardutune.sticks.${state.vehicle?.uid ?? "any"}`;
+
+/** [RCMAP parameter, channel] for each stick, as the pilot moved them. */
+const foundOrder = (c) => STICK_CHECK.map(([id, param]) => [param, c.found[id]]);
+
+/** On to the next movement once the sticks are back, or done. */
+function nextStick(c, status) {
+  if (c.step < STICK_CHECK.length - 1) return { ...c, phase: "release", problem: null };
+  // Remembered for this drone until its channels, ranges or directions change.
+  if (!c.order) safeSet(sticksKey(), status.signature);
+  return { ...c, phase: "done", problem: null };
+}
+
+function followCheck(c, { check: r, ...status }) {
+  if (!r || c.phase === "done") return c;
+  if (c.phase === "release") return r.rest ? { ...c, step: c.step + 1, phase: "move" } : c;
+  if (r.result === "ok") return nextStick({ ...c, found: { ...c.found, [STICK_CHECK[c.step][0]]: r.expected } }, status);
+  return r.result === "waiting" ? c : { ...c, problem: r };
+}
+
+/** In words, what the drone would do. */
+function reactionText(r) {
+  const say = [];
+  const v = (x, digits = 0) => num(Math.abs(x), digits);
+  const lean = r.acro ? "stick-rate" : "stick-lean";
+  if (Math.abs(r.pitch) > 0.05) say.push(t(`${lean}-${r.pitch < 0 ? "forward" : "back"}`, { v: v(r.pitch_to) }));
+  if (Math.abs(r.roll) > 0.05) say.push(t(`${lean}-${r.roll > 0 ? "right" : "left"}`, { v: v(r.roll_to) }));
+  if (Math.abs(r.yaw) > 0.05) say.push(t(`stick-turn-${r.yaw > 0 ? "right" : "left"}`, { v: v(r.yaw_rate) }));
+  if (!say.length) say.push(t(r.acro ? "stick-still" : "stick-level"));
+  say.push(
+    r.climb === null
+      ? t("stick-thrust", { v: v(r.throttle * 100) })
+      : Math.abs(r.climb) < 0.05
+        ? t("stick-hold")
+        : t(r.climb > 0 ? "stick-climb" : "stick-descend", { v: v(r.climb, 1) }),
+  );
+  const text = say.join(", ");
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+/** The drone from behind, doing what the sticks ask for. */
+function reactionCard(status) {
+  const r = status.reaction;
+  const [pitch, roll] = r.acro ? [r.pitch * 40, r.roll * 40] : [r.pitch_to, r.roll_to];
+  const pose = `rotateX(${(52 - pitch).toFixed(0)}deg) rotateY(${roll.toFixed(0)}deg) rotateZ(${(r.yaw * 40).toFixed(0)}deg)`;
+  const mode = status.view.modes.find((m) => m.active)?.name;
+  const waiting = pendingEdits().some((e) => /^RC(MAP_|\d+_(REVERSED|MIN|MAX|TRIM|DZ)$)/.test(e.name));
+  return `<div class="card"><h2>${esc(t("stick-reaction"))}${mode ? ` <span class="muted">· ${esc(mode)}</span>` : ""} ${waiting ? chip("warn", t("stick-with-unsaved")) : ""}</h2>
+    <div class="reaction">
+      <div class="dronebox">${droneSvg(`id="stickdrone" data-pose="${pose}" style="transform:${pose}"`)}</div>
+      <div class="thrbar" title="${esc(stickRole("Throttle"))}"><div style="height:${(r.throttle * 100).toFixed(0)}%"></div></div>
+    </div>
+    <p class="reactiontext">${esc(reactionText(r))}</p>
+    <p class="muted">${esc(t("stick-behind"))}</p></div>`;
+}
+
+/** Asks for one movement at a time and compares it with the channel that moved. */
+function stickCheckCard(status) {
+  const c = state.rc.check;
+  const stop = `<button class="btn" data-action="stickCheckStop">${esc(t("cancel"))}</button>`;
+  const card = (body) => `<div class="card"><h2>${esc(t("stick-check"))}</h2>${body}</div>`;
+  if (state.vehicle.armed) return card(`<div class="banner warn">${esc(t("stick-armed"))}</div>`);
+  if (!c) {
+    const done = safeGet(sticksKey()) === status.signature;
+    return card(`${done ? `<p>${chip("pass")} ${esc(t("stick-checked"))}</p>` : ""}<p>${esc(t("stick-check-why"))}</p><p><b>${esc(t("stick-check-start"))}</b></p>
+      <div class="actions"><button class="btn ${done ? "" : "primary"}" data-action="stickCheck" ${status.view.signal ? "" : "disabled"}>${esc(t(done ? "stick-check-again" : "stick-check-go"))}</button></div>`);
+  }
+  if (c.phase === "done") {
+    if (!c.order) {
+      const unsaved = pendingEdits().some((e) => /^RC(MAP_|\d+_REVERSED$)/.test(e.name));
+      return card(`<p>${chip("pass")} <b>${esc(t("stick-all-right"))}</b></p><p>${esc(t(unsaved ? "stick-save-to-keep" : "stick-next"))}</p>
+        <div class="actions"><button class="btn" data-action="go" data-view="motors">${esc(navLabel("motors"))}</button><button class="btn" data-action="go" data-view="setup">${esc(t("live-attitude"))}</button><button class="btn" data-action="stickCheck">${esc(t("stick-check-again"))}</button></div>`);
+    }
+    const order = foundOrder(c);
+    const usable = new Set(order.map(([, ch]) => ch)).size === order.length;
+    return card(`<p>${chip("fail")} <b>${esc(t("stick-wrong-order"))}</b></p>
+      <ul class="plain">${order.map(([param, ch]) => `<li>${esc(stickRole(param[6] + param.slice(7).toLowerCase()))}: ${esc(t("rc-channel-n", { ch }))}</li>`).join("")}</ul>
+      <p>${esc(t(usable ? "stick-order-fix" : "stick-order-unclear"))}</p>
+      <div class="actions">${usable ? `<button class="btn primary" data-action="stickOrder">${esc(t("stick-order-use"))}</button>` : ""}<button class="btn" data-action="stickCheck">${esc(t("stick-check-again"))}</button></div>`);
+  }
+  const [id] = STICK_CHECK[c.step];
+  const key = id.replace("_", "-");
+  const p = c.problem;
+  const side = (roll) => t((state.rc.stickMode === 1) === roll ? "stick-left-one" : "stick-right-one");
+  // Mode 2 has roll and pitch on the right; mode 1 has pitch on the left and throttle on the right.
+  const stick = id === "roll_right" ? t("stick-right-one") : id === "yaw_right" ? t("stick-left-one") : side(id === "pitch_forward");
+  const trouble = !p
+    ? ""
+    : p.result === "reversed"
+      ? `<div class="banner fail"><b>${esc(t("stick-reversed"))}</b> ${esc(t("stick-reversed-fix"))}
+          <div class="actions"><button class="btn primary" data-action="rcReverse" data-ch="${p.expected}" data-rev="${isReversed(p.expected)}">${esc(t(isReversed(p.expected) ? "rc-unreverse" : "rc-reverse"))} CH ${p.expected}</button></div></div>`
+      : `<div class="banner fail"><b>${esc(t("stick-other", { moved: p.moved, expected: p.expected }))}</b> ${esc(t("stick-other-why"))}
+          <div class="actions"><button class="btn" data-action="stickCheckOther">${esc(t("stick-other-go"))}</button></div></div>`;
+  return card(`<p class="muted">${esc(t("stick-step", { n: c.step + 1, of: STICK_CHECK.length }))}</p>
+    ${
+      c.phase === "release"
+        ? `<p class="ask">${chip("pass")} ${esc(t("stick-release"))}</p>`
+        : `<p class="ask">${esc(t(`stick-ask-${key}`, { stick }))}</p><p>${esc(t(`stick-expect-${key}`))}</p>${trouble}`
+    }
+    <div class="actions">${stop}</div>`);
+}
+
+/** A channel's direction, with what waits in the save bar. */
+const isReversed = (ch) => (pendingValue(`RC${ch}_REVERSED`) ?? Number(state.rc.status.view.channels[ch - 1].reversed)) === 1;
+
 function sticksCard(v) {
+  const r = state.rc.status.reaction;
   const by = (role) => v.channels.find((c) => c.kind === "stick" && c.role === role);
   const [roll, pitch, thr, yaw] = ["Roll", "Pitch", "Throttle", "Yaw"].map(by);
   // Pitch forward is low PWM in ArduPilot; throttle runs bottom to top.
-  const pitchUp = -stickAxis(pitch);
-  const thrUp = stickAxis(thr) * 2 - 1;
+  const pitchUp = -r.pitch;
+  const thrUp = r.throttle * 2 - 1;
   const mode1 = state.rc.stickMode === 1;
-  const leftG = mode1 ? gimbal("gl", stickAxis(yaw), pitchUp, yaw, pitch) : gimbal("gl", stickAxis(yaw), thrUp, yaw, thr);
-  const rightG = mode1 ? gimbal("gr", stickAxis(roll), thrUp, roll, thr) : gimbal("gr", stickAxis(roll), pitchUp, roll, pitch);
+  const leftG = mode1 ? gimbal("gl", r.yaw, pitchUp, yaw, pitch) : gimbal("gl", r.yaw, thrUp, yaw, thr);
+  const rightG = mode1 ? gimbal("gr", r.roll, thrUp, roll, thr) : gimbal("gr", r.roll, pitchUp, roll, pitch);
   const rows = [roll, pitch, thr, yaw]
     .filter(Boolean)
     .map((c) => {
@@ -3428,6 +3556,7 @@ function rcView() {
     </div>
     ${v.signal ? "" : `<div class="banner warn">${esc(t("rc-no-input"))}</div>`}
     ${v.notes.map((n) => `<div class="banner ${n.status === "fail" ? "fail" : "warn"}"><b>${esc(n.title)}</b> ${esc(n.detail)}</div>`).join("")}
+    ${v.signal ? panels(reactionCard(st), stickCheckCard(st)) : ""}
     ${sticksCard(v)}
     <div class="card">
       <h2>${esc(t("rc-switches-knobs"))}</h2>
@@ -4766,9 +4895,29 @@ root.innerHTML = `<header></header><nav></nav><main></main><div id="savebar"></d
 const regions = Object.fromEntries(["header", "nav", "main", "#savebar", "footer", "#overlay"].map((sel) => [sel, root.querySelector(sel)]));
 const shown = {};
 
+/** What the mouse is held down on. A native menu can swallow the release, so not for long. */
+let pressed = null;
+let pressTimer = 0;
+const release = () => {
+  clearTimeout(pressTimer);
+  if (!pressed) return;
+  pressed = null;
+  // After the click that follows.
+  setTimeout(render, 0);
+};
+addEventListener("pointerdown", (e) => {
+  pressed = e.target;
+  clearTimeout(pressTimer);
+  pressTimer = setTimeout(release, 1000);
+}, true);
+addEventListener("pointerup", release, true);
+addEventListener("pointercancel", release, true);
+
 /** Replaces a region only when its HTML changed: plots are large, and this keeps scroll position. */
 function put(sel, html) {
   if (shown[sel] === html) return;
+  // A button replaced between press and release would lose its click: wait for the release.
+  if (pressed && regions[sel].contains(pressed)) return;
   const sameView = sel === "main" && shown.view === state.view;
   const focused = document.activeElement;
   const keep = focused?.id && regions[sel].contains(focused) ? { id: focused.id, start: focused.selectionStart, end: focused.selectionEnd } : null;
@@ -4789,6 +4938,19 @@ function put(sel, html) {
 /** Glides gimbal dots from where they were drawn last to where they are now. */
 const dotsAt = {};
 function animateDots() {
+  // The drone turns to its new pose from the last one, though its element is new.
+  for (const el of document.querySelectorAll("[data-pose]")) {
+    const to = el.dataset.pose;
+    const from = dotsAt[el.id];
+    dotsAt[el.id] = to;
+    if (!from || from === to || el.dataset.placed) continue;
+    el.dataset.placed = "1";
+    el.style.transition = "none";
+    el.style.transform = from;
+    void el.getBoundingClientRect();
+    el.style.transition = "";
+    el.style.transform = to;
+  }
   for (const el of document.querySelectorAll("[data-anim]")) {
     const id = el.dataset.anim;
     const to = [el.style.left, el.style.top];

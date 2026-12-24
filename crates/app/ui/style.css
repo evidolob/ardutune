@@ -2299,3 +2299,53 @@ footer .lastmsg {
     margin-right: 5px;
   }
 }
+
+/* The drone's reaction to the sticks. */
+.reaction {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 10px 0;
+}
+
+.reaction .dronebox {
+  width: 220px;
+  height: 180px;
+}
+
+.reaction .drone3d {
+  width: 220px;
+  height: 220px;
+  margin-top: -20px;
+  transition: transform 0.28s linear;
+}
+
+.thrbar {
+  display: flex;
+  align-items: flex-end;
+  width: 14px;
+  height: 150px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--code-bg);
+}
+
+.thrbar div {
+  width: 100%;
+  background: var(--accent);
+}
+
+/* Two lines, so the page doesn't jump as the words change. */
+.reactiontext {
+  min-height: 2.8em;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ask {
+  font-size: 17px;
+  font-weight: 600;
+}

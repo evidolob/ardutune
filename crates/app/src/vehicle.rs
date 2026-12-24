@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ardutune_core::utc::{date_time, file_stamp};
-use ardutune_core::{arming, autotune, battery, config, gains, gps, logging, motors, paramdoc, params, profile, rc, serial, setup, switch, tune};
+use ardutune_core::{arming, autotune, battery, config, gains, gps, logging, motors, paramdoc, params, profile, rc, serial, setup, sticks, switch, tune};
 use ardutune_link::{plan, ports, CompassCal, Link, Params};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
@@ -630,9 +630,20 @@ pub async fn motor_check<R: Runtime>(app: AppHandle<R>, observations: Vec<motors
     .await
 }
 
+/// A stick movement being checked: which, and the channels before it.
+#[derive(Deserialize)]
+pub struct StickCheck {
+    wanted: sticks::Move,
+    start: Vec<u16>,
+}
+
 #[derive(Serialize)]
 pub struct RcStatus {
     view: rc::RcView,
+    /// What the drone would do now, with the edits waiting in the save bar.
+    reaction: sticks::Reaction,
+    check: Option<sticks::Checked>,
+    signature: String,
     /// (channel, min, max) seen while listening, for radio calibration.
     ranges: Vec<(u8, u16, u16)>,
     /// Signal strength in percent, when the receiver reports it.
@@ -641,20 +652,32 @@ pub struct RcStatus {
     tuning: std::collections::BTreeMap<String, f64>,
 }
 
-/// The RC channels now: values, what each does, switch positions, modes.
+/// The RC channels now: values, what each does, switch positions, modes, and
+/// the drone's reaction to the sticks as if `staged` were written. `check`
+/// compares them with where they were at its start.
 #[tauri::command]
-pub async fn rc_status<R: Runtime>(app: AppHandle<R>) -> CmdResult<RcStatus> {
-    blocking(app, |app| {
+pub async fn rc_status<R: Runtime>(app: AppHandle<R>, staged: Option<Vec<(String, f64)>>, check: Option<StickCheck>) -> CmdResult<RcStatus> {
+    blocking(app, move |app| {
         let state = app.state::<AppState>();
         let mut slot = lock(&state.vehicle);
         let r = connected(&mut slot)?.link.rc_sample(Duration::from_millis(250));
-        let sample = check(&mut slot, r)?;
+        let sample = self::check(&mut slot, r)?;
         let c = connected(&mut slot)?;
         let view = rc::view(|n| c.params.get(n).map(|p| p.value as f64), &sample.last);
         let rssi_pct = sample.rssi.map(|r| ((u32::from(r) * 100 + 127) / 254) as u8);
         let names = ["TUNE", "TUNE_MIN", "TUNE_MAX"].into_iter().chain((1..=61).filter_map(|t| rc::tune_target(f64::from(t))));
         let tuning = names.filter_map(|n| c.params.get(n).map(|p| (n.to_owned(), p.value as f64))).collect();
-        Ok(RcStatus { view, ranges: sample.ranges, rssi_pct, tuning })
+        let p = |n: &str| staged.iter().flatten().find(|(x, _)| x == n).map(|(_, v)| *v).or_else(|| c.params.get(n).map(|p| p.value as f64));
+        let mode = view.modes.iter().find(|m| m.active).and_then(|m| m.mode);
+        Ok(RcStatus {
+            reaction: sticks::reaction(p, &sample.last, mode),
+            check: check.map(|k| sticks::check(p, &k.start, &sample.last, k.wanted)),
+            signature: sticks::signature(p),
+            view,
+            ranges: sample.ranges,
+            rssi_pct,
+            tuning,
+        })
     })
     .await
 }

@@ -343,6 +343,12 @@ one for stick forward, so pushing forward tips the drone back until
 - Desktop and web. The same drone model serves the live attitude on the
   setup page.
 
+Built (2026-12-24): `core::sticks` works out the reaction and checks the
+movements; the Radio page shows the drone and the guided check, with edits
+waiting in the save bar already taken into account. The setup overview says
+whether the directions were checked, remembered per drone on this computer.
+Not yet tried with a real transmitter.
+
 ### Basic vehicle configuration
 
 Frame and the few settings every build needs, on one page; it could join

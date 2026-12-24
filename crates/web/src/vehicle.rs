@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use ardutune_core::sources::{self, Wanted};
-use ardutune_core::{arming, autotune, battery, config, gains, gps, logging, motors, paramdoc, profile, rc, serial, setup, switch, tune};
+use ardutune_core::{arming, autotune, battery, config, gains, gps, logging, motors, paramdoc, profile, rc, serial, setup, sticks, switch, tune};
 use ardutune_link::{plan, Link, Params};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -88,6 +88,13 @@ fn to_value(v: impl Serialize) -> Result<Value, String> {
 
 fn arg<T: for<'de> Deserialize<'de>>(args: &Value, name: &str) -> Result<T, String> {
     serde_json::from_value(args.get(name).cloned().unwrap_or(Value::Null)).map_err(|e| format!("{name}: {e}"))
+}
+
+/// A stick movement being checked: which, and the channels before it.
+#[derive(Deserialize)]
+struct StickCheck {
+    wanted: sticks::Move,
+    start: Vec<u16>,
 }
 
 #[derive(Deserialize, Default)]
@@ -319,7 +326,11 @@ fn run(s: &mut Session, cmd: &str, args: &Value, log: Option<&Loaded>) -> Result
             let rssi_pct = sample.rssi.map(|r| ((u32::from(r) * 100 + 127) / 254) as u8);
             let names = ["TUNE", "TUNE_MIN", "TUNE_MAX"].into_iter().chain((1..=61).filter_map(|t| rc::tune_target(f64::from(t))));
             let tuning: BTreeMap<String, f64> = names.filter_map(|n| s.params.get(n).map(|p| (n.to_owned(), p.value as f64))).collect();
-            json!({ "view": view, "ranges": sample.ranges, "rssi_pct": rssi_pct, "tuning": tuning })
+            let staged: Option<Vec<(String, f64)>> = arg(args, "staged")?;
+            let p = |n: &str| staged.iter().flatten().find(|(x, _)| x == n).map(|(_, v)| *v).or_else(|| s.p()(n));
+            let mode = view.modes.iter().find(|m| m.active).and_then(|m| m.mode);
+            let check = arg::<Option<StickCheck>>(args, "check")?.map(|k| sticks::check(p, &k.start, &sample.last, k.wanted));
+            json!({ "reaction": sticks::reaction(p, &sample.last, mode), "check": check, "signature": sticks::signature(p), "view": view, "ranges": sample.ranges, "rssi_pct": rssi_pct, "tuning": tuning })
         }
         "live_status" => {
             use ardutune_link::live::Level;
