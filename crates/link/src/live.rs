@@ -2,12 +2,12 @@
 //! streams and the texts it sent, gathered from everything the link reads,
 //! whichever page asked. Can be read while a long task holds the link.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use mavlink::dialects::ardupilotmega::MavMessage;
-use mavlink::Message;
+use mavlink::{MavHeader, MavlinkVersion, Message};
 use serde::Serialize;
 
 use crate::Instant;
@@ -79,6 +79,80 @@ pub struct Live {
     /// By message ID and instance (batteries).
     latest: BTreeMap<(u32, u8), (Instant, MavMessage)>,
     texts: VecDeque<Text>,
+    traffic: Traffic,
+}
+
+/// What arrives from the vehicle, and what got lost on the way.
+#[derive(Debug, Default)]
+struct Traffic {
+    /// When this measurement began and the bytes since; then the rate of the last one.
+    since: Option<Instant>,
+    bytes: usize,
+    rate: Option<f64>,
+    /// The last sequence number of each component.
+    seen: HashMap<u8, u8>,
+    lost: u32,
+}
+
+/// Bytes of a MAVLink 2 frame around its payload.
+const FRAME: usize = 12;
+const RATE_OVER: Duration = Duration::from_secs(2);
+
+impl Traffic {
+    fn count(&mut self, component: u8, sequence: u8, bytes: usize) {
+        let since = *self.since.get_or_insert_with(Instant::now);
+        self.bytes += bytes;
+        if since.elapsed() >= RATE_OVER {
+            self.rate = Some(self.bytes as f64 / since.elapsed().as_secs_f64());
+            (self.since, self.bytes) = (Some(Instant::now()), 0);
+        }
+        if let Some(last) = self.seen.insert(component, sequence) {
+            let gap = sequence.wrapping_sub(last).wrapping_sub(1);
+            // A big jump is a restart or a late message, not a loss.
+            if gap < 64 {
+                self.lost += u32::from(gap);
+            }
+        }
+    }
+
+    /// Bytes per second; nothing arriving for a while is 0.
+    fn rate(&self) -> Option<f64> {
+        let quiet = self.since.is_some_and(|t| t.elapsed() > FRESH) && self.bytes == 0;
+        if quiet {
+            Some(0.0)
+        } else {
+            self.rate
+        }
+    }
+}
+
+/// A sensor of the header's row: "ok", "bad", or "off" when there is none or
+/// it isn't used.
+#[derive(Debug, Clone, Serialize)]
+pub struct Sensor {
+    pub id: &'static str,
+    pub state: &'static str,
+}
+
+/// SYS_STATUS bits; the second gyro, accelerometer and compass count too.
+const SENSORS: [(&str, u32); 7] =
+    [("gyro", 1 | 1 << 17), ("accel", 1 << 1 | 1 << 18), ("mag", 1 << 2 | 1 << 19), ("baro", 1 << 3), ("gps", 1 << 5), ("rx", 1 << 16), ("sd", 1 << 24)];
+
+fn sensors(present: u32, enabled: u32, health: u32) -> Vec<Sensor> {
+    SENSORS
+        .iter()
+        .map(|(id, bits)| {
+            let used = present & enabled & bits;
+            let state = if used == 0 {
+                "off"
+            } else if used & !health != 0 {
+                "bad"
+            } else {
+                "ok"
+            };
+            Sensor { id, state }
+        })
+        .collect()
 }
 
 /// One value of the status page. `id` names it in the UI's catalogs.
@@ -130,6 +204,11 @@ pub struct Status {
     pub ready: Option<bool>,
     /// Sensors that are used and not healthy.
     pub unhealthy: Vec<String>,
+    /// The header's row; empty until reported.
+    pub sensors: Vec<Sensor>,
+    /// Bytes per second from the vehicle, and messages lost since connecting.
+    pub traffic: Option<f64>,
+    pub lost: u32,
     pub load_pct: Option<f64>,
     /// Degrees; yaw 0-360.
     pub roll: Option<f64>,
@@ -148,6 +227,13 @@ pub struct View {
 const PREARM_CHECK: u32 = 1 << 28;
 
 impl Live {
+    /// Counts a message towards the link's traffic, whatever it is.
+    pub(crate) fn count(&mut self, header: &MavHeader, msg: &MavMessage) {
+        let mut payload = [0u8; 280];
+        let bytes = msg.ser(MavlinkVersion::V2, &mut payload);
+        self.traffic.count(header.component_id, header.sequence, bytes + FRAME);
+    }
+
     pub(crate) fn take(&mut self, msg: &MavMessage) {
         let instance = match msg {
             // Bulk transfers, not status.
@@ -183,7 +269,7 @@ impl Live {
     }
 
     pub fn status(&self) -> Status {
-        let mut s = Status::default();
+        let mut s = Status { traffic: self.traffic.rate(), lost: self.traffic.lost, ..Default::default() };
         for msg in self.fresh() {
             match msg {
                 MavMessage::HEARTBEAT(hb) => {
@@ -197,6 +283,7 @@ impl Live {
                     s.load_pct = Some(f64::from(x.load) / 10.0);
                     let (present, enabled, health) =
                         (x.onboard_control_sensors_present.bits(), x.onboard_control_sensors_enabled.bits(), x.onboard_control_sensors_health.bits());
+                    s.sensors = sensors(present, enabled, health);
                     s.unhealthy = ardutune_core::arming::unhealthy_sensors(enabled, health);
                     s.ready = (present & enabled & PREARM_CHECK != 0).then_some(health & PREARM_CHECK != 0);
                 }
@@ -457,6 +544,23 @@ mod tests {
         let texts = live.view(0, false, None).texts;
         assert_eq!((texts.len(), texts[0].text.len(), texts[1].severity), (2, 53, 6));
         assert_eq!(live.view(texts[0].n, false, None).texts.len(), 1);
+    }
+
+    #[test]
+    fn counts_what_was_lost() {
+        let mut t = Traffic::default();
+        for (component, sequence) in [(1, 254), (1, 255), (1, 0), (1, 3), (2, 9), (2, 10), (1, 200), (1, 201)] {
+            t.count(component, sequence, 20);
+        }
+        assert_eq!((t.lost, t.bytes), (2, 160));
+        assert_eq!(t.rate(), None, "not measured yet");
+    }
+
+    #[test]
+    fn sensors_are_ok_bad_or_off() {
+        let all = sensors(u32::MAX, u32::MAX ^ (1 << 5), u32::MAX ^ (1 << 19));
+        let state = |id: &str| all.iter().find(|s| s.id == id).unwrap().state;
+        assert_eq!((state("gyro"), state("mag"), state("gps"), state("sd")), ("ok", "bad", "off", "ok"));
     }
 
     #[test]

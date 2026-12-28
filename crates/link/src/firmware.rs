@@ -98,6 +98,13 @@ pub struct FirmwareInfo {
     pub serial: Option<String>,
 }
 
+impl FirmwareInfo {
+    /// "ArduCopter 4.7.0-dev", without the hash.
+    pub fn short(&self) -> Option<String> {
+        Some(self.description.as_deref()?.split(" (").next()?.replace(" V", " "))
+    }
+}
+
 /// The chip ID from AUTOPILOT_VERSION: `uid2` (ArduPilot fills in the MCU's
 /// unique ID), else the 64-bit `uid`; `None` when both are zero.
 pub fn chip_uid(uid: u64, uid2: &[u8]) -> Option<String> {

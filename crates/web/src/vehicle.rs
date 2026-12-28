@@ -23,6 +23,7 @@ pub struct Session {
     defaults: Option<HashMap<String, f32>>,
     uid: Option<String>,
     board: Option<String>,
+    firmware: Option<String>,
     last_arming: Option<arming::Report>,
     last_gps: Option<gps::Page>,
     /// Changes shown for review, written by `apply_changes`.
@@ -44,6 +45,7 @@ impl Session {
             params,
             defaults: None,
             uid: id.as_ref().and_then(|i| i.uid.clone()),
+            firmware: id.as_ref().and_then(|i| i.short()),
             board: id.and_then(|i| i.board),
             last_arming: None,
             last_gps: None,
@@ -72,6 +74,8 @@ impl Session {
             "params": self.params.len(),
             "uid": self.uid,
             "board": self.board,
+            "firmware": self.firmware,
+            "loop_hz": self.p()("SCHED_LOOP_RATE"),
             "name": Value::Null,
             "label": match (&self.board, short) {
                 (Some(b), Some(s)) => Some(format!("{b} …{s}")),

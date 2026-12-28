@@ -163,6 +163,9 @@ const TAB_ICONS = {
 const svgIcon = (d, size = 18) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const navLabel = (id) => t(`nav-${id}`);
+/** The sidebar's shorter name of a page, where it has one. */
+const TAB_NAMES = new Set(["build", "tune", "config", "ports", "motors", "battery", "prearm"]);
+const tabLabel = (id) => (TAB_NAMES.has(id) ? t(`tab-${id}`) : navLabel(id));
 /** Rows shown at once in the parameter list; refine the search for more. */
 const PARAM_ROWS = 300;
 
@@ -274,8 +277,16 @@ function lostVehicle() {
   toast(n ? `${t("lost-link")} ${t("lost-link-edits", { n })}` : t("lost-link"));
 }
 
+/** What the app did or ran into, for the message strip. */
+const appLog = [];
+function say(text, severity) {
+  appLog.push({ at: new Date(), severity, text: String(text) });
+  if (appLog.length > 100) appLog.shift();
+}
+
 function toast(text, kind = "error") {
   if (kind === "error" && state.vehicle && String(text).includes(LOST)) return lostVehicle();
+  say(text, kind === "error" ? 3 : 6);
   set({ toast: { text: String(text), kind } });
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => set({ toast: null }), kind === "error" ? 9000 : 5000);
@@ -1264,6 +1275,7 @@ const actions = {
   },
   ctlKind: (d) => set({ modal: { ...state.modal, kind: d.kind, chosen: true } }),
   ctlPick: (d) => stageChanges(`switch:${state.modal.ch}:${d.value}:1`, { title: d.name }),
+  toggleMsgs: () => set({ msgsOpen: !state.msgsOpen }),
   rcAdvanced: () => set({ rc: { ...state.rc, advanced: !state.rc.advanced } }),
   detectRcSwitch,
   rcRemove: (d) => stageChanges(`switch:${d.ch}:0`, { title: t("rc-no-function") }),
@@ -1666,9 +1678,8 @@ function hideProgress() {
 /** The connection, on every page: the port and Connect, or the drone and Disconnect. */
 function header() {
   const v = state.vehicle;
-  const build = state.profile ? buildSummary(state.profile.profile) : "";
   const drone = v
-    ? `<button class="hdrone" data-action="go" data-view="connection" title="${esc(t("header-drone-title"))}"><span class="dot ${state.rebooting ? "waiting" : v.armed ? "armed" : "on"}"></span><span><b>${esc(v.label ?? `${v.kind} · sys ${v.system_id}`)}</b><small>${esc(state.rebooting ? t("rebooting") : v.armed ? t("header-armed") : t("header-disarmed"))}${!state.rebooting && build ? `<span class="build"> · ${esc(build)}</span>` : ""}</small></span></button>`
+    ? `<button class="hdrone" data-action="go" data-view="connection" title="${esc(t("header-drone-title"))}">${state.rebooting ? `<span class="dot waiting"></span>` : ""}<span><b>${esc(v.label ?? `${v.kind} · sys ${v.system_id}`)}</b><small>${state.rebooting ? esc(t("rebooting")) : `<span class="${v.armed ? "armed" : ""}">${esc(t(v.armed ? "header-armed" : "header-disarmed"))}</span><span data-live="mode"></span>`}</small></span></button>`
     : "";
   const known = (state.ports ?? []).some((p) => p.address === state.address);
   const ports = [
@@ -1688,9 +1699,9 @@ function header() {
     ${drone}
     ${v ? liveBar() : ""}
     <div class="spacer"></div>
-    <select id="themesel" title="${esc(t("header-theme"))}">${themes}</select>
+    <div class="htools"><select id="themesel" title="${esc(t("header-theme"))}">${themes}</select>
     <select id="langsel" title="${esc(t("header-language"))}">${LANGUAGES.map(([l, name]) => `<option value="${l}" ${l === LANG ? "selected" : ""}>${name}</option>`).join("")}</select>
-    ${port}${link}`;
+    ${port}${link}</div>`;
 }
 
 function nav() {
@@ -1700,9 +1711,9 @@ function nav() {
     if (id === "-") return `<hr>`;
     const off = WEB && WEB_DESKTOP_ONLY.has(id);
     const active = id === "logs" ? inLogs(state.view) : id === state.view || (id === "connection" && state.view === "welcome");
-    const label = navLabel(id);
+    const label = tabLabel(id);
     const [kind, why] = edited.has(id) ? ["edit", t("nav-unsaved")] : tabMark(id);
-    return `<button data-action="go" data-view="${id}" class="${active ? "active" : ""}" ${active ? `aria-current="page"` : ""} title="${esc([off ? `${label}: ${t("nav-needs-desktop")}` : label, why].filter(Boolean).join(". "))}" ${off ? "disabled" : ""}>${svgIcon(TAB_ICONS[id])}<span class="navname">${esc(label)}</span>${kind ? `<span class="navmark ${kind}"></span>` : ""}</button>`;
+    return `<button data-action="go" data-view="${id}" class="${active ? "active" : ""}" ${active ? `aria-current="page"` : ""} title="${esc([off ? `${navLabel(id)}: ${t("nav-needs-desktop")}` : navLabel(id), why].filter(Boolean).join(". "))}" ${off ? "disabled" : ""}>${svgIcon(TAB_ICONS[id])}<span class="navname">${esc(label)}</span>${kind ? `<span class="navmark ${kind}"></span>` : ""}</button>`;
   };
   return `<div class="tabs ${wide ? "" : "icons"}">${(state.vehicle ? TABS_CONNECTED : TABS_OFFLINE).map(tab).join("")}
     <button class="navfold" data-action="toggleNav" title="${esc(t(wide ? "nav-fold" : "nav-unfold"))}" aria-label="${esc(t(wide ? "nav-fold" : "nav-unfold"))}">${svgIcon(wide ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7", 16)}</button></div>`;
@@ -1713,7 +1724,9 @@ function tabMark(id) {
   if (id === "build" && state.profile?.missing.length) return ["warn", t("navdrone-to-fill", { n: state.profile.missing.length })];
   if (id === "autotune" && state.autotune.view?.readiness === "ready") return ["pass", t("badge-ready")];
   if (id === "logs" && state.analyses.diagnose?.data?.report?.incidents?.length) return ["fail", t("diag-title")];
-  return [null, null];
+  const s = live.data?.status;
+  const [, kind, why] = (s && (id === "prearm" ? LIVE_ITEMS.ready(s) : id === "status" ? LIVE_ITEMS.ekf(s) : null)) || [];
+  return kind === "warn" || kind === "fail" ? [kind, why] : [null, null];
 }
 
 /** Something to look at behind a flight's tab: [kind, why]. */
@@ -1766,11 +1779,11 @@ function saveBar() {
 
 function statusBar() {
   const v = state.vehicle;
+  const text = (x, title = "") => (x ? `<span${title ? ` title="${esc(title)}"` : ""}>${esc(x)}</span>` : "");
   const items = v
-    ? [t("status-connected", { address: v.address }), v.board, t("status-parameters", { n: v.params }), state.vehicleBusy]
-    : [t(state.connecting ? "conn-connecting" : "status-offline")];
-  const last = v ? `<span data-live="load"></span><button class="link lastmsg" data-action="go" data-view="status" title="${esc(t("live-messages"))}" data-live="message"></button>` : "";
-  return `${items.filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}${last}<span class="spacer"></span>${state.version ? `<span>ArduTune ${esc(state.version)}</span>` : ""}`;
+    ? `<span data-live="traffic"></span><span data-live="load"></span>${text(v.loop_hz && t("status-loop", { v: num(v.loop_hz) }))}${text([v.firmware, v.board].filter(Boolean).join(", "), `${t("status-connected", { address: v.address })}. ${t("status-parameters", { n: v.params })}`)}${text(state.vehicleBusy)}`
+    : text(t(state.connecting ? "conn-connecting" : "status-offline"));
+  return `${items}<span class="spacer"></span>${state.version ? `<span>ArduTune ${esc(state.version)}</span>` : ""}`;
 }
 
 /** Where each kind of suggestion from a log shows. */
@@ -2634,11 +2647,11 @@ async function pollLive() {
 
 /** What each live item in the header, the bottom bar and the setup page says: [text, kind, tooltip]; null hides it. */
 const LIVE_ITEMS = {
-  mode: (s) => s.mode && [s.mode],
+  mode: (s) => s.mode && [`, ${s.mode}`],
   battery: (s) => {
     if (s.volts === null || s.volts < 1) return null;
     const pct = s.remaining_pct;
-    return [`${num(s.volts, 1)} ${t("unit-v")}${pct === null ? "" : ` · ${pct} %`}`, pct === null ? "" : pct < 20 ? "fail" : pct < 35 ? "warn" : ""];
+    return [`${num(s.volts, 1)} ${t("unit-v")}`, pct === null ? "" : pct < 20 ? "fail" : pct < 35 ? "warn" : "", pct === null ? "" : t("live-battery-title", { pct })];
   },
   gps: (s) => (s.gps_fix ? [`${s.gps_label}${s.satellites === null ? "" : ` · ${s.satellites}`}`, s.gps_fix < 3 ? "warn" : "", t("live-gps-title")] : null),
   radio: (s) => (s.rssi_pct ? [`${s.rssi_pct} %`, s.rssi_pct < 40 ? "warn" : ""] : null),
@@ -2649,9 +2662,14 @@ const LIVE_ITEMS = {
     return s.ready && !why ? [t("live-ready-yes"), "pass"] : [t(s.ready === false ? "live-not-ready" : "live-problem"), "warn", why || t("live-not-ready-title")];
   },
   load: (s) => (s.load_pct === null ? null : [t("live-load", { v: num(s.load_pct) }), s.load_pct > 90 ? "warn" : ""]),
+  traffic: (s) => s.traffic !== null && [t("live-traffic", { v: num(s.traffic / 1000, 1), lost: s.lost }), "", t("live-traffic-title")],
   message: () => {
-    const last = live.texts.at(-1);
+    const last = messages().at(-1);
     return last && [last.text, textKind(last.severity)];
+  },
+  msgtime: () => {
+    const last = messages().at(-1);
+    return last && [clock(last.at)];
   },
   roll: (s) => s.roll !== null && [`${num(s.roll, 1)}°`],
   pitch: (s) => s.pitch !== null && [`${num(s.pitch, 1)}°`],
@@ -2660,13 +2678,58 @@ const LIVE_ITEMS = {
 
 const textKind = (severity) => (severity <= 3 ? "fail" : severity === 4 ? "warn" : "");
 
-/** The always visible readings; each opens the page that deals with it. */
-function liveBar() {
-  const items = [["mode", "rc"], ["battery", "battery"], ["gps", "compass"], ["radio", "rc"], ["ekf", "status"], ["ready", "prearm"]];
-  return `<div class="livebar">${items
-    .map(([id, view]) => `<button data-action="go" data-view="${view}" data-livebox="${id}" hidden><small>${esc(t(`live-${id}`))}</small><b data-live="${id}"></b></button>`)
-    .join("")}</div>`;
+const clock = (at) => at.toTimeString().slice(0, 8);
+
+/** What the drone sent and what the app did, oldest first. */
+const messages = () => [...live.texts, ...appLog].sort((a, b) => a.at - b.at);
+
+/** The header's sensors: id, page and icon. */
+const SENSORS = [
+  ["gyro", "status", "M12 3v18M3 12h18M7 7l10 10"],
+  ["accel", "accel", "M4 12h4l2-6 4 12 2-6h4"],
+  ["mag", "compass", TAB_ICONS.compass],
+  ["baro", "status", "M4 16a8 8 0 1 1 16 0M12 16l4-5"],
+  ["gps", "compass", "M12 21s7-6 7-12a7 7 0 1 0-14 0c0 6 7 12 7 12zM12 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"],
+  ["rx", "rc", "M6 9h12v11H6zM9 9L6 3M9 14h.01M15 14h.01"],
+  ["sd", "logs", "M7 3h7l4 4v14H7zM10 7v3M13 7v3"],
+];
+
+/** A sensor's state now ("ok", "warn", "bad" or "off") and what the tooltip says. */
+function sensorState(s, id) {
+  let now = s?.sensors.find((x) => x.id === id)?.state ?? "off";
+  let what = t(`sensor-${now}`);
+  if (id === "gps" && now !== "off" && s.gps_fix !== null) {
+    what = [s.gps_label, s.satellites === null ? "" : t("sensor-satellites", { n: s.satellites })].filter(Boolean).join(", ");
+    if (now === "ok" && s.gps_fix < 3) now = "warn";
+  }
+  if (id === "rx" && now === "ok" && s.rssi_pct) {
+    what = `${t("live-radio")} ${s.rssi_pct} %`;
+    if (s.rssi_pct < 40) now = "warn";
+  }
+  if (id === "sd" && now !== "ok") what = t("sensor-sd-off");
+  return [now, `${t(`sensor-${id}-name`)}: ${what}`];
 }
+
+/** Battery and sensors, always visible; each opens the page that deals with it. */
+function liveBar() {
+  return `<button class="hbattery" data-action="go" data-view="battery" data-livebox="battery" hidden><svg width="32" height="18" viewBox="0 0 32 18" aria-hidden="true"><rect x="1" y="2" width="26" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="28.5" y="6" width="2.5" height="6" rx="1" fill="currentColor"/><rect id="hbattfill" x="3.5" y="4.5" width="21" height="9" rx="1"/></svg><b data-live="battery"></b></button>
+    <div class="sensors">${SENSORS.map(([id, view, icon]) => `<button data-action="go" data-view="${view}" data-sensor="${id}" data-state="off">${svgIcon(icon)}<span>${esc(t(`sensor-${id}`))}</span></button>`).join("")}</div>`;
+}
+
+/** The latest message, on every page; a click opens them all. */
+function messageStrip() {
+  if (!messages().length) return "";
+  const open = Boolean(state.msgsOpen);
+  return `<button class="strip" data-action="toggleMsgs" aria-expanded="${open}"><time data-live="msgtime"></time><span class="striptext" data-live="message"></span><span class="stripmore">${esc(t(open ? "msgs-hide" : "msgs-all"))}</span></button>
+    ${open ? `<div class="striplist livetexts" id="striplist"></div>` : ""}`;
+}
+
+/** Newest first, with the time and a way to the explanation of an arming problem. */
+const messageRows = (list) =>
+  [...list]
+    .reverse()
+    .map((x) => `<div class="${textKind(x.severity)}"><time>${clock(x.at)}</time><span>${esc(x.text)}</span>${/^PreArm|^Arm:/i.test(x.text) ? `<button class="link" data-action="go" data-view="prearm">${esc(t("live-explain"))}</button>` : ""}</div>`)
+    .join("");
 
 function droneSvg(attrs) {
   const prop = (x, y, front) => `<circle cx="${x}" cy="${y}" r="27" class="${front ? "front" : ""}"/>`;
@@ -2740,14 +2803,31 @@ const setText = (el, text) => {
 function paintLive() {
   const s = live.data?.status;
   for (const el of document.querySelectorAll("[data-live]")) {
-    const [text, kind = "", title = ""] = (s && LIVE_ITEMS[el.dataset.live](s)) || [];
+    const [text, kind = "", title = ""] = ((s || !LIVE_ITEMS[el.dataset.live].length) && LIVE_ITEMS[el.dataset.live](s)) || [];
     setText(el, text ?? (el.classList.contains("value") ? "–" : ""));
     if ((el.dataset.kind ?? "") !== kind) el.dataset.kind = kind;
+    if (title && el.title !== title) el.title = title;
     const box = el.closest("[data-livebox]");
     if (box) {
       box.hidden = !text;
       box.title = title;
     }
+  }
+  for (const el of document.querySelectorAll("[data-sensor]")) {
+    const [now, title] = sensorState(s, el.dataset.sensor);
+    if (el.dataset.state !== now) el.dataset.state = now;
+    if (el.title !== title) Object.assign(el, { title, ariaLabel: title });
+  }
+  document.getElementById("hbattfill")?.setAttribute("width", String((21 * (s?.remaining_pct ?? 100)) / 100));
+  const all = messages();
+  fill("striplist", `${LANG}${all.length} ${Number(all.at(-1)?.at)}`, () => messageRows(all));
+  // The strip appears with the first message; tabs' marks follow what is reported.
+  const marks = `${all.length > 0}${tabMark("prearm")}${tabMark("status")}`;
+  if (live.marks !== marks) {
+    live.marks = marks;
+    put("nav", nav());
+    put("#strip", messageStrip());
+    return paintLive();
   }
   const drone = document.getElementById("drone3d");
   if (drone) {
@@ -2782,12 +2862,7 @@ function paintLive() {
     if (x) setText(el, liveValue(x));
   }
 
-  fill("livetexts", `${LANG}${live.texts.at(-1)?.n ?? 0}`, () =>
-    [...live.texts]
-      .reverse()
-      .map((x) => `<div class="${textKind(x.severity)}"><time>${x.at.toTimeString().slice(0, 8)}</time><span>${esc(x.text)}</span>${/^PreArm|^Arm:/i.test(x.text) ? `<button class="link" data-action="go" data-view="prearm">${esc(t("live-explain"))}</button>` : ""}</div>`)
-      .join("") || `<p class="muted">${esc(t("live-no-messages"))}</p>`,
-  );
+  fill("livetexts", `${LANG}${live.texts.at(-1)?.n ?? 0}`, () => messageRows(live.texts) || `<p class="muted">${esc(t("live-no-messages"))}</p>`);
 
   if (!document.getElementById("liverawbox")?.open) return;
   const raw = (live.data?.raw ?? []).map((m) => [m, m.fields.filter(([f]) => wanted(m.name, f))]).filter(([, f]) => f.length);
@@ -3493,11 +3568,10 @@ const formSettings = (scope) => {
 };
 
 /** A setting as a form control: a list, ticks for a bitmask, or a number; edits are staged on state[scope]. */
-/** A setting as a form control: a list, ticks for a bitmask, or a number; edits are staged on state[scope]. */
 function formSetting(s, scope) {
   const staged = pendingValue(s.name);
   const value = staged !== undefined ? staged : s.value;
-  const attrs = `data-scope="${scope}" data-sname="${esc(s.name)}"`;
+  const attrs = `${staged !== undefined ? 'class="edited" ' : ""}data-scope="${scope}" data-sname="${esc(s.name)}"`;
   const help = s.help ? `<div class="muted fhelp">${esc(s.help)}</div>` : "";
   const reboot = s.reboot && staged !== undefined ? ` <span class="chip info">${esc(t("form-reboot"))}</span>` : "";
   if (s.kind === "bits") {
@@ -3848,15 +3922,6 @@ const ESC_FIRMWARES = () => [
 ];
 /** Motors by FRAME_CLASS (quad, hexa, octa, octa-quad, Y6, tri, dodeca-hexa). */
 const MOTORS_BY_CLASS = { 1: 4, 2: 6, 3: 8, 4: 8, 5: 6, 7: 3, 12: 12 };
-
-/** "15″ × 2 · 350 KV · 8S LiPo 10000 mAh" */
-function buildSummary(p) {
-  const parts = [];
-  if (p.prop_in) parts.push(`${fmt(p.prop_in)}″${p.blades ? ` × ${p.blades}` : ""}`);
-  if (p.motor_kv) parts.push(`${fmt(p.motor_kv)} KV`);
-  if (p.cells) parts.push(`${p.cells}S${p.chemistry ? ` ${CHEM_NAMES[p.chemistry]}` : ""}${p.capacity_mah ? ` ${fmt(p.capacity_mah)} mAh` : ""}`);
-  return parts.join(" · ");
-}
 
 function buildDraft() {
   if (!state.build.draft && state.profile) {
@@ -4942,8 +5007,8 @@ function content() {
 }
 
 const root = document.getElementById("app");
-root.innerHTML = `<header></header><nav></nav><main></main><div id="savebar"></div><footer></footer><div id="overlay"></div>`;
-const regions = Object.fromEntries(["header", "nav", "main", "#savebar", "footer", "#overlay"].map((sel) => [sel, root.querySelector(sel)]));
+root.innerHTML = `<header></header><div id="strip"></div><nav></nav><main></main><div id="savebar"></div><footer></footer><div id="overlay"></div>`;
+const regions = Object.fromEntries(["header", "#strip", "nav", "main", "#savebar", "footer", "#overlay"].map((sel) => [sel, root.querySelector(sel)]));
 const shown = {};
 
 /** What the mouse is held down on. A native menu can swallow the release, so not for long. */
@@ -5020,6 +5085,7 @@ function animateDots() {
 function render() {
   const toastMsg = state.toast;
   put("header", header());
+  put("#strip", messageStrip());
   put("nav", nav());
   put("main", state.wizard.open ? wizardView() : (inLogs(state.view) ? logTabs() : "") + foldHelp(content()));
   put("#savebar", saveBar());

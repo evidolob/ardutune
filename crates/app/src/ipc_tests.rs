@@ -135,6 +135,7 @@ fn analyse_connect_download_write_and_reboot() {
     // and still there while a task holds the link.
     std::thread::sleep(std::time::Duration::from_millis(400));
     let bar = call("live_status", json!({ "level": "bar" })).unwrap();
+    assert!(bar["status"]["sensors"].is_array() && bar["status"]["lost"].is_u64(), "{bar}");
     assert_eq!(
         (bar["status"]["mode"].clone(), bar["status"]["gps_fix"].is_null(), bar["values"].as_array().unwrap().len()),
         (json!("Stabilize"), false, 0),

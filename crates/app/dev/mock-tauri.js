@@ -25,6 +25,8 @@
     board: "KakuteH7-bdshot",
     name: null,
     label: "KakuteH7-bdshot …353533",
+    firmware: "ArduCopter 4.7.0-dev",
+    loop_hz: 400,
   };
   const label = (uid, board) => names[uid] ?? `${board} …${uid.slice(-6)}`;
   let connected = false;
@@ -243,7 +245,7 @@
         v("system", "cpu-load", 41, "pct", 0, "SYS_STATUS.load"), v("system", "board-voltage", 5.12, "v", 2, "POWER_STATUS.Vcc"), v("system", "mcu-temperature", 47, "c", 0, "MCU_STATUS.MCU_temperature"), v("system", "free-memory", 312, "kb", 0, "MEMINFO.freemem"), v("system", "uptime", at % 3600, "s", 0, "SYSTEM_TIME.time_boot_ms"),
       ];
       const raw = level !== "full" ? [] : [{ name: "ATTITUDE", age_s: 0, fields: [["roll", String(roll / 57.3)], ["pitch", String(pitch / 57.3)]] }, { name: "SYS_STATUS", age_s: 0.2, fields: [["onboard_control_sensors_health", "MavSysStatusSensor(MAV_SYS_STATUS_SENSOR_3D_GYRO | MAV_SYS_STATUS_SENSOR_3D_ACCEL | MAV_SYS_STATUS_SENSOR_GPS)"], ["load", "410"]] }];
-      return { status: { armed: false, mode: "AltHold", volts, amps: 0.8, remaining_pct: 97, gps_fix: 3, gps_label: "3D fix", satellites: 17, rssi_pct: 87, ekf_worst: 0.85, ready: false, unhealthy: ["compass"], load_pct: 41, roll, pitch, yaw }, texts, values, raw };
+      return { status: { armed: false, mode: "AltHold", volts, amps: 0.8, remaining_pct: 97, gps_fix: 3, gps_label: "3D fix", satellites: 17, rssi_pct: 87, ekf_worst: 0.85, ready: false, unhealthy: ["compass"], sensors: ["gyro", "accel", "mag", "baro", "gps", "rx", "sd"].map((id) => ({ id, state: id === "mag" ? "bad" : id === "sd" ? "off" : "ok" })), traffic: 6200 + 300 * Math.sin(at), lost: 0, load_pct: 41, roll, pitch, yaw }, texts, values, raw };
     },
     rc_status: async ({ staged, check } = {}) => {
       await sleep(250);

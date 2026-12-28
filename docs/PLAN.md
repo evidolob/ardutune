@@ -843,16 +843,16 @@ buttons, placed differently from page to page.
      (https://claude.ai/artifact/VqBHikzfiqxim5vvCfckHF). Decisions made
      after it stay: the theme follows the system, the language choice, and the
      tabs added since (Live status, Initial tune, AI assistant).
-     1. Shared look: panels with a tinted title bar, 6 px corners and smaller
-        titles (now 10 px corners and large titles without a bar), a darker
-        page background and lines, 14 px gaps, a 180 px sidebar (now 240)
-        with the short tab names (Setup, Frame, Ports, Motors, Battery), an
-        edited field tinted with an accent border.
-     2. Frame: sensor icons (gyro, accelerometer, compass, barometer, GPS,
-        receiver, SD card) that open their page, a battery icon, "Disarmed,
-        Stabilize" under the name; the message strip under the header that
-        opens to all messages (now only the latest one, in the bottom bar);
-        link traffic and loop rate, firmware version and board at the bottom.
+     1. ✅ Shared look: panels with a tinted title bar, the mock-up's
+        colours, 14 px gaps, a 184 px sidebar with short tab names, an edited
+        field tinted with an accent border.
+     2. ✅ Frame: sensor icons that open their page (red when the drone
+        reports a problem, grey when there is none), battery icon, state and
+        mode under the name; the message strip under the header (also what
+        the app did), opening to all messages; link traffic and lost
+        messages, CPU, loop rate, firmware and board at the bottom. Arming
+        readiness and the EKF mark their tabs until Setup has its panel. The
+        loop rate is the set one (SCHED_LOOP_RATE), not measured.
      3. Setup: three columns that fit the window. Attitude with motor
         numbers and the angles under it; Calibrate and Now; Setup progress
         and Arming. The step details move out of the way (now 2.7 screens).

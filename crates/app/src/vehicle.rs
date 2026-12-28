@@ -30,6 +30,8 @@ pub struct Connected {
     pub(crate) accel_cal: Option<ardutune_link::AccelCal>,
     /// Which vehicle this is, when its flight controller reports a chip ID.
     pub(crate) drone: Option<Drone>,
+    /// "ArduCopter 4.6.2".
+    pub(crate) firmware: Option<String>,
     /// The latest pre-arm check, whose fixes can be written.
     pub(crate) last_arming: Option<arming::Report>,
     /// GPS page: a fix was missing at some point, and the time after power-up
@@ -68,6 +70,9 @@ pub struct VehicleInfo {
     name: Option<String>,
     /// The name, or board and ID while unnamed.
     label: Option<String>,
+    firmware: Option<String>,
+    /// The main loop's rate, as set.
+    loop_hz: Option<f32>,
 }
 
 impl Connected {
@@ -101,6 +106,8 @@ impl Connected {
             board: self.drone.as_ref().and_then(|d| d.board.clone()),
             name: self.drone.as_ref().and_then(|d| d.name.clone()),
             label: self.drone.as_ref().map(Drone::label),
+            firmware: self.firmware.clone(),
+            loop_hz: self.params.get("SCHED_LOOP_RATE").map(|p| p.value),
         }
     }
 
@@ -117,6 +124,7 @@ impl Connected {
     pub(crate) fn identify<R: Runtime>(&mut self, app: &AppHandle<R>) {
         // Not every autopilot reports a chip ID; backups then go untagged.
         let Ok(id) = self.link.identity() else { return };
+        self.firmware = id.short();
         let Some(uid) = id.uid else { return };
         self.drone = drones::seen(app, &uid, id.serial.as_deref(), id.board.as_deref(), &date_time(now())).ok();
     }
@@ -192,6 +200,7 @@ pub async fn connect<R: Runtime>(app: AppHandle<R>, address: String) -> CmdResul
             compass_cal: None,
             accel_cal: None,
             drone: None,
+            firmware: None,
             last_arming: None,
             gps_fix: Default::default(),
             last_gps: None,

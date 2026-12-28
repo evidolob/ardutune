@@ -475,7 +475,10 @@ impl Link {
                             self.vehicle.armed = hb.base_mode.contains(MavModeFlag::MAV_MODE_FLAG_SAFETY_ARMED);
                         }
                     }
-                    self.live.lock().unwrap_or_else(|e| e.into_inner()).take(&msg);
+                    let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+                    live.count(&h, &msg);
+                    live.take(&msg);
+                    drop(live);
                     return Ok(Some(msg));
                 }
                 Err(_) => return Err(Error::Disconnected),

@@ -1,11 +1,14 @@
 :root {
-  --bg: #f6f7f9;
+  --bg: #eef0f4;
   --panel: #ffffff;
   --sidebar: #eef0f4;
+  --head: #f1f3f7;
   --text: #111827;
-  --muted: #6b7280;
-  --border: #e3e6eb;
-  --accent: #ea580c;
+  --muted: #5b6472;
+  --border: #d9dde5;
+  --line2: #aab2bf;
+  --mark: #fff3e6;
+  --accent: #c2410c;
   --accent-text: #ffffff;
   --link: #1d4ed8;
   --pass: #15803d;
@@ -20,20 +23,24 @@
   --chrome: #1f2733;
   --chrome-active: #3a4659;
   --chrome-text: #d5dbe5;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  --shadow: none;
   color-scheme: light;
 }
 
 /* Dark, twice: when the system is dark and no theme was chosen, and when dark was chosen. Keep both the same. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0f1218;
-    --panel: #171b23;
+    --bg: #12161d;
+    --panel: #1b212b;
     --sidebar: #12161d;
-    --text: #e5e7eb;
-    --muted: #9ca3af;
-    --border: #262c37;
+    --head: #242b37;
+    --text: #e8ebf0;
+    --muted: #a3adbb;
+    --border: #2f3846;
+    --line2: #566173;
+    --mark: #3a2611;
     --accent: #f97316;
+    --accent-text: #1a0f05;
     --link: #93c5fd;
     --pass: #86efac;
     --pass-bg: #14301f;
@@ -53,13 +60,17 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #0f1218;
-  --panel: #171b23;
+  --bg: #12161d;
+  --panel: #1b212b;
   --sidebar: #12161d;
-  --text: #e5e7eb;
-  --muted: #9ca3af;
-  --border: #262c37;
+  --head: #242b37;
+  --text: #e8ebf0;
+  --muted: #a3adbb;
+  --border: #2f3846;
+  --line2: #566173;
+  --mark: #3a2611;
   --accent: #f97316;
+  --accent-text: #1a0f05;
   --link: #93c5fd;
   --pass: #86efac;
   --pass-bg: #14301f;
@@ -87,13 +98,13 @@ body {
   height: 100%;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 #app {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   height: 100vh;
 }
 
@@ -101,19 +112,17 @@ body {
 header {
   grid-column: 1 / -1;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  min-height: 56px;
-  padding: 6px 16px;
+  gap: 8px 18px;
+  padding: 8px 16px;
   background: var(--chrome);
   color: #fff;
 }
 
 header .brand {
+  min-width: 142px;
   font-weight: 700;
   font-size: 17px;
-  margin-right: 12px;
 }
 
 header .brand span {
@@ -158,9 +167,22 @@ header .hdrone:hover {
   background: var(--chrome-active);
 }
 
+header .htools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+header .hdrone > span {
+  min-width: 0;
+}
+
 header .hdrone b,
 header .hdrone small {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   line-height: 1.35;
 }
 
@@ -170,8 +192,8 @@ header .hdrone small {
 }
 
 header .hconnect {
-  height: 40px;
-  min-width: 124px;
+  height: 44px;
+  min-width: 130px;
   padding: 0 16px;
   border: 1px solid #8792a3;
   border-radius: 6px;
@@ -194,7 +216,7 @@ header .hconnect:disabled {
 }
 
 nav {
-  grid-row: 2;
+  grid-row: 3;
   background: var(--chrome);
   overflow: hidden auto;
 }
@@ -202,13 +224,13 @@ nav {
 nav .tabs {
   display: flex;
   flex-direction: column;
-  width: 246px;
+  width: 184px;
   min-height: 100%;
   padding: 2px 0;
 }
 
 nav .tabs.icons {
-  width: 54px;
+  width: 56px;
 }
 
 nav button {
@@ -216,9 +238,9 @@ nav button {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 11px;
-  height: 34px;
-  padding: 0 14px;
+  gap: 10px;
+  height: 36px;
+  padding: 0 12px;
   border: 0;
   background: none;
   color: var(--chrome-text);
@@ -415,9 +437,9 @@ footer {
 .sumgrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-  gap: 16px;
+  gap: 14px;
   align-items: start;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .sumgrid .card {
@@ -539,20 +561,22 @@ button.help[aria-expanded="true"] {
 
 main {
   overflow-y: auto;
-  padding: 24px 28px 64px;
+  padding: 12px 18px 20px;
 }
 
 main > * {
-  max-width: 1040px;
+  max-width: 1500px;
 }
 
 h1 {
-  font-size: 22px;
+  font-size: 20px;
+  font-weight: 650;
   margin: 0 0 4px;
 }
 
 h2 {
-  font-size: 16px;
+  font-size: 13px;
+  font-weight: 650;
   margin: 0 0 10px;
 }
 
@@ -564,17 +588,54 @@ h2 {
 .card {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 16px 18px;
-  margin-bottom: 16px;
-  box-shadow: var(--shadow);
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+/* A panel's title bar. */
+.card > h2:first-child,
+details.card > summary {
+  margin: -12px -14px 12px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 5px 5px 0 0;
+  background: var(--head);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+/* With a control in it: on the same line, no taller. */
+.card > h2:first-child:has(input, select, .seg, .btn) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding-block: 4px;
+}
+
+.card > h2:first-child input[type="text"] {
+  min-height: 29px;
+  margin-left: auto;
+  padding-block: 3px;
+  font-weight: 400;
+}
+
+.card > h2:first-child .seg {
+  margin-left: auto;
+}
+
+details.card:not([open]) > summary {
+  margin-bottom: -12px;
+  border-bottom: 0;
+  border-radius: 5px;
 }
 
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: 14px;
+  margin-bottom: 14px;
 }
 
 .grid .card {
@@ -585,13 +646,13 @@ h2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .stat {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 6px;
   padding: 12px 14px;
 }
 
@@ -614,11 +675,13 @@ h2 {
 
 button.btn {
   font: inherit;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line2);
   background: var(--panel);
   color: var(--text);
+  min-height: 36px;
   padding: 6px 14px;
-  border-radius: 7px;
+  border-radius: 5px;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -839,9 +902,9 @@ ul.plain li {
 .plot {
   background: #ffffff;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 6px;
   padding: 8px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
   overflow-x: auto;
 }
 
@@ -852,9 +915,9 @@ ul.plain li {
 }
 
 .banner {
-  border-radius: 10px;
+  border-radius: 6px;
   padding: 12px 16px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .banner.warn {
@@ -922,9 +985,10 @@ ul.plain li {
 
 input[type="text"] {
   font: inherit;
+  min-height: 36px;
   padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
+  border: 1px solid var(--line2);
+  border-radius: 5px;
   background: var(--panel);
   color: var(--text);
   min-width: 280px;
@@ -970,7 +1034,7 @@ label.port {
   max-width: 520px;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 6px;
   padding: 10px 14px;
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
 }
@@ -1024,11 +1088,11 @@ label.port {
   position: fixed;
   z-index: 110;
   right: 16px;
-  top: 72px;
+  top: 112px;
   max-width: 440px;
   background: var(--fail-bg);
   color: var(--fail);
-  border-radius: 10px;
+  border-radius: 6px;
   padding: 10px 14px;
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
   cursor: pointer;
@@ -1079,10 +1143,11 @@ input[type="checkbox"] {
 }
 
 select {
+  min-height: 36px;
   font: inherit;
   padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
+  border: 1px solid var(--line2);
+  border-radius: 5px;
   background: var(--panel);
   color: var(--text);
   max-width: 100%;
@@ -1438,7 +1503,7 @@ pre.snippet {
 .configgrid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 16px;
+  gap: 14px;
   align-items: start;
 }
 
@@ -1472,7 +1537,7 @@ ol.steps li {
   counter-increment: step;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 6px;
   padding: 10px 12px;
   font-size: 12px;
 }
@@ -1527,7 +1592,7 @@ table.ports td {
 .gpsgrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 16px;
+  gap: 14px;
 }
 
 table.kv td {
@@ -1996,15 +2061,17 @@ table.gains th[scope="row"] {
 
 input.gain,
 .gpsform input[type="number"] {
+  min-height: 36px;
   padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--card);
+  border: 1px solid var(--line2);
+  border-radius: 5px;
+  background: var(--panel);
   color: var(--text);
   font: inherit;
 }
 
 input.gain {
+  min-height: 0;
   box-sizing: border-box;
   width: 100%;
   min-width: 74px;
@@ -2019,9 +2086,11 @@ input.gain::-webkit-inner-spin-button {
   display: none;
 }
 
+select.edited,
+input[type="number"].edited,
 input.gain.edited {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: var(--mark);
 }
 
 input.gain.outside {
@@ -2044,68 +2113,152 @@ input.gain.outside {
 .cardcols {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
-  gap: 0 16px;
+  gap: 0 14px;
   align-items: start;
 }
 
-/* Live readings in the header. */
-.livebar {
+/* The battery and the sensors in the header: dark in both themes. */
+.hbattery,
+.sensors button {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.hbattery[hidden] {
+  display: none;
+}
+
+.hbattery {
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+#hbattfill {
+  fill: #86efac;
+}
+
+.hbattery:has([data-kind="warn"]) #hbattfill {
+  fill: #fcd34d;
+}
+
+.hbattery:has([data-kind="fail"]) #hbattfill {
+  fill: #f87171;
+}
+
+.sensors {
+  display: flex;
   gap: 2px;
 }
 
-.livebar button {
-  padding: 3px 9px;
+.sensors button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 46px;
+  height: 44px;
+  padding: 0 3px;
+  color: #86efac;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.hbattery:hover,
+.sensors button:hover {
+  background: var(--chrome-active);
+}
+
+.sensors [data-state="off"] {
+  color: #8792a3;
+}
+
+.sensors [data-state="warn"] {
+  color: #fcd34d;
+}
+
+.sensors [data-state="bad"] {
+  background: #7f1d1d;
+  color: #fff;
+}
+
+header .armed {
+  color: #fca5a5;
+  font-weight: 700;
+}
+
+footer [data-kind="warn"] {
+  color: #fcd34d;
+}
+
+footer [data-live]:empty {
+  display: none;
+}
+
+/* The latest message, under the header. */
+#strip {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  font-size: 13px;
+}
+
+#strip:empty {
   border: 0;
-  border-radius: 6px;
+}
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
   background: none;
-  color: var(--chrome-text);
+  color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.livebar button:hover {
-  background: rgb(255 255 255 / 0.08);
+.strip time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.livebar small {
-  display: block;
-  font-size: 11px;
-  opacity: 0.75;
-}
-
-.livebar b {
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-/* The header and the bottom bar are dark in both themes. */
-.livebar [data-kind="pass"] {
-  color: #86efac;
-}
-
-.livebar [data-kind="warn"],
-footer .lastmsg[data-kind="warn"],
-footer [data-kind="warn"] {
-  color: #fcd34d;
-}
-
-.livebar [data-kind="fail"],
-footer .lastmsg[data-kind="fail"],
-footer [data-kind="fail"] {
-  color: #fca5a5;
-}
-
-footer .lastmsg {
-  color: var(--chrome-text);
-  max-width: 46ch;
+.striptext {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
-  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.striptext[data-kind="warn"] {
+  color: var(--warn);
+}
+
+.striptext[data-kind="fail"] {
+  color: var(--fail);
+}
+
+.stripmore {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.striplist {
+  max-height: 150px;
+  padding: 0 16px 8px;
+  border-top: 1px solid var(--border);
 }
 
 .attitude {
@@ -2201,7 +2354,7 @@ footer .lastmsg {
 }
 
 .livetexts {
-  max-height: 210px;
+  max-height: 230px;
   overflow: auto;
 }
 
@@ -2277,26 +2430,22 @@ footer .lastmsg {
   cursor: pointer;
 }
 
-/* The build is on its own page: the live readings need the room first. */
-@media (max-width: 1450px) {
-  header .build {
-    display: none;
-  }
-}
-
+/* A narrow window: the sensors go under the name and the buttons. */
 @media (max-width: 1180px) {
-  .livebar {
+  header {
+    flex-wrap: wrap;
+  }
+
+  header .spacer {
+    flex: 1 0 0;
+  }
+
+  header .hbattery {
     order: 1;
-    flex-basis: 100%;
   }
 
-  .livebar button {
-    padding: 2px 9px;
-  }
-
-  .livebar small {
-    display: inline;
-    margin-right: 5px;
+  header .sensors {
+    order: 1;
   }
 }
 
@@ -2328,7 +2477,7 @@ footer .lastmsg {
   height: 150px;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: 5px;
   background: var(--code-bg);
 }
 

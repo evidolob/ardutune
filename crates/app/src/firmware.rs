@@ -200,7 +200,9 @@ pub async fn firmware_flash<R: Runtime>(app: AppHandle<R>, backup: Option<bool>)
         let Ok(mut link) = Link::connect_when_back(&address, RECONNECT_TIMEOUT) else {
             return Ok(Flashed { backup, version: None, reconnected: false, changed: vec![], vehicle: None });
         };
-        let version = link.firmware_info().ok().and_then(|i| i.version).map(|v| v.to_string());
+        let info = link.firmware_info().ok();
+        let firmware = info.as_ref().and_then(|i| i.short());
+        let version = info.and_then(|i| i.version).map(|v| v.to_string());
         let mut progress = crate::Reporter::new(app, "Reading parameters");
         let after = link.fetch_params(&mut |got, total| progress.update(got, total)).map_err(|e| e.to_string())?;
         let changed = diff(&before, &after);
@@ -212,6 +214,7 @@ pub async fn firmware_flash<R: Runtime>(app: AppHandle<R>, backup: Option<bool>)
             compass_cal: None,
             accel_cal: None,
             drone,
+            firmware,
             last_arming: None,
             gps_fix: Default::default(),
             last_gps: None,

@@ -13,7 +13,7 @@ open-page = Відкрити: { $page }
 ## Заголовок
 header-open-log = Відкрити файл…
 header-armed = ЗААРМЛЕНО
-header-disarmed = дизармлено
+header-disarmed = Дизармлено
 header-language = Мова
 
 ## Бічна панель
@@ -1498,3 +1498,37 @@ ctl-remove = Прибрати функцію
 rc-advanced = Значення стіків, інвертування та калібрування
 rc-advanced-show = Показати
 rc-advanced-hide = Сховати
+
+# Оболонка: бічна панель, шапка, рядок повідомлень, нижній рядок.
+tab-build = Характеристики
+tab-tune = Поч. значення
+tab-config = Рама
+tab-ports = Порти
+tab-motors = Мотори
+tab-battery = Батарея
+tab-prearm = Армінг
+live-battery-title = Залишилось { $pct } %
+live-traffic = Зв'язок { $v } кБ/с, втрачено { $lost }
+live-traffic-title = Що надходить від дрона, і скільки повідомлень втрачено від моменту підключення
+status-loop = Цикл { $v } Гц
+msgs-all = Усі повідомлення
+msgs-hide = Сховати повідомлення
+sensor-gyro = Гіро
+sensor-accel = Аксел
+sensor-mag = Компас
+sensor-baro = Баро
+sensor-gps = GPS
+sensor-rx = RX
+sensor-sd = SD
+sensor-gyro-name = Гіроскоп
+sensor-accel-name = Акселерометр
+sensor-mag-name = Компас
+sensor-baro-name = Барометр
+sensor-gps-name = GPS
+sensor-rx-name = Приймач
+sensor-sd-name = Сховище логів
+sensor-ok = працює
+sensor-bad = дрон повідомляє про проблему
+sensor-off = не знайдено або не використовується
+sensor-sd-off = логи не записуються
+sensor-satellites = супутників: { $n }
