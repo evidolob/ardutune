@@ -22,7 +22,7 @@ fn sticks(p: Param) -> Vec<u8> {
 }
 
 /// Why a channel can't take a new function, if it can't.
-fn taken(p: Param, ch: u8, option: f64) -> Option<String> {
+fn taken(p: Param, ch: u8, option: f64, replace: bool) -> Option<String> {
     if !(1..=16).contains(&ch) {
         return Some(crate::t!("switch-channel-doesn-t-exist", ch = ch.to_string()));
     }
@@ -34,7 +34,7 @@ fn taken(p: Param, ch: u8, option: f64) -> Option<String> {
     }
     match p(&format!("RC{ch}_OPTION")) {
         None => Some(crate::t!("switch-vehicle-has-no-rc", ch = ch.to_string())),
-        Some(o) if o != 0.0 && o != option => {
+        Some(o) if o != 0.0 && o != option && !replace => {
             Some(crate::t!("switch-channel-already-does-rc", ch = ch.to_string(), v1 = (option_name(o)).to_string(), o = o.to_string()))
         }
         _ => None,
@@ -55,7 +55,7 @@ pub fn flipped(param: impl Fn(&str) -> Option<f64>, moves: &[(u8, u16, u16)], op
     match moved.as_slice() {
         [] if moves.iter().all(|(_, lo, _)| *lo == 0) => Err(crate::t!("switch-no-radio-input-turn")),
         [] => Err(crate::t!("switch-no-switch-moved-flip")),
-        [(ch, _)] => match taken(p, *ch, option) {
+        [(ch, _)] => match taken(p, *ch, option, false) {
             Some(why) => Err(crate::t!("switch-choose-another-switch", why = why.to_string())),
             None => Ok(*ch),
         },
@@ -67,14 +67,15 @@ pub fn flipped(param: impl Fn(&str) -> Option<f64>, moves: &[(u8, u16, u16)], op
 }
 
 /// Putting `option` on channel `ch`; option 0 removes the channel's function.
-pub fn assign(param: impl Fn(&str) -> Option<f64>, ch: u8, option: f64) -> Result<Vec<ParamChange>, String> {
+/// `replace` allows a channel that does something else now.
+pub fn assign(param: impl Fn(&str) -> Option<f64>, ch: u8, option: f64, replace: bool) -> Result<Vec<ParamChange>, String> {
     let p: Param = &param;
     if option == 0.0 {
         let now = p(&format!("RC{ch}_OPTION")).ok_or(crate::t!("switch-vehicle-has-no-rc-2", ch = ch.to_string()))?;
         let reason = crate::t!("switch-channel-no-longer-does", ch = ch.to_string(), v1 = (option_name(now)).to_string());
         return Ok(change(p, &format!("RC{ch}_OPTION"), 0.0, reason).into_iter().collect());
     }
-    if let Some(why) = taken(p, ch, option) {
+    if let Some(why) = taken(p, ch, option, replace) {
         return Err(why);
     }
     let reason = if option == GPS_DISABLE {
@@ -95,7 +96,7 @@ pub fn split(param: impl Fn(&str) -> Option<f64>, (a, up): (u8, f64), (b, down):
     }
     let mut out = Vec::new();
     for (ch, option, pos) in [(a, up, "switch-pos-up"), (b, down, "switch-pos-down")] {
-        if let Some(why) = taken(p, ch, option) {
+        if let Some(why) = taken(p, ch, option, false) {
             return Err(why);
         }
         let reason = crate::t!("switch-switch-channel-high", pos = crate::t!(pos), ch = ch.to_string(), v1 = (option_name(option)).to_string());
@@ -124,7 +125,7 @@ mod tests {
         // Sticks wiggle, channel 7 goes from low to high.
         let moves = [(1, 1100, 1900), (3, 988, 1500), (5, 999, 999), (7, 999, 2011), (8, 1500, 1520)];
         assert_eq!(flipped(p, &moves, GPS_DISABLE), Ok(7));
-        let changes = assign(p, 7, GPS_DISABLE).unwrap();
+        let changes = assign(p, 7, GPS_DISABLE, false).unwrap();
         assert_eq!((changes[0].name.as_str(), changes[0].value), ("RC7_OPTION", 65.0));
         assert!(changes[0].reason.contains("off when high"));
     }
@@ -138,13 +139,16 @@ mod tests {
         assert!(flipped(p, &[(7, 999, 2011), (8, 999, 2011)], GPS_DISABLE).unwrap_err().contains("Several"));
         assert!(flipped(p, &[(7, 999, 1010)], GPS_DISABLE).unwrap_err().contains("No switch moved"));
         assert!(flipped(p, &[(7, 0, 0)], GPS_DISABLE).unwrap_err().contains("No radio input"));
-        assert!(assign(p, 2, GPS_DISABLE).unwrap_err().contains("stick"));
+        assert!(assign(p, 2, GPS_DISABLE, false).unwrap_err().contains("stick"));
         // Already set: nothing to change, not an error.
         let mut m = kakute();
         m.insert("RC7_OPTION".into(), 65.0);
-        assert_eq!(assign(|n: &str| m.get(n).copied(), 7, GPS_DISABLE), Ok(vec![]));
+        assert_eq!(assign(|n: &str| m.get(n).copied(), 7, GPS_DISABLE, false), Ok(vec![]));
         // Removing a function.
-        let off = assign(|n: &str| m.get(n).copied(), 7, 0.0).unwrap();
+        // Another function replaces it only when asked to.
+        assert!(assign(|n: &str| m.get(n).copied(), 7, 4.0, false).is_err());
+        assert_eq!(assign(|n: &str| m.get(n).copied(), 7, 4.0, true).unwrap()[0].value, 4.0);
+        let off = assign(|n: &str| m.get(n).copied(), 7, 0.0, false).unwrap();
         assert_eq!((off[0].value, off[0].reason.as_str()), (0.0, "Channel 7 no longer does \"GPS Disable\""));
     }
 

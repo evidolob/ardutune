@@ -163,6 +163,11 @@
       }
       if (source === "motors") return { rows: motorVerdict(observations).changes, unchanged: [], unknown: [], skipped: [], armed: false };
       if (source === "prearm:GPS") return { rows: (await commands.arming_check()).problems[0].changes, unchanged: [], unknown: [], skipped: [], armed: false };
+      if (source.startsWith("knob:")) {
+        const [, ch, tune, min, max] = source.split(":").map(Number);
+        const rows = [[`RC${ch}_OPTION`, 219], ["TUNE", tune], ["TUNE_MIN", min], ["TUNE_MAX", max]];
+        return { rows: rows.map(([name, value]) => ({ name, current: 0, value, reason: `Knob on channel ${ch}` })), unchanged: [], unknown: [], skipped: [], armed: false };
+      }
       if (source.startsWith("switch:")) {
         const [, ch, opt] = source.split(":");
         return { rows: [{ name: `RC${ch}_OPTION`, current: 0, value: Number(opt), reason: `Channel ${ch}` }], unchanged: [], unknown: [], skipped: [], armed: false };
@@ -246,7 +251,11 @@
       const wave = (f, a = 450) => Math.round(1500 + a * Math.sin(t * f));
       const sw3 = Math.floor(t / 2) % 3; // a 3-position switch split over channels 7 and 8
       const values = [wave(0.9), wave(0.7), Math.round(1250 + 250 * Math.sin(t * 0.5)), wave(1.1, 200), 999, 1550, sw3 === 0 ? 2011 : 988, sw3 === 2 ? 2011 : 988, 999, 999, wave(0.4, 480), 1500, 880, 880, 2011, 2011];
-      if (window.mockSticks) window.mockSticks.forEach((x, i) => (values[i] = x));
+      if (window.mockSticks) {
+        // Everything at rest, except what the console moves.
+        values.splice(4, 12, 999, 1550, 988, 988, 999, 999, 1500, 1500, 880, 880, 2011, 2011);
+        window.mockSticks.forEach((x, i) => (values[i] = x));
+      }
       const roles = [["stick", "Roll"], ["stick", "Pitch"], ["stick", "Throttle"], ["stick", "Yaw"], ["switch", "ArmDisarm", 153], ["mode", "Flight mode"], ["free", ""], ["free", ""]];
       const positions = { 153: ["disarm", "no change", "arm"] };
       const channels = Array.from({ length: 16 }, (_, i) => {

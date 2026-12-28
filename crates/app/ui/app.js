@@ -937,7 +937,7 @@ async function pollRc() {
     while (state.view === "rc" && state.vehicle) {
       const m = state.modal;
       // Leave the link to a write or a switch search.
-      if (state.vehicleBusy || ["planning", "writing", "switchListening", "rcListening", "rcKnobListening"].includes(m?.stage)) {
+      if (state.vehicleBusy || ["planning", "writing", "switchListening", "rcListening"].includes(m?.stage)) {
         await new Promise((r) => setTimeout(r, 300));
         continue;
       }
@@ -972,6 +972,7 @@ async function pollRc() {
       // Not if it was started again or stopped meanwhile.
       const check = chk && state.rc.check === chk ? followCheck(chk, status) : state.rc.check;
       set({ rc: { ...state.rc, status, seen, check } });
+      if (m?.stage.startsWith("ctl") && state.modal === m) set({ modal: followControl(m, status) });
     }
   } catch (e) {
     toast(e);
@@ -997,6 +998,43 @@ function quietChannels() {
   return [...chans.filter((c) => c.ch >= 6 && c.ch <= 12), ...chans.filter((c) => c.ch < 6 || c.ch > 12)].map((c) => c.ch);
 }
 
+/** What the pilot moved: a knob, or a switch with two or three positions. */
+function ctlKind(ch) {
+  const c = state.rc.status.view.channels[ch - 1];
+  if (rcIsKnob({ ...c, option: pendingValue(`RC${ch}_OPTION`) ?? c.option })) return "knob";
+  const at = [...rcSeen(ch).vals].map((v) => v * 8);
+  return at.some((v) => v > 1250 && v < 1750) ? "3" : "2";
+}
+
+/** One control's choices. `ch` is the channel the pilot moved or picked. */
+function openControl(ch) {
+  const c = state.rc.status.view.channels[ch - 1];
+  const tuning = Object.fromEntries(["TUNE", "TUNE_MIN", "TUNE_MAX"].map((n) => [n, pendingValue(n) ?? state.rc.status.tuning[n]]));
+  const option = pendingValue(`RC${ch}_OPTION`) ?? c.option;
+  const knobs = state.rc.choices?.knob_options ?? [];
+  const tune = option === 219 && tuning.TUNE ? tuning.TUNE : (state.rc.choices?.tune.find(([v]) => v === 4)?.[0] ?? 4);
+  const r = option === 219 && tuning.TUNE ? { min: tuning.TUNE_MIN, max: tuning.TUNE_MAX } : knobRange(tune);
+  return { stage: "ctlUse", title: t("ctl-title"), ch, kind: ctlKind(ch), query: "", func: String(knobs.includes(option) ? option : 219), tune: String(tune), min: String(r.min), max: String(r.max) };
+}
+
+/** Watches for the control the pilot moves; from its movement, what it is. */
+function followControl(m, status) {
+  if (m.stage === "ctlUse") return m.chosen || m.query ? m : { ...m, kind: ctlKind(m.ch) };
+  const moves = { ...m.moves };
+  for (const [ch, lo, hi] of status.ranges) {
+    if (!lo || status.view.channels[ch - 1]?.kind === "stick") continue;
+    const [a, b] = moves[ch] ?? [lo, hi];
+    moves[ch] = [Math.min(a, lo), Math.max(b, hi)];
+  }
+  const moved = Object.keys(moves).map(Number).filter((ch) => moves[ch][1] - moves[ch][0] >= 300);
+  if (!moved.length) return { ...m, moves };
+  // A moment more, to tell a knob from a switch and one channel from several.
+  const since = m.since ?? Date.now();
+  if (Date.now() - since < 1500) return { ...m, moves, since };
+  if (moved.length === 1 && status.view.channels[moved[0] - 1].kind !== "mode") return openControl(moved[0]);
+  return { ...m, moves: {}, since: null, moved };
+}
+
 function startSplit() {
   const [a, b] = quietChannels();
   set({ modal: { stage: "rcSplit", title: t("rc-split"), up: "", down: "", a: a ?? "", b: b ?? "", sw: "SA", checked: {}, error: null } });
@@ -1012,28 +1050,11 @@ function knobRange(tune) {
   return { min: st?.tuning.TUNE_MIN ?? 0, max: st?.tuning.TUNE_MAX ?? 0, now: null, target };
 }
 
-function startKnob(d) {
-  const tune = state.rc.choices?.tune.find(([v]) => v === 4)?.[0] ?? state.rc.choices?.tune[0]?.[0] ?? 4;
-  const r = knobRange(tune);
-  set({ modal: { stage: "rcKnob", title: t("rc-knob"), ch: d.ch ? Number(d.ch) : null, func: "219", tune: String(tune), min: String(r.min), max: String(r.max), error: null } });
-}
-
-async function detectKnob() {
-  const m = state.modal;
-  set({ modal: { ...m, stage: "rcKnobListening", error: null } });
-  try {
-    const ch = await invoke("detect_switch", { listenS: 6, option: Number(m.func) });
-    set({ modal: { ...m, stage: "rcKnob", ch } });
-  } catch (e) {
-    set({ modal: { ...m, stage: "rcKnob", error: String(e) } });
-  }
-}
-
 function writeKnob() {
   const m = state.modal;
   const named = (list, v) => list?.find(([x]) => x === Number(v))?.[1] ?? "";
-  if (m.func === "219") stageChanges(`knob:${m.ch}:${m.tune}:${Number(m.min)}:${Number(m.max)}`, { title: named(state.rc.choices?.tune, m.tune) });
-  else stageChanges(`switch:${m.ch}:${m.func}`, { title: named(state.rc.choices?.options, m.func) });
+  if (m.func === "219") stageChanges(`knob:${m.ch}:${m.tune}:${Number(m.min)}:${Number(m.max)}:1`, { title: named(state.rc.choices?.tune, m.tune) });
+  else stageChanges(`switch:${m.ch}:${m.func}:1`, { title: named(state.rc.choices?.options, m.func) });
 }
 
 function writeSplit() {
@@ -1229,15 +1250,21 @@ const actions = {
     safeSet(quickKey(), JSON.stringify(pins.includes(d.key) ? pins.filter((k) => k !== d.key) : [...pins, d.key]));
     paintLive();
   },
-  rcAssign: (d) =>
-    set({ modal: { stage: "rcAssign", title: d.option ? t("rc-put-on-switch", { name: d.oname }) : t("rc-assign-title"), ch: d.ch ? Number(d.ch) : null, option: d.option ? [Number(d.option), d.oname] : null, query: "", error: null } }),
-  rcPick: (d) => set({ modal: { ...state.modal, option: [Number(d.value), d.name], error: null } }),
-  rcUnpick: () => set({ modal: { ...state.modal, option: null } }),
-  rcAssignChannel: (d) => {
+  // A function on a switch, offered by another page: flip it, or pick the channel.
+  rcAssign: (d) => set({ modal: { stage: "rcAssign", title: t("rc-put-on-switch", { name: d.oname }), option: [Number(d.option), d.oname], error: null } }),
+  rcAssignChannel: () => {
     const m = state.modal;
-    const ch = Number(d.ch ?? document.getElementById("rcch")?.value);
+    const ch = Number(document.getElementById("rcch")?.value);
     if (ch) stageChanges(`switch:${ch}:${m.option[0]}`, { title: m.option[1] });
   },
+  ctlFind: () => set({ modal: { stage: "ctlFind", title: t("ctl-title"), moves: {}, since: null, moved: [] } }),
+  ctlOpen: (d) => {
+    const ch = Number(d.ch ?? document.getElementById("rcch")?.value);
+    if (ch) set({ modal: openControl(ch) });
+  },
+  ctlKind: (d) => set({ modal: { ...state.modal, kind: d.kind, chosen: true } }),
+  ctlPick: (d) => stageChanges(`switch:${state.modal.ch}:${d.value}:1`, { title: d.name }),
+  rcAdvanced: () => set({ rc: { ...state.rc, advanced: !state.rc.advanced } }),
   detectRcSwitch,
   rcRemove: (d) => stageChanges(`switch:${d.ch}:0`, { title: t("rc-no-function") }),
   rcReverse: (d) => stageChanges("edits", { group: `reverse:${d.ch}`, title: t(d.rev === "true" ? "rc-not-reversed" : "rc-reversed"), values: [[`RC${d.ch}_REVERSED`, d.rev === "true" ? 0 : 1]] }),
@@ -1308,13 +1335,7 @@ const actions = {
   },
   rcSplit: startSplit,
   writeSplit,
-  rcKnob: startKnob,
-  detectKnob,
   writeKnob,
-  rcKnobChannel: () => {
-    const ch = Number(document.getElementById("rcknobch")?.value);
-    if (ch) set({ modal: { ...state.modal, ch } });
-  },
   stickCheck: () => {
     const start = state.rc.status.view.channels.map((c) => c.value ?? 0);
     set({ rc: { ...state.rc, check: { step: 0, phase: "move", start, found: {}, problem: null } } });
@@ -1463,7 +1484,7 @@ document.addEventListener("change", (e) => {
   if (tgt.id === "fwbackup" && state.modal) state.modal.backup = tgt.checked;
   if (tgt.name === "port") set({ address: tgt.value });
   if (tgt.dataset.mfield && state.modal) {
-    const patch = { [tgt.dataset.mfield]: tgt.value };
+    const patch = { [tgt.dataset.mfield]: tgt.value, chosen: true };
     if (["a", "b", "sw"].includes(tgt.dataset.mfield)) patch.checked = {};
     if (tgt.dataset.mfield === "tune") {
       const r = knobRange(tgt.value);
@@ -2922,7 +2943,7 @@ function reactionCard(status) {
 function stickCheckCard(status) {
   const c = state.rc.check;
   const stop = `<button class="btn" data-action="stickCheckStop">${esc(t("cancel"))}</button>`;
-  const card = (body) => `<div class="card"><h2>${esc(t("stick-check"))}</h2>${body}</div>`;
+  const card = (body) => `<div class="card"><h2>${esc(t("stick-check"))} <span class="seg">${[2, 1].map((n) => `<button class="${(state.rc.stickMode ?? 2) === n ? "on" : ""}" data-action="rcStickMode" data-mode="${n}">${esc(t("rc-mode-n", { n }))}</button>`).join("")}</span></h2>${body}</div>`;
   if (state.vehicle.armed) return card(`<div class="banner warn">${esc(t("stick-armed"))}</div>`);
   if (!c) {
     const done = safeGet(sticksKey()) === status.signature;
@@ -2967,7 +2988,11 @@ function stickCheckCard(status) {
 /** A channel's direction, with what waits in the save bar. */
 const isReversed = (ch) => (pendingValue(`RC${ch}_REVERSED`) ?? Number(state.rc.status.view.channels[ch - 1].reversed)) === 1;
 
+/** Seldom needed: raw stick values, reversing by hand, calibration. */
 function sticksCard(v) {
+  const open = state.rc.advanced;
+  const toggle = `<button class="link" data-action="rcAdvanced" aria-expanded="${Boolean(open)}">${esc(t(open ? "rc-advanced-hide" : "rc-advanced-show"))}</button>`;
+  if (!open) return `<div class="card"><h2 class="folded">${esc(t("rc-advanced"))} ${toggle}</h2></div>`;
   const r = state.rc.status.reaction;
   const by = (role) => v.channels.find((c) => c.kind === "stick" && c.role === role);
   const [roll, pitch, thr, yaw] = ["Roll", "Pitch", "Throttle", "Yaw"].map(by);
@@ -2986,7 +3011,7 @@ function sticksCard(v) {
     })
     .join("");
   return `<div class="card">
-    <h2>${esc(t("rc-sticks"))} <span class="seg">${[2, 1].map((n) => `<button class="${(state.rc.stickMode ?? 2) === n ? "on" : ""}" data-action="rcStickMode" data-mode="${n}">${esc(t("rc-mode-n", { n }))}</button>`).join("")}</span></h2>
+    <h2>${esc(t("rc-advanced"))} ${toggle}</h2>
     <div class="sticks">
       <div class="gimbals">${leftG}${rightG}</div>
       <div>
@@ -2994,6 +3019,7 @@ function sticksCard(v) {
         <p class="muted">${esc(t("rc-sticks-note"))}</p>
       </div>
     </div>
+    <div class="actions"><button class="btn" data-action="rcCal" ${v.signal ? "" : "disabled"}>${esc(t("rc-calibrate"))}…</button></div>
   </div>`;
 }
 
@@ -3024,11 +3050,11 @@ function otherRow(c) {
           .join("")}</div>`
       : "";
     role = `${chip(knob ? "info" : "pass", t(knob ? "rc-chip-knob" : "rc-chip-switch"))} ${esc(c.role)}${meaning}`;
-    actions = `<button class="btn small" data-action="${knob ? "rcKnob" : "rcAssign"}" data-ch="${c.ch}">${esc(t("change"))}</button><button class="btn small" data-action="rcRemove" data-ch="${c.ch}" data-role="${esc(c.role)}">${esc(t("rc-remove"))}</button>`;
+    actions = `<button class="btn small" data-action="ctlOpen" data-ch="${c.ch}">${esc(t("change"))}</button>`;
   } else {
     indicator = knob ? rcBar(c) : switchSegs(c);
     role = `<span class="muted">${esc(t(c.value ? (knob ? "rc-knob-no-function" : "rc-no-function") : "rc-not-received"))}</span>`;
-    actions = c.value ? `<button class="btn small" data-action="${knob ? "rcKnob" : "rcAssign"}" data-ch="${c.ch}">${esc(t("rc-set-function"))}</button>` : "";
+    actions = c.value ? `<button class="btn small" data-action="ctlOpen" data-ch="${c.ch}">${esc(t("rc-set-function"))}</button>` : "";
   }
   return `<div class="swrow ${c.value ? "" : "nosignal"}">
     <div class="rcch">CH ${c.ch}</div>
@@ -3037,6 +3063,55 @@ function otherRow(c) {
     <div class="rcrole">${role}${waitingNote(`RC${c.ch}_OPTION`)}</div>
     <div class="rcact">${actions}</div>
   </div>`;
+}
+
+/** "or pick channel 9", for a control that can't be moved now. */
+function channelPick(action, off = false) {
+  const free = (state.rc.status?.view.channels ?? []).filter((c) => c.kind === "free" && c.ch > 4);
+  if (!free.length) return "";
+  return `<span class="muted">${esc(t("rc-or-pick"))}</span> <select id="rcch">${free.map((c) => `<option value="${c.ch}">${esc(t(c.value ? "rc-channel-n" : "rc-channel-n-no-signal", { ch: c.ch }))}</option>`).join("")}</select> <button class="btn" data-action="${action}" ${off ? "disabled" : ""}>${esc(t("rc-use-it"))}</button>`;
+}
+
+const COMMON_FUNCTIONS = [153, 65, 31, 4, 17, 41];
+
+/** Every switch function: a click puts it into the save bar. */
+function switchForm(m, now) {
+  const { options = [], knob_options = [] } = state.rc.choices ?? {};
+  const q = m.query.toLowerCase();
+  const list = options
+    .filter(([v, n]) => !knob_options.includes(v) && (q ? n.toLowerCase().includes(q) || String(v) === q : COMMON_FUNCTIONS.includes(v) || v === now))
+    .slice(0, 30);
+  // The same function on two switches stops the drone from arming.
+  const other = (v) => state.rc.status.view.channels.find((c) => c.ch !== m.ch && (pendingValue(`RC${c.ch}_OPTION`) ?? c.option) === v)?.ch;
+  const row = ([v, name]) => {
+    const on = other(v);
+    const mark = v === now ? chip("pass", t("rc-now")) : on ? `<span class="muted">${esc(t("ctl-on-channel", { ch: on }))}</span>` : "";
+    return `<button class="opt" data-action="ctlPick" data-value="${v}" data-name="${esc(name)}" ${v === now || on ? "disabled" : ""}>${esc(name)} ${mark}</button>`;
+  };
+  return `<input type="text" id="rcq" value="${esc(m.query)}" placeholder="${esc(t("rc-search-placeholder"))}" aria-label="${esc(t("rc-which-function"))}" spellcheck="false" autocomplete="off" autofocus style="width:100%">
+    <p class="muted">${esc(q ? t("rc-matches", { n: list.length }) : t("rc-common-functions"))}</p>
+    <div class="optlist">${list.map(row).join("")}</div>
+    ${m.kind === "3" ? `<p><button class="link" data-action="rcSplit">${esc(t("ctl-split"))}</button></p>` : ""}
+    <p class="muted">${esc(t("rc-functions-note"))}</p>`;
+}
+
+function knobForm(m) {
+  const choices = state.rc.choices;
+  const name = (v) => choices?.options.find(([o]) => o === v)?.[1] ?? `option ${v}`;
+  const funcs = (choices?.knob_options ?? [219]).map((v) => [v, v === 219 ? t("rc-knob-tune") : t("rc-knob-camera", { name: name(v) })]);
+  const r = knobRange(m.tune);
+  const tunes = m.func === "219";
+  return `<div class="form">
+      <label>${esc(t("rc-knob-does"))}</label><div><select data-mfield="func">${funcs.map(([v, n]) => `<option value="${v}" ${String(v) === m.func ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
+      ${
+        tunes
+          ? `<label>${esc(t("rc-knob-tunes"))}</label><div><select data-mfield="tune">${(choices?.tune ?? []).map(([v, n]) => `<option value="${v}" ${String(v) === m.tune ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>${r.target ? ` <span class="muted mono">${esc(r.target)} = ${fmt(r.now)}</span>` : ""}</div>
+            <label>${esc(t("rc-knob-down"))}</label><div><input type="number" step="any" data-mfield="min" value="${esc(m.min)}" style="width:110px"></div>
+            <label>${esc(t("rc-knob-up"))}</label><div><input type="number" step="any" data-mfield="max" value="${esc(m.max)}" style="width:110px"></div>`
+          : ""
+      }
+    </div>
+    <p class="muted">${esc(t(tunes ? "rc-knob-tune-note" : "rc-knob-camera-note"))}</p>`;
 }
 
 /** An axis named by the core ("Roll", "Pitch", "Yaw") in the chosen language. */
@@ -3536,6 +3611,8 @@ function rcView() {
   const unused = others.filter((c) => !rcUsed(c));
   const shown = state.rc.showAll ? others : used;
   const active = v.modes.find((m) => m.active);
+  // ArduPilot's defaults: never calibrated.
+  const uncalibrated = v.channels.slice(0, 4).every((c) => c.min === 1100 && c.max === 1900);
   const modeRows = v.modes
     .map((m) => {
       const name = `FLTMODE${m.position}`;
@@ -3556,18 +3633,13 @@ function rcView() {
     </div>
     ${v.signal ? "" : `<div class="banner warn">${esc(t("rc-no-input"))}</div>`}
     ${v.notes.map((n) => `<div class="banner ${n.status === "fail" ? "fail" : "warn"}"><b>${esc(n.title)}</b> ${esc(n.detail)}</div>`).join("")}
+    ${v.signal && uncalibrated ? `<div class="actions"><button class="btn primary" data-action="rcCal">${esc(t("rc-calibrate"))}…</button></div>` : ""}
     ${v.signal ? panels(reactionCard(st), stickCheckCard(st)) : ""}
-    ${sticksCard(v)}
     <div class="card">
       <h2>${esc(t("rc-switches-knobs"))}</h2>
       <div class="rcrows">${shown.map(otherRow).join("") || `<p class="muted">${esc(t("rc-none-yet"))}</p>`}</div>
       ${hidden}
-      <div class="actions">
-        <button class="btn primary" data-action="rcAssign" ${v.signal ? "" : "disabled"}>${esc(t("rc-assign"))}</button>
-        <button class="btn" data-action="rcSplit" ${v.signal ? "" : "disabled"}>${esc(t("rc-split"))}…</button>
-        <button class="btn" data-action="rcKnob" ${v.signal ? "" : "disabled"}>${esc(t("rc-knob"))}…</button>
-        <button class="btn" data-action="rcCal" ${v.signal ? "" : "disabled"}>${esc(t("rc-calibrate"))}…</button>
-      </div>
+      <div class="actions"><button class="btn primary" data-action="ctlFind" ${v.signal ? "" : "disabled"}>${esc(t("ctl-title"))}…</button></div>
     </div>
     ${
       v.mode_channel
@@ -3575,7 +3647,8 @@ function rcView() {
             <p class="muted" style="margin-top:-4px">${esc(t("rc-modes-note"))}</p>
             <table class="modes"><tr><th>${esc(t("rc-position"))}</th><th>${esc(t("rc-channel"))}</th><th>${esc(t("rc-mode"))}</th><th></th></tr>${modeRows}</table></div>`
         : ""
-    }`;
+    }
+    ${sticksCard(v)}`;
 }
 
 /** A compass calibration status as [chip kind, label]. */
@@ -4605,31 +4678,49 @@ function modal() {
     case "rcAssign":
     case "rcListening": {
       const listening = m.stage === "rcListening";
-      const opts = state.rc.choices?.options ?? [];
-      const q = (m.query ?? "").toLowerCase();
-      const common = [153, 65, 31, 4, 17, 41];
-      const list = (q ? opts.filter(([v, n]) => n.toLowerCase().includes(q) || String(v) === q) : opts.filter(([v]) => common.includes(v))).slice(0, 30);
-      const free = (state.rc.status?.view.channels ?? []).filter((c) => c.kind === "free" && c.ch > 4);
-      body = !m.option
-        ? `<p>${esc(t("rc-which-function"))}</p>
-          <input type="text" id="rcq" value="${esc(m.query ?? "")}" placeholder="${esc(t("rc-search-placeholder"))}" spellcheck="false" autocomplete="off" autofocus style="width:100%">
-          <p class="muted">${esc(q ? t("rc-matches", { n: list.length }) : t("rc-common-functions"))}</p>
-          <div class="optlist">${list.map(([val, name]) => `<button class="opt" data-action="rcPick" data-value="${val}" data-name="${esc(name)}">${esc(name)} <span class="muted">${val}</span></button>`).join("")}</div>
-          <div class="actions"><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`
-        : `<p><b>${esc(m.option[1])}</b> (RC${m.ch ?? "n"}_OPTION = ${m.option[0]}) <button class="link" data-action="rcUnpick">${esc(t("change").toLowerCase())}</button></p>
-          ${
-            m.ch
-              ? `<p>${esc(t("rc-on-channel", { ch: m.ch }))}</p><div class="actions"><button class="btn primary" data-action="rcAssignChannel" data-ch="${m.ch}">${esc(t("continue"))}</button><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`
-              : `<p>${esc(t("rc-flip-how"))}</p>
-                ${m.error ? `<div class="banner warn">${esc(m.error)}</div>` : ""}
-                ${listening ? busy(t("rc-flip-now")) : ""}
-                <div class="actions">
-                  <button class="btn primary" data-action="detectRcSwitch" ${listening ? "disabled" : ""}>${esc(t(m.error ? "try-again" : "start"))}</button>
-                  ${free.length ? `<span class="muted">${esc(t("rc-or-pick"))}</span> <select id="rcch">${free.map((c) => `<option value="${c.ch}">${esc(t(c.value ? "rc-channel-n" : "rc-channel-n-no-signal", { ch: c.ch }))}</option>`).join("")}</select> <button class="btn" data-action="rcAssignChannel" ${listening ? "disabled" : ""}>${esc(t("rc-use-it"))}</button>` : ""}
-                  <button class="btn" data-action="closeModal" ${listening ? "disabled" : ""}>${esc(t("cancel"))}</button>
-                </div>`
-          }
-          <p class="muted">${esc(t("rc-functions-note"))}</p>`;
+      body = `<p>${esc(t("rc-flip-how"))}</p>
+        ${m.error ? `<div class="banner warn">${esc(m.error)}</div>` : ""}
+        ${listening ? busy(t("rc-flip-now")) : ""}
+        <div class="actions">
+          <button class="btn primary" data-action="detectRcSwitch" ${listening ? "disabled" : ""}>${esc(t(m.error ? "try-again" : "start"))}</button>
+          ${channelPick("rcAssignChannel", listening)}
+          <button class="btn" data-action="closeModal" ${listening ? "disabled" : ""}>${esc(t("cancel"))}</button>
+        </div>
+        <p class="muted">${esc(t("rc-functions-note"))}</p>`;
+      break;
+    }
+    case "ctlFind": {
+      const chans = state.rc.status.view.channels;
+      const mode = m.moved.length === 1 && chans[m.moved[0] - 1].kind === "mode";
+      body = `<p class="ask">${esc(t("ctl-move"))}</p>
+        ${busy(t(m.since ? "ctl-keep-moving" : "ctl-watching"))}
+        ${
+          mode
+            ? `<div class="banner warn">${esc(t("ctl-is-mode", { ch: m.moved[0] }))}</div>`
+            : m.moved.length
+              ? `<div class="banner warn">${esc(t("ctl-several"))}
+                  <div class="actions">${m.moved
+                    .filter((ch) => chans[ch - 1].kind !== "mode")
+                    .map((ch) => `<button class="btn small" data-action="ctlOpen" data-ch="${ch}">${esc(t("rc-channel-n", { ch }))}</button>`)
+                    .join("")}</div></div>`
+              : ""
+        }
+        <div class="actions">${channelPick("ctlOpen")}<button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
+      break;
+    }
+    case "ctlUse": {
+      const c = state.rc.status.view.channels[m.ch - 1];
+      const now = pendingValue(`RC${m.ch}_OPTION`) ?? c.option ?? 0;
+      const nameOf = (v) => state.rc.choices?.options.find(([o]) => o === v)?.[1] ?? `option ${v}`;
+      const kinds = `<span class="seg">${["2", "3", "knob"].map((k) => `<button class="${m.kind === k ? "on" : ""}" data-action="ctlKind" data-kind="${k}">${esc(t(`ctl-kind-${k}`))}</button>`).join("")}</span>`;
+      body = `<p><b>${esc(t("ctl-channel", { ch: m.ch }))}</b> ${kinds}</p>
+        <p class="muted">${esc(now ? t("ctl-does", { what: nameOf(now) }) : t("ctl-free"))}</p>
+        ${m.kind === "knob" ? knobForm(m) : switchForm(m, now)}
+        <div class="actions">
+          ${m.kind === "knob" ? `<button class="btn primary" data-action="writeKnob" ${m.func !== "219" || (m.min !== "" && m.max !== "" && Number(m.min) < Number(m.max)) ? "" : "disabled"}>${esc(t("ctl-use"))}</button>` : ""}
+          ${now ? `<button class="btn" data-action="rcRemove" data-ch="${m.ch}">${esc(t("ctl-remove"))}</button>` : ""}
+          <button class="btn" data-action="closeModal">${esc(t("cancel"))}</button>
+        </div>`;
       break;
     }
     case "portEdit": {
@@ -4667,8 +4758,6 @@ function modal() {
       const fsel = (field) =>
         `<select data-mfield="${field}"><option value="">${esc(t("rc-choose-function"))}</option>${opts.map(([v, n]) => `<option value="${v}" ${String(v) === String(m[field]) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
       const csel = (field) => `<select data-mfield="${field}">${free.map((c) => `<option value="${c.ch}" ${String(c.ch) === String(m[field]) ? "selected" : ""}>${esc(t("rc-channel-n", { ch: c.ch }))}</option>`).join("")}</select>`;
-      const chans = state.rc.status?.view.channels ?? [];
-      const val = (ch) => chans[Number(ch) - 1]?.value ?? null;
       const tick = (k, label) => `<li class="${m.checked[k] ? "ok" : ""}">${m.checked[k] ? "✓" : "○"} ${label}</li>`;
       const sw = esc(m.sw || "SA");
       const done = m.checked.up && m.checked.mid && m.checked.down;
@@ -4688,49 +4777,11 @@ function modal() {
         <p class="muted">${esc(t("rc-split-elrs"))}</p>
         <h3>${esc(t("rc-split-step2"))}</h3>
         <ul class="ticks">${tick("up", esc(t("rc-split-check-up", { a: m.a, b: m.b })))}${tick("mid", esc(t("rc-split-check-mid")))}${tick("down", esc(t("rc-split-check-down", { a: m.a, b: m.b })))}</ul>
-        <p class="muted mono">CH${esc(m.a)} ${val(m.a) ?? "–"} µs · CH${esc(m.b)} ${val(m.b) ?? "–"} µs</p>
         ${m.error ? `<div class="banner warn">${esc(m.error)}</div>` : ""}
         <div class="actions">
           <button class="btn primary" data-action="writeSplit" ${ready && done ? "" : "disabled"}>${esc(t("rc-split-write"))}</button>
           ${ready && !done ? `<button class="link" data-action="writeSplit">${esc(t("rc-split-write-unchecked"))}</button>` : ""}
           <button class="btn" data-action="closeModal">${esc(t("cancel"))}</button>
-        </div>`;
-      break;
-    }
-    case "rcKnob":
-    case "rcKnobListening": {
-      const listening = m.stage === "rcKnobListening";
-      const choices = state.rc.choices;
-      const name = (v) => choices?.options.find(([o]) => o === v)?.[1] ?? `option ${v}`;
-      const funcs = (choices?.knob_options ?? [219]).map((v) => [v, v === 219 ? t("rc-knob-tune") : t("rc-knob-camera", { name: name(v) })]);
-      const free = (state.rc.status?.view.channels ?? []).filter((c) => c.kind === "free" && c.ch > 4);
-      const r = knobRange(m.tune);
-      const valid = m.func !== "219" || (Number(m.min) < Number(m.max) && m.min !== "" && m.max !== "");
-      body = `<div class="form">
-          <label>${esc(t("rc-knob-the"))}</label><div>${
-            m.ch
-              ? `${esc(t("rc-channel-n", { ch: m.ch }))} <button class="link" data-action="rcKnob">${esc(t("change").toLowerCase())}</button>`
-              : `<button class="btn" data-action="detectKnob" ${listening ? "disabled" : ""}>${esc(t("rc-knob-find"))}</button> <span class="muted">${esc(t("rc-knob-turn-hint"))}</span>${free.length ? ` <span class="muted">${esc(t("rc-or"))}</span> <select id="rcknobch">${free.map((c) => `<option value="${c.ch}">${esc(t("rc-channel-n", { ch: c.ch }))}</option>`).join("")}</select> <button class="btn" data-action="rcKnobChannel" ${listening ? "disabled" : ""}>${esc(t("rc-use-it"))}</button>` : ""}`
-          }</div>
-          <label>${esc(t("rc-knob-does"))}</label><div><select data-mfield="func">${funcs.map(([v, n]) => `<option value="${v}" ${String(v) === m.func ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
-          ${
-            m.func === "219"
-              ? `<label>${esc(t("rc-knob-tunes"))}</label><div><select data-mfield="tune">${(choices?.tune ?? []).map(([v, n]) => `<option value="${v}" ${String(v) === m.tune ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>${r.target ? ` <span class="muted mono">${esc(r.target)} = ${fmt(r.now)}</span>` : ""}</div>
-                <label>${esc(t("rc-knob-down"))}</label><div><input type="number" step="any" data-mfield="min" value="${esc(m.min)}" style="width:110px"></div>
-                <label>${esc(t("rc-knob-up"))}</label><div><input type="number" step="any" data-mfield="max" value="${esc(m.max)}" style="width:110px"></div>`
-              : ""
-          }
-        </div>
-        ${listening ? busy(t("rc-knob-turn-now")) : ""}
-        ${m.error ? `<div class="banner warn">${esc(m.error)}</div>` : ""}
-        ${
-          m.func === "219"
-            ? `<p class="muted">${esc(t("rc-knob-tune-note"))}</p>`
-            : `<p class="muted">${esc(t("rc-knob-camera-note"))}</p>`
-        }
-        <div class="actions">
-          <button class="btn primary" data-action="writeKnob" ${m.ch && valid && !listening ? "" : "disabled"}>${esc(t("continue"))}</button>
-          <button class="btn" data-action="closeModal" ${listening ? "disabled" : ""}>Cancel</button>
         </div>`;
       break;
     }

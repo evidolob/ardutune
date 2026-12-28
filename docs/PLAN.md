@@ -310,6 +310,13 @@ turning the control and offers switch, 3-position or knob uses from what it
 saw), less text, and the advanced parts (reversing, calibration, transmitter
 tuning) out of the main view.
 
+Simplified (2026-12-28): "Set up a switch or knob" is the only button. Move the
+control and ArduTune offers a function (2 or 3 positions, with two functions
+on a 3-position switch behind a link) or a knob's uses. The same dialog
+changes or removes a function; changing one used to be refused. Stick values,
+reversing and calibration are folded away at the bottom, and calibration is
+offered at the top while the radio has never been calibrated.
+
 **Stick preview: how the drone will react.** Like the model in Betaflight's
 Receiver tab: move the sticks on the real transmitter and a drone on screen
 moves the way ArduPilot would fly it, so wrong directions are found on the
@@ -347,7 +354,7 @@ Built (2026-12-24): `core::sticks` works out the reaction and checks the
 movements; the Radio page shows the drone and the guided check, with edits
 waiting in the save bar already taken into account. The setup overview says
 whether the directions were checked, remembered per drone on this computer.
-Not yet tried with a real transmitter.
+The user confirmed it works with a real transmitter (2026-12-28).
 
 ### Basic vehicle configuration
 

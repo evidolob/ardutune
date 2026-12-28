@@ -70,11 +70,11 @@ macOS and Linux.
 - Stick preview: a drone on screen reacts to the real sticks the way ArduPilot
   would fly it, and a guided check finds a reversed axis or another channel
   order before the first take-off.
-- RC channels: the sticks as two animated gimbals (mode 1 or 2) to check
-  directions, with reversing; switches and knobs with their position now and
-  what the function does low, in the middle and high; channels that haven't
-  moved stay hidden until you flip a switch or turn a knob. Put any of
-  ArduPilot's switch functions on a switch by flipping it; two functions on
+- RC channels: switches and knobs with their position now and what the
+  function does low, in the middle and high; channels that haven't moved stay
+  hidden until you flip a switch or turn a knob. To set one up, move it:
+  ArduTune finds its channel, sees whether it is a switch or a knob, and
+  offers what it can do: any of ArduPilot's switch functions; two functions on
   one 3-position switch (with the transmitter mix to set up and a live check
   of all three positions); a knob for in-flight tuning of a gain between two
   values, or for a camera mount axis; flight mode per switch position; radio

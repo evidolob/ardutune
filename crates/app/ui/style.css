@@ -2349,3 +2349,22 @@ footer .lastmsg {
   font-size: 17px;
   font-weight: 600;
 }
+
+h2.folded {
+  margin: 0;
+}
+
+h2 > .link {
+  float: right;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.opt:disabled {
+  cursor: default;
+}
+
+.modal p > .seg {
+  margin-left: 10px;
+  vertical-align: middle;
+}

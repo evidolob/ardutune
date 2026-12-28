@@ -67,9 +67,11 @@ pub fn from_params(param: impl Fn(&str) -> Option<f64>, source: &str, ctx: &Cont
         })(),
         // The reversed version of the frame layout: "frame:<FRAME_TYPE>".
         "frame" => rest.parse::<i64>().map_err(|e| e.to_string()).and_then(|t| motors::frame_change(p, t)).map(wanted),
-        // A function on a switch: "switch:<channel>:<RCn_OPTION>".
+        // A function on a switch: "switch:<channel>:<RCn_OPTION>"; a third
+        // number, 1, replaces what the channel does now.
         "switch" => numbers(rest).and_then(|n| match n[..] {
-            [ch, option] => switch::assign(p, ch as u8, option).map(wanted),
+            [ch, option] => switch::assign(p, ch as u8, option, false).map(wanted),
+            [ch, option, 1.0] => switch::assign(p, ch as u8, option, true).map(wanted),
             _ => Err("bad switch source".to_owned()),
         }),
         // Two functions on one three-position switch: "split:<a>:<up>:<b>:<down>".
@@ -77,9 +79,10 @@ pub fn from_params(param: impl Fn(&str) -> Option<f64>, source: &str, ctx: &Cont
             [a, up, b, down] => switch::split(p, (a as u8, up), (b as u8, down)).map(wanted),
             _ => Err("bad split source".to_owned()),
         }),
-        // A tuning knob: "knob:<channel>:<TUNE>:<min>:<max>".
+        // A tuning knob: "knob:<channel>:<TUNE>:<min>:<max>", with 1 as above.
         "knob" => numbers(rest).and_then(|n| match n[..] {
-            [ch, tune, min, max] => rc::tuning_knob(p, ch as u8, tune, min, max).map(wanted),
+            [ch, tune, min, max] => rc::tuning_knob(p, ch as u8, tune, min, max, false).map(wanted),
+            [ch, tune, min, max, 1.0] => rc::tuning_knob(p, ch as u8, tune, min, max, true).map(wanted),
             _ => Err("bad knob source".to_owned()),
         }),
         // A logging preset: "logging:tuning" or "logging:normal".

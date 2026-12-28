@@ -130,7 +130,7 @@ pub fn tune_target(tune: f64) -> Option<&'static str> {
 }
 
 /// A tuning knob on channel `ch`: the knob sets `tune` between `min` and `max`.
-pub fn tuning_knob(param: impl Fn(&str) -> Option<f64>, ch: u8, tune: f64, min: f64, max: f64) -> Result<Vec<ParamChange>, String> {
+pub fn tuning_knob(param: impl Fn(&str) -> Option<f64>, ch: u8, tune: f64, min: f64, max: f64, replace: bool) -> Result<Vec<ParamChange>, String> {
     let p: Param = &param;
     if min.partial_cmp(&max) != Some(std::cmp::Ordering::Less) {
         return Err(crate::t!("rc-knob-s-lowest-value"));
@@ -142,7 +142,7 @@ pub fn tuning_knob(param: impl Fn(&str) -> Option<f64>, ch: u8, tune: f64, min: 
         return Err(crate::t!("rc-channel-already-tuning-knob", other = other.to_string()));
     }
     let name = paramdoc::doc("TUNE").and_then(|d| d.values.iter().find(|(v, _)| *v == tune).map(|(_, n)| n.clone())).unwrap_or_else(|| format!("TUNE {tune}"));
-    let mut out = crate::switch::assign(p, ch, TX_TUNING)?;
+    let mut out = crate::switch::assign(p, ch, TX_TUNING, replace)?;
     out.extend(change(p, "TUNE", tune, crate::t!("rc-knob-tunes", name = name.to_string())));
     out.extend(change(p, "TUNE_MIN", min, crate::t!("rc-value-knob-all-way")));
     out.extend(change(p, "TUNE_MAX", max, crate::t!("rc-value-knob-all-way-2")));
@@ -332,13 +332,13 @@ mod tests {
     fn tuning_knob_sets_the_range() {
         let mut m = kakute();
         m.extend([("TUNE".to_string(), 0.0), ("TUNE_MIN".into(), 0.0), ("TUNE_MAX".into(), 0.0)]);
-        let c = tuning_knob(|n| m.get(n).copied(), 8, 4.0, 0.05, 0.15).unwrap();
+        let c = tuning_knob(|n| m.get(n).copied(), 8, 4.0, 0.05, 0.15, false).unwrap();
         let got: Vec<(&str, f64)> = c.iter().map(|c| (c.name.as_str(), c.value)).collect();
         assert_eq!(got, [("RC8_OPTION", 219.0), ("TUNE", 4.0), ("TUNE_MIN", 0.05), ("TUNE_MAX", 0.15)]);
         assert!(c[1].reason.contains("Rate Roll/Pitch kP"));
-        assert!(tuning_knob(|n| m.get(n).copied(), 8, 4.0, 0.2, 0.1).is_err());
+        assert!(tuning_knob(|n| m.get(n).copied(), 8, 4.0, 0.2, 0.1, false).is_err());
         m.insert("RC9_OPTION".into(), 219.0);
-        assert!(tuning_knob(|n| m.get(n).copied(), 8, 4.0, 0.05, 0.15).unwrap_err().contains("Channel 9"));
+        assert!(tuning_knob(|n| m.get(n).copied(), 8, 4.0, 0.05, 0.15, false).unwrap_err().contains("Channel 9"));
         assert_eq!(tune_target(4.0), Some("ATC_RAT_RLL_P"));
     }
 }
