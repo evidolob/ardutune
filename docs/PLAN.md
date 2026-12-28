@@ -838,6 +838,33 @@ buttons, placed differently from page to page.
        motor test fixes, radio and battery calibration, the logging switch,
        backups.
   4. Done: the setup page with the live attitude, together with Live status.
+  5. Bring it closer to the mock-up. The user likes the mock-up a lot and wants
+     it followed closely; compared side by side on 2026-12-28 at 1280 x 900
+     (https://claude.ai/artifact/VqBHikzfiqxim5vvCfckHF). Decisions made
+     after it stay: the theme follows the system, the language choice, and the
+     tabs added since (Live status, Initial tune, AI assistant).
+     1. Shared look: panels with a tinted title bar, 6 px corners and smaller
+        titles (now 10 px corners and large titles without a bar), a darker
+        page background and lines, 14 px gaps, a 180 px sidebar (now 240)
+        with the short tab names (Setup, Frame, Ports, Motors, Battery), an
+        edited field tinted with an accent border.
+     2. Frame: sensor icons (gyro, accelerometer, compass, barometer, GPS,
+        receiver, SD card) that open their page, a battery icon, "Disarmed,
+        Stabilize" under the name; the message strip under the header that
+        opens to all messages (now only the latest one, in the bottom bar);
+        link traffic and loop rate, firmware version and board at the bottom.
+     3. Setup: three columns that fit the window. Attitude with motor
+        numbers and the angles under it; Calibrate and Now; Setup progress
+        and Arming. The step details move out of the way (now 2.7 screens).
+     4. Frame and hardware: three columns, labels beside narrow fields, the
+        long explanations behind the "?" (now 2.2 screens).
+     5. Radio: three columns with the sticks and a Normal/Reversed choice per
+        axis always in view, "FRONT" on the drone, throttle and caption inside
+        the picture (sticks and reversing are folded away now).
+     6. PIDs: the step response drawn at once, not after a button.
+     7. Logs: plain table first, the trends and the logging switch after it.
+     8. The pages the mock-up doesn't draw, in the same panels: Compass and
+        GPS, Battery, Motors, Ports, AutoTune, Accelerometer.
 - **Do it before** the Android phone layout and Live status's own screens,
   so they are built once on the new frame.
 
