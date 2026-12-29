@@ -611,6 +611,8 @@ details.card > summary {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
+  box-sizing: border-box;
+  min-height: 38px;
   padding-block: 4px;
 }
 
@@ -1730,29 +1732,24 @@ button.btn.small {
   font-weight: 600;
 }
 
-.sticks {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 28px;
-  align-items: start;
-}
-
 .gimbals {
   display: flex;
-  gap: 24px;
+  gap: 16px;
 }
 
 .gimbalbox {
+  flex: 1;
+  min-width: 130px;
+  max-width: 200px;
   text-align: center;
 }
 
 .gimbal {
   position: relative;
-  width: 150px;
-  height: 150px;
-  border-radius: 18px;
-  background: var(--code-bg);
-  border: 1px solid var(--border);
+  aspect-ratio: 1;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--head);
 }
 
 .gimbal .gx,
@@ -1777,12 +1774,11 @@ button.btn.small {
 
 .gimbal .dot {
   position: absolute;
-  width: 18px;
-  height: 18px;
-  margin: -9px 0 0 -9px;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent);
   transition:
     left 0.28s linear,
     top 0.28s linear;
@@ -1793,10 +1789,6 @@ button.btn.small {
   font-size: 12px;
   color: var(--muted);
   line-height: 1.6;
-}
-
-.sticktable td {
-  padding: 5px 8px;
 }
 
 h2 .seg {
@@ -2654,34 +2646,83 @@ dl.now [data-kind="fail"],
 
 /* The drone's reaction to the sticks. */
 .reaction {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 28px;
-  padding: 10px 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 270px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--head);
+  perspective: 800px;
 }
 
-.reaction .dronebox {
-  width: 220px;
-  height: 180px;
-}
-
-.reaction .drone3d {
-  width: 220px;
-  height: 220px;
-  margin-top: -20px;
+.stickdrone {
+  width: 260px;
   transition: transform 0.28s linear;
 }
 
+.stickdrone .arm {
+  stroke: var(--line2);
+  stroke-width: 11;
+  stroke-linecap: round;
+}
+
+.stickdrone .hull {
+  fill: var(--panel);
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+
+.stickdrone .nose {
+  fill: var(--accent);
+}
+
+.stickdrone circle {
+  fill: rgb(127 127 127 / 0.18);
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+
+.stickdrone text {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.reaction > span {
+  position: absolute;
+  bottom: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.reaction .behind {
+  left: 12px;
+}
+
+.reaction .unsaved {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+}
+
+.reaction .thrname {
+  right: 6px;
+}
+
 .thrbar {
+  position: absolute;
+  top: 16px;
+  right: 12px;
+  bottom: 34px;
   display: flex;
   align-items: flex-end;
-  width: 14px;
-  height: 150px;
+  width: 12px;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--code-bg);
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--panel);
 }
 
 .thrbar div {
@@ -2689,10 +2730,11 @@ dl.now [data-kind="fail"],
   background: var(--accent);
 }
 
-/* Two lines, so the page doesn't jump as the words change. */
+/* Three lines, so the page doesn't jump as the words change. */
 .reactiontext {
-  min-height: 2.8em;
-  margin: 0;
+  min-height: 4.2em;
+  line-height: 1.4;
+  margin: 10px 0 0;
   font-size: 16px;
   font-weight: 600;
 }

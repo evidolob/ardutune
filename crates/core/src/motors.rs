@@ -76,7 +76,7 @@ pub fn reversed_frame(frame_type: i64) -> Option<(i64, &'static str)> {
         6 => Some((0, "Plus")),
         1 => Some((3, "H (X with every motor reversed)")),
         3 => Some((1, "X")),
-        12 => Some((18, "BetaFlight X reversed (props out)")),
+        12 => Some((18, "BetaFlight X (props out)")),
         18 => Some((12, "BetaFlight X (props in)")),
         _ => None,
     }
@@ -90,7 +90,7 @@ const Y4: i64 = 19;
 pub fn frame_change(param: impl Fn(&str) -> Option<f64>, frame_type: i64) -> Result<Vec<ParamChange>, String> {
     let p: Param = &param;
     let now = int(p, "FRAME_TYPE").ok_or(crate::t!("motors-vehicle-has-no-frame"))?;
-    let target = if now == Y4 { Some((18, "BetaFlight X reversed (props out)")) } else { reversed_frame(now) };
+    let target = if now == Y4 { Some((18, "BetaFlight X (props out)")) } else { reversed_frame(now) };
     let Some((to, name)) = target.filter(|(t, _)| *t == frame_type) else {
         return Err(crate::t!("motors-ardutune-only-switches-between", now = now.to_string(), frame_type = frame_type.to_string()));
     };
@@ -173,7 +173,7 @@ pub fn layout(param: impl Fn(&str) -> Option<f64>) -> Result<Layout, String> {
     let class_name = if class == 1 { "Quad" } else { "Multirotor" };
     let y4 = class == 1 && frame_type == Y4;
     let reversed = if y4 {
-        Some((18, "BetaFlight X reversed (props out)"))
+        Some((18, "BetaFlight X (props out)"))
     } else if expected.is_some() {
         reversed_frame(frame_type)
     } else {

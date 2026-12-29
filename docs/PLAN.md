@@ -861,9 +861,10 @@ buttons, placed differently from page to page.
         setting on one line with a narrow field. What a setting is for shows
         with the page's "?" and on pointing at its name; the steps to
         configure the ESCs open with "Show the steps".
-     5. Radio: three columns with the sticks and a Normal/Reversed choice per
-        axis always in view, "FRONT" on the drone, throttle and caption inside
-        the picture (sticks and reversing are folded away now).
+     5. ✅ Radio: how the drone reacts, the sticks, and the direction check
+        with a Normal/Reversed choice per axis, side by side; switches, knobs
+        and flight modes under them. A list stays open while live values
+        change around it.
      6. PIDs: the step response drawn at once, not after a button.
      7. Logs: plain table first, the trends and the logging switch after it.
      8. The pages the mock-up doesn't draw, in the same panels: Compass and

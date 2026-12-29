@@ -529,7 +529,14 @@ rc-reversed = reversed
 rc-reverse = Reverse
 rc-unreverse = Un-reverse
 rc-mode-n = Mode { $n }
-rc-sticks-note = Move each stick: the dot should follow it. If it goes the other way, reverse that channel. Throttle down should put the dot at the bottom.
+rc-sticks = Sticks
+rc-directions = Directions
+rc-directions-note = Reverse a channel here or on the transmitter, not both.
+rc-dir-normal = Normal
+rc-dir-reversed = Reversed
+stick-front = FRONT
+stick-left = Left stick
+stick-right = Right stick
 rc-seg-low = low
 rc-seg-mid = mid
 rc-seg-high = high
@@ -544,7 +551,7 @@ rc-knob-no-function = Knob, no function
 rc-no-function = No function
 rc-not-received = Not received
 rc-set-function = Set function
-rc-lead = Your sticks, switches and knobs live, what each one does, and the flight mode for each switch position.
+rc-lead = Move the sticks on your transmitter: the drone on screen reacts the way ArduPilot would fly it. Nothing spins and nothing is armed. Under it are your switches and knobs, what each one does, and the flight mode for each switch position. The receiver has to be powered; with the battery connected, take the propellers off.
 rc-reading = Reading the radio…
 rc-band-up-to = up to { $v }
 rc-band-and-up = { $v } and up
@@ -558,10 +565,6 @@ rc-show-unmoved = { $n ->
         [one] Show it
        *[other] Show them
     }
-rc-receiver = Receiver
-rc-signal = signal
-rc-no-signal = no signal
-rc-switch-on-channel = switch on channel { $ch }
 rc-no-mode-switch = no mode switch
 rc-no-input = No radio input. Turn the transmitter on, and connect the battery if the receiver only gets power from it.
 rc-switches-knobs = Switches and knobs
@@ -1404,7 +1407,7 @@ live-unit-kb = kB
 
 stick-reaction = How the drone will react
 stick-with-unsaved = with unsaved changes
-stick-behind = Seen from behind, as you stand. This is what ArduPilot is asked to do: nothing spins and nothing is armed.
+stick-behind = Seen from behind, as you stand
 stick-lean-forward = nose down { $v }°, flies forward
 stick-lean-back = nose up { $v }°, flies backward
 stick-lean-right = leans { $v }° and flies right
@@ -1473,9 +1476,6 @@ ctl-on-channel = on channel { $ch }
 ctl-split = Different functions up and down…
 ctl-use = Use
 ctl-remove = Remove its function
-rc-advanced = Stick values, reversing and calibration
-rc-advanced-show = Show
-rc-advanced-hide = Hide
 
 # The frame: sidebar, header, message strip, bottom bar.
 tab-build = Drone build
