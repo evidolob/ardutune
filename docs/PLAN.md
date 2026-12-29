@@ -851,11 +851,12 @@ buttons, placed differently from page to page.
         mode under the name; the message strip under the header (also what
         the app did), opening to all messages; link traffic and lost
         messages, CPU, loop rate, firmware and board at the bottom. Arming
-        readiness and the EKF mark their tabs until Setup has its panel. The
+        readiness and the EKF mark their tabs. The
         loop rate is the set one (SCHED_LOOP_RATE), not measured.
-     3. Setup: three columns that fit the window. Attitude with motor
-        numbers and the angles under it; Calibrate and Now; Setup progress
-        and Arming. The step details move out of the way (now 2.7 screens).
+     3. ✅ Setup: three columns that fit the window. Attitude with motor
+        numbers and the angles under it; Calibrate (Level asks first) and
+        Now; Setup progress and Arming, which says what stops it. The step
+        details open below with "All checks".
      4. Frame and hardware: three columns, labels beside narrow fields, the
         long explanations behind the "?" (now 2.2 screens).
      5. Radio: three columns with the sticks and a Normal/Reversed choice per

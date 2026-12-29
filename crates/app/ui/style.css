@@ -2332,6 +2332,137 @@ footer [data-live]:empty {
   stroke: none;
 }
 
+/* Setup: three columns, as many as fit. */
+.cols3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 0 14px;
+  align-items: start;
+}
+
+.dronestage {
+  display: grid;
+  place-items: center;
+  height: 260px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--head);
+  perspective: 700px;
+}
+
+.dronestage .drone3d {
+  width: 230px;
+  height: 230px;
+  margin: 0;
+}
+
+.drone3d.numbered .arm {
+  stroke: var(--line2);
+}
+
+.drone3d.numbered circle {
+  fill: var(--panel);
+  stroke-width: 1.5;
+}
+
+.drone3d.numbered .hull {
+  fill: var(--head);
+  stroke: var(--line2);
+}
+
+.drone3d.numbered text {
+  fill: var(--text);
+  font-size: 15px;
+  font-weight: 650;
+  text-anchor: middle;
+}
+
+.angles {
+  display: flex;
+  justify-content: space-around;
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.calgrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.calgrid .btn {
+  min-height: 44px;
+  padding: 0 8px;
+}
+
+dl.now {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 14px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+dl.now dd {
+  margin: 0;
+}
+
+dl.now [data-kind="warn"] {
+  color: var(--warn);
+}
+
+dl.now [data-kind="fail"],
+.armline [data-kind="fail"] {
+  color: var(--fail);
+}
+
+.armline [data-kind="pass"] {
+  color: var(--pass);
+}
+
+.armline {
+  margin: 0 0 10px;
+}
+
+.donecount {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.donecount b {
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.donebar {
+  height: 8px;
+  margin: 8px 0 12px;
+  border-radius: 4px;
+  background: var(--head);
+}
+
+.donebar div {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--pass);
+}
+
+.todo {
+  margin: 0 0 12px;
+  padding-left: 18px;
+}
+
+.todo .link {
+  vertical-align: top;
+  color: var(--text);
+  text-align: left;
+}
+
+.todo .link:hover {
+  text-decoration: underline;
+}
+
 .readings {
   display: grid;
   gap: 6px;
@@ -2347,10 +2478,6 @@ footer [data-live]:empty {
   font-size: 17px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-
-.attside {
-  flex: 1 1 240px;
 }
 
 .livetexts {

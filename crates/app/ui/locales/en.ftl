@@ -184,23 +184,29 @@ modal-reboot-now = Reboot now
 modal-reboot-end-of-step = Reboot at the end of this step
 
 ## Setup overview
-setup-lead = Your vehicle's setup checked step by step, from frame to logging, against its live parameters and status. Fix the steps in order; you review every change before it is written, and each value is verified.
-setup-guided = Guided setup.
-setup-guided-text = Step through the setup pages in order, from firmware to the first hover; progress is kept for this drone.
+setup-lead = Check that the drone on screen moves the way the real one does: tilt it by hand. On a level surface both angles should be near zero. If it tilts the wrong way, fix the board orientation in Frame before calibrating.
 setup-check = Check the setup
 setup-check-again = Check again
+setup-calibrate = Calibrate
+setup-now = Now
+setup-radio-link = Radio link
+setup-progress = Setup progress
+setup-of-done = of { $n } steps done
+setup-more = and { $n } more
+setup-all-checks = All checks
+setup-hide-checks = Hide the checks
+setup-open-prearm = Open pre-arm check
+arming-yes = Ready to arm.
+arming-no = It won't arm yet:
 setup-status-pass = OK
 setup-status-warn = check
 setup-status-fail = fix
 setup-status-info = not checked
-setup-count-fix = To fix
-setup-count-check = To check
-setup-count-ok = OK
 
 ## Guided setup
 wizard-start = Start guided setup
 wizard-again = Guided setup again
-wizard-continue = Continue guided setup ({ $done } of { $n } done)
+wizard-continue = Continue guided setup
 wizard-short-start = Set up
 wizard-short-again = Set up again
 wizard-short-progress = Setup { $done }/{ $n }
@@ -1303,10 +1309,6 @@ live-ekf-bad = rejects a sensor
 live-ekf-title = Largest disagreement between a sensor and the position estimate: { $v }. Above 0.8 is poor, above 1 the sensor is ignored.
 live-load = CPU { $v } %
 live-attitude = Attitude
-live-attitude-check = Tilt the drone by hand: the picture should tilt the same way, and both angles should be near zero on a level surface. If not, check the board orientation or calibrate.
-live-go-accel = Accelerometer
-live-go-compass = Compass and GPS
-live-go-radio = Radio
 live-messages = Messages from the drone
 live-no-messages = No messages yet.
 live-explain = Explain

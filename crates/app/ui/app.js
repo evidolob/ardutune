@@ -356,7 +356,10 @@ function go(view, inWizard = false) {
   if (view === "params") refreshBackups();
   if (view === "history" || (view === "compare" && !state.history)) refreshHistory();
   if (view === "prearm" && state.vehicle && !state.arming && !state.vehicleBusy) armingCheck();
-  if (view === "setup" && state.vehicle && !state.setup && !state.vehicleBusy) setupGuide();
+  if (view === "setup" && state.vehicle) {
+    if (!state.motors.layout) loadMotors();
+    if (!state.setup && !state.vehicleBusy) setupGuide();
+  }
   if (view === "motors" && state.vehicle && !state.motors.layout && !state.vehicleBusy) loadMotors();
   if (view === "tune" && state.vehicle && !state.tune.pack && !state.vehicleBusy) loadPack();
   if (view === "rc" && state.vehicle) pollRc();
@@ -1113,7 +1116,10 @@ async function confirmWrite(backup) {
     if (state.view === "config") loadConfig();
     if (state.view === "pids") loadPids();
     if (state.view === "allparams") loadParams();
-    if (state.view === "setup") setupGuide();
+    if (state.view === "setup") {
+      loadMotors();
+      setupGuide();
+    }
     set({ tune: { ...state.tune, result: null } });
     if (state.view === "autotune") loadAutotune();
     if (state.view === "prearm") armingCheck();
@@ -1412,7 +1418,12 @@ const actions = {
   calibrateCurrent: () => calibrateBattery("current"),
   startAccelCal: () => startAccelCal(),
   placeAccel: () => placeAccel(),
-  levelAccel: () => levelAccel(false),
+  askLevel: () => set({ modal: { stage: "level", title: t("accel-level") } }),
+  levelAccel: () => {
+    if (state.modal?.stage === "level") set({ modal: null });
+    levelAccel(false);
+  },
+  toggleSetupChecks: () => set({ setupChecks: !state.setupChecks }),
   simpleAccel: () => levelAccel(true),
   stopAccelCal: () => set({ accel: { ...state.accel, running: false, cal: null, done: [] } }),
   toggleWeightCalc: () => set({ build: { ...state.build, showCalc: !state.build.showCalc } }),
@@ -2671,6 +2682,19 @@ const LIVE_ITEMS = {
     const last = messages().at(-1);
     return last && [clock(last.at)];
   },
+  pack: (s) => LIVE_ITEMS.battery(s) && [[LIVE_ITEMS.battery(s)[0], state.profile?.profile?.cells ? `${state.profile.profile.cells}S` : "", s.remaining_pct === null ? "" : `${s.remaining_pct} %`].filter(Boolean).join(", "), LIVE_ITEMS.battery(s)[1]],
+  current: (s) => s.amps !== null && [`${num(s.amps, 1)} ${t("live-unit-a")}`],
+  fix: (s) => s.gps_fix !== null && [[s.gps_label, s.satellites === null ? "" : t("sensor-satellites", { n: s.satellites })].filter(Boolean).join(", "), s.gps_fix < 3 ? "warn" : ""],
+  rssi: (s) => LIVE_ITEMS.radio(s) && [`RSSI ${LIVE_ITEMS.radio(s)[0]}`, LIVE_ITEMS.radio(s)[1]],
+  flightmode: (s) => s.mode && [s.mode],
+  arming: (s) => [s.armed ? t("prearm-armed") : s.ready === null ? t("live-waiting") : t(s.ready ? "arming-yes" : "arming-no"), s.armed ? "fail" : s.ready ? "pass" : ""],
+  armwhy: (s) => {
+    if (s.armed) return null;
+    // The drone repeats what stops it about twice a minute.
+    const said = live.texts.filter((x) => /^PreArm: /i.test(x.text) && Date.now() - x.at < 65000).map((x) => x.text.slice(8));
+    const why = s.ready === false ? [...new Set(said)].slice(-3).join("; ") : "";
+    return [why || (s.unhealthy.length ? t("live-unhealthy", { what: s.unhealthy.join(", ") }) : s.ready === false ? t("live-not-ready-title") : "")];
+  },
   roll: (s) => s.roll !== null && [`${num(s.roll, 1)}°`],
   pitch: (s) => s.pitch !== null && [`${num(s.pitch, 1)}°`],
   yaw: (s) => s.yaw !== null && [`${num(s.yaw)}°`],
@@ -2739,18 +2763,16 @@ function droneSvg(attrs) {
 }
 
 /** The drone from behind, tilting as it does, and the horizon a pilot would see. */
-function attitudeCard(setup = false) {
+function attitudeCard() {
   const drone = `<div class="dronebox">${droneSvg('id="drone3d"')}</div>`;
   const marks = [-30, -20, -10, 10, 20, 30].map((d) => `<path d="M${Math.abs(d) % 20 ? 85 : 78} ${100 - d * 2}H${Math.abs(d) % 20 ? 115 : 122}"/>`).join("");
   const horizon = `<svg class="horizon" viewBox="0 0 200 200" aria-hidden="true"><defs><clipPath id="hzclip"><circle cx="100" cy="100" r="92"/></clipPath></defs>
       <g clip-path="url(#hzclip)"><g id="horizon"><rect x="-200" y="-300" width="600" height="400" class="sky"/><rect x="-200" y="100" width="600" height="400" class="ground"/><path d="M-200 100H400"/>${marks}</g></g>
       <path d="M55 100h28l8 9M145 100h-28l-8 9" class="wings"/><circle cx="100" cy="100" r="2.5" class="dot"/></svg>`;
   const reading = (id) => `<div><div class="label">${esc(t(`live-${id}`))}</div><div class="value" data-live="${id}">–</div></div>`;
-  const link = (view, label) => `<button class="btn" data-action="go" data-view="${view}">${esc(t(label))}</button>`;
   return `<div class="card"><h2>${esc(t("live-attitude"))}</h2>
     <div class="attitude">${drone}${horizon}
       <div class="readings">${["roll", "pitch", "yaw"].map(reading).join("")}</div>
-      ${setup ? `<div class="attside"><p class="muted">${esc(t("live-attitude-check"))}</p><div class="actions">${link("accel", "live-go-accel")}${link("compass", "live-go-compass")}${link("rc", "live-go-radio")}</div></div>` : ""}
     </div></div>`;
 }
 
@@ -2832,8 +2854,8 @@ function paintLive() {
   const drone = document.getElementById("drone3d");
   if (drone) {
     const [roll, pitch] = [s?.roll ?? 0, s?.pitch ?? 0];
-    drone.style.transform = `rotateX(${(52 - pitch).toFixed(1)}deg) rotateY(${roll.toFixed(1)}deg)`;
-    document.getElementById("horizon").setAttribute("transform", `rotate(${(-roll).toFixed(1)} 100 100) translate(0 ${(Math.max(-60, Math.min(60, pitch)) * 2).toFixed(1)})`);
+    drone.style.transform = `rotateX(${(Number(drone.dataset.lean ?? 52) - pitch).toFixed(1)}deg) rotateY(${roll.toFixed(1)}deg)`;
+    document.getElementById("horizon")?.setAttribute("transform", `rotate(${(-roll).toFixed(1)} 100 100) translate(0 ${(Math.max(-60, Math.min(60, pitch)) * 2).toFixed(1)})`);
   }
   if (state.view !== "status" || !state.vehicle) return;
 
@@ -2871,11 +2893,58 @@ function paintLive() {
   raw.flatMap(([, f]) => f).forEach(([, v], i) => cells[i] && setText(cells[i], v));
 }
 
+/** The drone from above with its motors' numbers and directions; tilts with the real one. */
+function numberedDrone(l) {
+  const attrs = 'id="drone3d" data-lean="35"';
+  if (!l?.known) return droneSvg(attrs);
+  const at = l.positions.map((p) => [110 + 78 * Math.sin((p.angle * Math.PI) / 180), 110 - 78 * Math.cos((p.angle * Math.PI) / 180)]);
+  return `<svg class="drone3d numbered" ${attrs} viewBox="-6 -6 232 232" role="img" aria-label="${esc(t("motors-diagram-label"))}">
+      ${at.map(([x, y]) => `<path d="M110 110L${x} ${y}" class="arm"/>`).join("")}
+      <rect x="88" y="83" width="44" height="54" rx="8" class="hull"/><path d="M110 91l9 14h-18z" class="nose"/>
+      ${l.positions.map((p, i) => `<circle cx="${at[i][0]}" cy="${at[i][1]}" r="33"/><text x="${at[i][0]}" y="${at[i][1] + 5}">${p.motor} ${p.spin === "cw" ? "↻" : "↺"}</text>`).join("")}</svg>`;
+}
+
 function setupView() {
   const head = `<h1>${esc(navLabel("setup"))}</h1><p class="lead">${esc(t("setup-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-setup"));
-  const head2 = head + `<div class="banner info"><b>${esc(t("setup-guided"))}</b> ${esc(t("setup-guided-text"))} <div class="actions">${wizardLink(true)}</div></div>`;
-  return setupOverviewBody(head2 + attitudeCard(true));
+  const card = (title, body) => `<div class="card"><h2>${esc(t(title))}</h2>${body}</div>`;
+  const angle = (id) => `<span>${esc(t(`live-${id}`))} <b class="value" data-live="${id}">–</b></span>`;
+  const attitude = `<div class="dronestage">${numberedDrone(state.motors.layout)}</div><div class="angles">${["roll", "pitch", "yaw"].map(angle).join("")}</div>`;
+  const page = (view, label) => `<button class="btn" data-action="go" data-view="${view}">${esc(label)}</button>`;
+  const calibrate = `<div class="calgrid">${page("accel", navLabel("accel"))}
+      <button class="btn" data-action="askLevel" ${state.vehicleBusy || state.vehicle.armed ? "disabled" : ""}>${esc(t("accel-level"))}</button>
+      ${page("compass", t("sensor-mag-name"))}${page("rc", navLabel("rc"))}</div>`;
+  const now = [["live-battery", "pack"], ["live-current", "current"], ["live-gps", "fix"], ["setup-radio-link", "rssi"], ["rc-flight-mode", "flightmode"]];
+  const arming = `<p class="armline"><b data-live="arming">${esc(t("live-waiting"))}</b> <span data-live="armwhy"></span></p>${page("prearm", t("setup-open-prearm"))}`;
+  return `${head}
+    <div class="cols3">
+      <div>${card("live-attitude", attitude)}</div>
+      <div>${card("setup-calibrate", calibrate)}${card("setup-now", `<dl class="now">${now.map(([label, id]) => `<dt>${esc(t(label))}</dt><dd class="value" data-live="${id}">–</dd>`).join("")}</dl>`)}</div>
+      <div>${card("setup-progress", setupProgress())}${card("live-ready", arming)}</div>
+    </div>
+    ${state.setup && state.setupChecks ? setupChecks(state.setup) : ""}`;
+}
+
+/** The page that deals with a step of the setup check. */
+const STEP_VIEWS = { frame: "config", esc: "config", radio: "rc", failsafes: "battery", battery: "battery", sensors: "accel", logging: "logs" };
+const SETUP_TODO = 5;
+
+/** How many steps are in order, and what is left. */
+function setupProgress() {
+  const g = state.setup;
+  const guided = wizardLink(true);
+  const check = `<button class="btn" data-action="setupGuide" ${state.vehicleBusy ? "disabled" : ""}>${esc(t(g ? "setup-check-again" : "setup-check"))}</button>`;
+  if (!g) return `${state.vehicleBusy ? busy(state.vehicleBusy) : ""}<div class="actions">${guided}${state.vehicleBusy ? "" : check}</div>`;
+  const done = g.steps.filter((x) => x.status === "pass").length;
+  const left = ["fail", "warn", "info"].flatMap((st) =>
+    g.steps.filter((x) => x.status === st).flatMap((x) => (st === "info" ? [[x, `${x.title}: ${t("setup-status-info")}`]] : x.items.filter((it) => it.status === st).map((it) => [x, it.title]))),
+  );
+  const more = left.length - SETUP_TODO;
+  return `<div class="donecount"><b>${done}</b><span>${esc(t("setup-of-done", { n: g.steps.length }))}</span></div>
+    <div class="donebar"><div style="width:${(100 * done) / g.steps.length}%"></div></div>
+    ${left.length ? `<ul class="todo">${left.slice(0, SETUP_TODO).map(([x, title]) => `<li><button class="link" data-action="go" data-view="${STEP_VIEWS[x.id] ?? "allparams"}">${esc(title)}</button></li>`).join("")}${more > 0 ? `<li class="muted">${esc(t("setup-more", { n: more }))}</li>` : ""}</ul>` : ""}
+    <div class="actions">${guided}</div>
+    <div class="actions"><button class="btn" data-action="toggleSetupChecks" aria-expanded="${Boolean(state.setupChecks)}">${esc(t(state.setupChecks ? "setup-hide-checks" : "setup-all-checks"))}</button>${check}</div>`;
 }
 
 /** Whether the stick directions were checked for the channels as they are. */
@@ -2884,15 +2953,10 @@ function stickItem(signature) {
   return `<li><div>${chip(done ? "pass" : "info")}</div><div><div class="title">${esc(t(done ? "stick-checked" : "stick-not-checked"))}</div>${done ? "" : `<div class="detail">${esc(t("stick-check-why"))} <button class="link" data-action="go" data-view="rc">${esc(navLabel("rc"))}</button></div>`}</div></li>`;
 }
 
-function setupOverviewBody(head) {
-  const g = state.setup;
-  const again = `<div class="actions"><button class="btn" data-action="setupGuide" ${state.vehicleBusy ? "disabled" : ""}>${esc(g ? t("setup-check-again") : t("setup-check"))}</button></div>`;
-  if (!g) return head + (state.vehicleBusy ? busy(state.vehicleBusy) : again);
+/** Every check of every step, with what to change. */
+function setupChecks(g) {
   const label = { pass: t("setup-status-pass"), warn: t("setup-status-warn"), fail: t("setup-status-fail"), info: t("setup-status-info") };
-  const counts = ["fail", "warn", "pass"].map((st) => [st, g.steps.filter((x) => x.status === st).length]);
-  return `${head}
-    <div class="stats">${counts.map(([st, n]) => stat(st === "fail" ? t("setup-count-fix") : st === "warn" ? t("setup-count-check") : t("setup-count-ok"), n)).join("")}</div>
-    ${state.vehicleBusy ? busy(state.vehicleBusy) : ""}
+  return `<h2 class="pagesection">${esc(t("setup-all-checks"))}</h2>
     <div class="cardcols">${g.steps
       .map(
         (st, i) => `<div class="card">
@@ -2909,8 +2973,7 @@ function setupOverviewBody(head) {
         }
       </div>`,
       )
-      .join("")}</div>
-    ${again}`;
+      .join("")}</div>`;
 }
 
 /** A channel's value on a 800-2200 µs scale, with its calibrated range and trim. */
@@ -3806,7 +3869,6 @@ const SPIN = ["cw", "ccw"];
 const spinName = (d) => t(`spin-${d}`);
 
 /** Top view of the expected layout: nose up, each motor with its test letter, number and direction. */
-/** Top view of the expected layout: nose up, each motor with its test letter, number and direction. */
 function motorDiagram(l, spinning) {
   const c = 120;
   const at = (p) => {
@@ -4350,7 +4412,7 @@ function wizardLink(button = false) {
   const saved = readWizard(state.vehicle?.uid);
   const n = wizardSteps().length;
   const done = saved ? wizardSteps().filter(([id]) => saved.done.includes(id)).length : 0;
-  const label = !saved ? t("wizard-start") : done >= n ? t("wizard-again") : t("wizard-continue", { done, n });
+  const label = !saved ? t("wizard-start") : done >= n ? t("wizard-again") : t("wizard-continue");
   const short = !saved ? t("wizard-short-start") : done >= n ? t("wizard-short-again") : t("wizard-short-progress", { done, n });
   return `<button class="${button ? "btn primary" : "link"}" data-action="openWizard">${esc(button ? label : short)}</button>`;
 }
@@ -4647,6 +4709,11 @@ function modal() {
     case "connect":
       body = `<p>${esc(t("modal-connect-first"))}</p>
         <div class="actions"><button class="btn primary" data-action="go" data-view="connection">${esc(t("connect-ellipsis"))}</button><button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
+      break;
+    case "level":
+      body = `<p>${esc(t("accel-level-hint"))}</p>
+        <div class="actions"><button class="btn primary" data-action="levelAccel" ${state.vehicleBusy || state.vehicle?.armed ? "disabled" : ""}>${esc(t("accel-level-now"))}</button>
+        <button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
       break;
     case "leave":
       body = `<p>${esc(t("leave-body", { n: new Set(pendingEdits().map((e) => e.name)).size }))}</p>
