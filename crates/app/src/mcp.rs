@@ -677,7 +677,11 @@ fn call_tool<R: Runtime>(app: &AppHandle<R>, name: &str, args: &Value) -> Result
             }
             // The plot (SVG) is for the app's pages; the numbers are in the report.
             let v = block(analysis::analysis(app, kind.to_owned()))?;
-            Ok(v.get("report").cloned().unwrap_or(v))
+            let mut report = v.get("report").cloned().unwrap_or(v);
+            for axis in report.get_mut("axes").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
+                axis.remove("curve");
+            }
+            Ok(report)
         }
         "log_message_types" | "log_query" | "log_parameters" => {
             let state = app.state::<AppState>();

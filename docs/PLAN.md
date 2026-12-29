@@ -865,7 +865,10 @@ buttons, placed differently from page to page.
         with a Normal/Reversed choice per axis, side by side; switches, knobs
         and flight modes under them. A list stays open while live values
         change around it.
-     6. PIDs: the step response drawn at once, not after a button.
+     6. ✅ PIDs: filters under the rate PIDs, one line each, and the step
+        response of the drone's newest flight drawn at once, in the page's
+        colours. A log opened by hand stays; another drone's log needs the
+        button.
      7. Logs: plain table first, the trends and the logging switch after it.
      8. The pages the mock-up doesn't draw, in the same panels: Compass and
         GPS, Battery, Motors, Ports, AutoTune, Accelerometer.

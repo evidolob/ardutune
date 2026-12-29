@@ -12,6 +12,8 @@ use crate::{assess, log, noise, plot, Log, Report};
 
 /// Numeric arrays longer than this are plot data the frontend gets as SVG.
 const MAX_ARRAY: usize = 64;
+/// Points of a step response sent to the page.
+const CURVE_POINTS: usize = 120;
 
 /// The analyses the pages ask for.
 pub const KINDS: [&str; 4] = ["diagnose", "noise", "filters", "pid"];
@@ -123,6 +125,12 @@ fn filter_view(r: &FilterReport) -> View {
 fn pid_view(r: &PidReport) -> View {
     let mut v = view(r, Some(plot::render_pid(r)));
     v.report["response_s"] = pid::RESPONSE_S.into();
+    // Thinned out, for the page to draw in its own colours.
+    for (i, step) in r.axes.iter().enumerate().filter_map(|(i, a)| Some((i, a.step.as_ref()?))) {
+        let every = step.response.len().div_ceil(CURVE_POINTS).max(1);
+        let points = step.time_s.iter().zip(&step.response).step_by(every);
+        v.report["axes"][i]["curve"] = points.map(|(t, y)| json!([(t * 1e4).round() / 10.0, (y * 1e3).round() / 1e3])).collect();
+    }
     v
 }
 
@@ -167,6 +175,20 @@ mod tests {
         assert_eq!(v["range"], json!([1, 2]));
         assert_eq!(v["nested"], json!([{"name": "x"}]));
         assert_eq!(v["freq_hz"], json!(31.7));
+    }
+
+    #[test]
+    fn step_responses_come_as_curves_for_the_page() {
+        let log = Log::from_bytes(&crate::synth::sample_flight(crate::synth::Preset::Ready));
+        let report = compute("pid", &log).unwrap().view.unwrap().report;
+        let axes = report["axes"].as_array().unwrap();
+        assert!(axes.iter().any(|a| !a["step"].is_null()));
+        for a in axes.iter().filter(|a| !a["step"].is_null()) {
+            let curve = a["curve"].as_array().unwrap();
+            assert!((50..=CURVE_POINTS).contains(&curve.len()), "{} points", curve.len());
+            assert_eq!(curve[0][0], 0.0);
+            assert!(curve.last().unwrap()[0].as_f64().unwrap() > 400.0);
+        }
     }
 
     #[test]

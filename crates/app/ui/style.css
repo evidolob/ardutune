@@ -9,6 +9,9 @@
   --line2: #aab2bf;
   --mark: #fff3e6;
   --accent: #c2410c;
+  --roll: #1d4ed8;
+  --pitch: #c2410c;
+  --yaw: #475569;
   --accent-text: #ffffff;
   --link: #1d4ed8;
   --pass: #15803d;
@@ -40,6 +43,9 @@
     --line2: #566173;
     --mark: #3a2611;
     --accent: #f97316;
+    --roll: #7cb0ff;
+    --pitch: #fb923c;
+    --yaw: #cbd5e1;
     --accent-text: #1a0f05;
     --link: #93c5fd;
     --pass: #86efac;
@@ -70,6 +76,9 @@
   --line2: #566173;
   --mark: #3a2611;
   --accent: #f97316;
+  --roll: #7cb0ff;
+  --pitch: #fb923c;
+  --yaw: #cbd5e1;
   --accent-text: #1a0f05;
   --link: #93c5fd;
   --pass: #86efac;
@@ -2091,12 +2100,72 @@ input.gain.outside {
   color: var(--fail);
 }
 
-.axislist {
+ul.axislist {
   display: grid;
   gap: 6px;
   margin: 10px 0 0;
   padding: 0;
   list-style: none;
+}
+
+.stepchart {
+  display: block;
+  width: 100%;
+}
+
+.stepchart .gridline {
+  stroke: var(--border);
+}
+
+.stepchart .target {
+  stroke: var(--muted);
+  stroke-dasharray: 4 4;
+}
+
+.stepchart polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.stepchart polyline.axis-yaw {
+  stroke-dasharray: 7 3;
+}
+
+.stepchart text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.axiskey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.axiskey .warntext {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.axiskey .failtext {
+  color: var(--fail);
+  font-weight: 600;
+}
+
+.axis-roll {
+  color: var(--roll);
+}
+
+.axis-pitch {
+  color: var(--pitch);
+}
+
+.axis-yaw {
+  color: var(--yaw);
 }
 
 /* Not saved yet, next to what the drone has now. */
@@ -2361,6 +2430,11 @@ footer [data-live]:empty {
 
 .frow .fctl:has([data-sname="FRAME_TYPE"]) {
   width: 208px;
+}
+
+/* Ticks on one line. */
+.frow .fctl:has(.ticksrow) {
+  width: auto;
 }
 
 .frow .fctl > * {

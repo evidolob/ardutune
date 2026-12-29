@@ -295,9 +295,14 @@ function toast(text, kind = "error") {
 // ---------- actions ----------
 
 async function openLog(path, view = "overview") {
-  if (state.log?.path === path) return go(view);
+  if (state.log?.path === path) {
+    state.log = { ...state.log, auto: false };
+    return go(view);
+  }
   set({ loadingLog: path.split(/[\\/]/).pop(), view, logsView: "overview", help: false });
   try {
+    // The log opened last is the one that gets analysed.
+    await autoOpening;
     const log = await invoke("open_log", { path });
     set({ log, analyses: {}, loadingLog: null, showChecks: false });
     if (view === "pids") await analyse("pid");
@@ -307,6 +312,28 @@ async function openLog(path, view = "overview") {
     if (!state.log && view === "overview") go("history");
     toast(e);
   }
+}
+
+/** Opening this drone's newest flight for the PIDs page, while it runs. */
+let autoOpening = null;
+
+/** The PIDs page shows the newest flight at once, unless another log was opened by hand. */
+function showNewestFlight() {
+  if (WEB || autoOpening || state.loadingLog || state.view !== "pids" || !state.vehicle) return;
+  const f = pidsFlight();
+  if (!f || f.open || (state.log && !state.log.auto) || state.pids.failed?.path === f.path) return;
+  autoOpening = (async () => {
+    set({ pids: { ...state.pids, opening: true } });
+    try {
+      const log = await invoke("open_log", { path: f.path });
+      set({ log: { ...log, auto: true }, analyses: {}, showChecks: false });
+    } catch (e) {
+      state.pids = { ...state.pids, failed: { path: f.path, error: String(e) } };
+    }
+    autoOpening = null;
+    set({ pids: { ...state.pids, opening: false } });
+    if (state.log?.auto && !state.loadingLog) analyse("pid");
+  })();
 }
 
 async function analyse(kind) {
@@ -895,6 +922,7 @@ async function loadPids() {
   if (state.log) analyse("pid");
   // For the newest flight of this drone: a list read before connecting doesn't know which is its own.
   refreshHistory();
+  showNewestFlight();
   try {
     set({ pids: { ...state.pids, view: await invoke("vehicle_gains") } });
   } catch (e) {
@@ -1159,6 +1187,7 @@ async function refreshHistory() {
   } finally {
     set({ historyBusy: false });
     hideProgress();
+    showNewestFlight();
   }
 }
 
@@ -1241,6 +1270,7 @@ async function confirmDeleteBackup() {
 async function openSample() {
   set({ loadingLog: t("logs-sample-name"), view: "overview", logsView: "overview" });
   try {
+    await autoOpening;
     set({ log: await invoke("open_sample"), analyses: {}, loadingLog: null, showChecks: false });
     analyseAll();
   } catch (e) {
@@ -1483,6 +1513,7 @@ const actions = {
   closeToast: () => set({ toast: null }),
   closeLog: async () => {
     try {
+      await autoOpening;
       await invoke("close_log");
     } catch (e) {
       toast(e);
@@ -3436,12 +3467,14 @@ function assistantView() {
     </div>`;
 }
 
-/** What the PIDs page shows of flights: the open log when this drone flew it, else its newest flight to open. */
+/** What the PIDs page shows of flights: the log opened by hand when this drone flew it, else its newest flight. */
 function pidsFlight() {
   const l = state.log;
-  if (l && (!l.vehicle?.uid || !state.vehicle.uid || l.vehicle.uid === state.vehicle.uid)) return { open: true, path: l.path, title: flightTitle(l).title };
+  // Within a sentence: "flight 4".
+  const named = (n) => (n ? t("logs-flight-n", { n }).replace(/^./, (c) => c.toLowerCase()) : null);
   const f = (state.history ?? []).find((g) => g.connected)?.flights[0];
-  return f ? { open: false, path: f.path, title: t("logs-flight-n", { n: f.number }), when: f.when } : null;
+  if (l && (!l.auto || !f || f.path === l.path) && (!l.vehicle?.uid || !state.vehicle.uid || l.vehicle.uid === state.vehicle.uid)) return { open: true, path: l.path, title: named(historyFlights().get(l.path)?.number) ?? l.file_name };
+  return f ? { open: false, path: f.path, title: named(f.number), when: f.when } : null;
 }
 
 /** Whether the drone's rate gains are no longer those a flight was flown with. */
@@ -3453,34 +3486,52 @@ function gainsChanged(report) {
   });
 }
 
+/** The step response of each axis against its target, 1. Yaw is dashed. */
+function stepChart(axes, seconds) {
+  const drawn = axes.filter((a) => a.curve?.length);
+  if (!drawn.length) return "";
+  const top = Math.min(2.5, Math.max(1.3, ...drawn.flatMap((a) => a.curve.map(([, v]) => v))) + 0.05);
+  const x = (at) => (34 + (at / (seconds * 1000)) * 396).toFixed(1);
+  const y = (v) => (165 - (Math.max(0, Math.min(top, v)) / top) * 157).toFixed(1);
+  const lines = drawn.map((a) => `<polyline class="axis-${esc(a.axis)}" points="${a.curve.map(([at, v]) => `${x(at)},${y(v)}`).join(" ")}"/>`).join("");
+  return `<svg class="stepchart" viewBox="0 0 440 190" role="img" aria-label="${esc(t("pids-step"))}">
+      <path class="gridline" d="M34 ${y(0)}H430M34 ${y(0.5)}H430"/><path class="target" d="M34 ${y(1)}H430"/>${lines}
+      <text x="4" y="${Number(y(1)) + 4}">${num(1, 1)}</text><text x="4" y="${Number(y(0.5)) + 4}">${num(0.5, 1)}</text><text x="4" y="169">0</text>
+      <text x="34" y="184">0</text><text x="430" y="184" text-anchor="end">${esc(ms(seconds * 1000))}</text></svg>`;
+}
+
 function pidsStepCards() {
   const f = pidsFlight();
   const card = (title, body) => `<div class="card"><h2>${esc(title)}</h2>${body}</div>`;
   if (state.loadingLog) return card(t("pids-step"), busy(t("ov-reading", { file: state.loadingLog })));
   if (!f) return card(t("pids-step"), `<p class="muted">${esc(t(state.historyBusy ? "history-reading" : "pids-no-flight"))}</p><div class="actions"><button class="btn" data-action="go" data-view="history">${esc(navLabel("logs"))}</button></div>`);
   const title = t("pids-step-flight", { flight: f.title });
+  if (state.pids.opening) return card(title, busy(t("pids-opening", { flight: f.title })));
   if (!f.open) {
-    return card(title, `<p class="muted">${esc(t("pids-open-lead", { when: f.when ? `${f.when} UTC` : t("no-gps-time") }))}</p>
+    const failed = state.pids.failed?.path === f.path ? `<div class="banner fail">${esc(state.pids.failed.error)}</div>` : "";
+    return card(title, failed + `<p class="muted">${esc(t("pids-open-lead", { when: f.when ? `${f.when} UTC` : t("no-gps-time") }))}</p>
       <div class="actions"><button class="btn" data-action="openFlightPids" data-path="${esc(f.path)}">${esc(t("pids-show-flight", { flight: f.title }))}</button></div>`);
   }
   const a = state.analyses.pid;
   if (!a || a.loading) return card(title, busy(t("analysing")));
-  const link = `<div class="actions"><button class="btn" data-action="go" data-view="pid">${esc(t("pids-open-in-logs"))}</button></div>`;
+  const link = `<div class="actions"><button class="btn" data-action="go" data-view="pid">${esc(t("pids-open-in-logs", { flight: f.title }))}</button></div>`;
   if (a.error) return card(title, `<p class="muted">${esc(a.error)}</p>${link}`);
   const r = a.data.report;
+  const allAutotune = r.axes.every((x) => x.includes_autotune);
   const axes = r.axes
     .map((x) => {
       const name = ["roll", "pitch", "yaw"].includes(x.axis) ? t(`axis-${x.axis}-cap`) : x.axis;
       const over = x.step?.overshoot_pct;
-      return `<li><b>${esc(name)}</b> ${x.step ? chip(over > 25 ? "fail" : over > 15 ? "warn" : "pass", t("pid-overshoot-chip", { v: num(over) })) : `<span class="muted">${esc(t("pid-not-enough"))}</span>`} ${x.includes_autotune ? chip("warn", t("pid-includes-autotune")) : ""}</li>`;
+      const how = x.step ? `<span class="${over > 25 ? "failtext" : over > 15 ? "warntext" : ""}">${esc(t("pids-over", { v: num(Math.max(0, over)) }))}</span>` : `<span class="muted">${esc(t("pid-not-enough"))}</span>`;
+      return `<span><b class="axis-${esc(x.axis)}">${esc(name)}</b> ${how}${x.axis === "yaw" && x.step ? ` ${esc(t("pids-dashed"))}` : ""} ${x.includes_autotune && !allAutotune ? chip("warn", t("pid-includes-autotune")) : ""}</span>`;
     })
-    .join("");
+    .join("") + (allAutotune ? chip("warn", t("pid-includes-autotune")) : "");
   const suggested = (rows, source, primary) => (rows.length ? `<ul class="plain axislist">${rows.map((x) => `<li><span class="mono">${esc(x.name)}</span> ${fmt(x.current)} → <b>${fmt(x.value)}</b><div class="muted">${esc(x.reason)}</div></li>`).join("")}</ul><div class="actions">${stageButton(source, { primary: primary })}</div>` : "");
   const changed = gainsChanged(r);
   return (
     card(title, `${changed ? `<div class="banner info">${esc(t("pids-changed-since"))}</div>` : ""}
-      ${a.data.svg ? `<div class="plot">${a.data.svg}</div>` : ""}<ul class="plain axislist">${axes}</ul>${link}`) +
-    (r.suggestions.length ? card(t("pids-suggested"), suggested(r.suggestions, "pid", true)) : "") +
+      ${stepChart(r.axes, r.response_s)}<div class="axiskey">${axes}</div>${link}`) +
+    (r.suggestions.length ? card(t("pids-suggested"), suggested(r.suggestions, "pid", false)) : "") +
     (r.autotune.length ? card(t("pid-autotune-unsaved"), suggested(r.autotune, "pid_autotune", false)) : "")
   );
 }
@@ -3512,9 +3563,7 @@ function pidsView() {
       <thead><tr><th scope="col">${esc(t("pids-axis"))}</th>${columns.map((c) => `<th scope="col">${esc(c)}</th>`).join("")}</tr></thead>
       <tbody>${v.axes.map((a) => `<tr><th scope="row">${esc(t(`axis-${a.axis}-cap`))}</th>${a[key].map((c, i) => gainCell(c, `${t(`axis-${a.axis}-cap`)} ${columns[i]}`)).join("")}</tr>`).join("")}</tbody>
     </table></div>${note ? `<p class="muted">${esc(note)}</p>` : ""}</div>`;
-  const groups = v.groups
-    .map((g) => `<div class="card"><h2>${esc(g.title)}</h2><div class="form gpsform">${g.settings.map((s) => `<label>${esc(s.label)}</label><div>${formSetting(s, "pids")}</div>`).join("")}</div></div>`)
-    .join("");
+  const [filters, ...groups] = v.groups.map((g) => `<div class="card"><h2>${esc(g.title)}</h2>${g.settings.map((x) => formRow(x, "pids")).join("")}</div>`);
   const edited = v.axes.flatMap((a) => [...a.rate, ...a.limits]).filter((c) => c?.range && pendingValue(c.name));
   const outside = edited.filter((c) => pendingValue(c.name) < c.range[0] || pendingValue(c.name) > c.range[1]);
   return `${head}
@@ -3523,8 +3572,9 @@ function pidsView() {
     <div class="configgrid wide pids">
       <div>
         ${table(t("pids-rate"), "rate", ["P", "I", "D", "FF", t("pids-col-dfilter")])}
+        ${filters ?? ""}
         ${table(t("pids-angle"), "limits", [t("pids-col-angle"), t("pids-col-target"), t("pids-col-error"), t("pids-col-slew")], t("pids-angle-note"))}
-        ${groups}
+        ${groups.join("")}
       </div>
       <div>${pidsStepCards()}</div>
     </div>`;
@@ -3658,7 +3708,9 @@ function formSetting(s, scope) {
 function formRow(s, scope, label = s.label) {
   const { control, unit, hint, help } = formControl(s, scope);
   const short = /^[a-zA-Z%°]{1,3}$/.test(s.unit) ? unit : "";
-  return `<label class="frow" title="${esc(s.help)}"><span class="fname">${esc(label)}</span><span class="fctl">${control}</span><span class="funit">${short}</span></label>
+  // Several ticks have a label each.
+  const tag = s.kind === "bits" ? "div" : "label";
+  return `<${tag} class="frow" title="${esc(s.help)}"><span class="fname">${esc(label)}</span><span class="fctl">${control}</span><span class="funit">${short}</span></${tag}>
     ${state.help || state.wizard.open ? `<div class="frowhelp">${help}${hint}</div>` : ""}`;
 }
 
