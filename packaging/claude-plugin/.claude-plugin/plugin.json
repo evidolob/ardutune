@@ -1,7 +1,7 @@
 {
   "name": "ardutune",
   "displayName": "ArduTune",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Set up, diagnose and tune ArduPilot multicopters through the ArduTune desktop app: the vehicle, its parameters, live checks and flight-log analyses. Changes are only proposed; you confirm them in the app.",
   "author": { "name": "Yevhen Vydolob" },
   "homepage": "https://github.com/evidolob/ardutune",

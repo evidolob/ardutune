@@ -8,8 +8,8 @@ roadmap.
 **Try it in the browser: [evidolob.github.io/ardutune](https://evidolob.github.io/ardutune/)**,
 nothing to install. Open a flight log, or connect the flight controller
 over USB from Chrome, Edge or Opera. It works offline once loaded and can be
-installed as an app. For everything (backups, firmware, compass
-calibration, telemetry radios), use the
+installed as an app. For everything (backups, firmware, telemetry radios),
+use the
 [desktop app](https://github.com/evidolob/ardutune/releases) for Windows,
 macOS and Linux.
 
@@ -127,7 +127,8 @@ macOS and Linux.
   recommended parameters directly, with verification.
 
 - Desktop app (Tauri 2): one list of flights, from this computer and from
-  the vehicle's SD card. Each opens on a summary with what to do next, then
+  the vehicle's SD card, where either copy can be deleted. Each opens on a
+  summary with what to do next, then
   noise, filters, step response and crash diagnosis with plots. Suggestions
   collect in the save bar and are written after a review of the changes
   (pick which ones), with an optional backup, verification and an optional
@@ -230,8 +231,8 @@ on a computer, or Firefox 151+). That covers the setup guide, frame and
 hardware, motor test, serial ports, RC channels, GPS, AutoTune, the initial
 tune, pre-arm checks and the parameter list, all writing through the usual
 review, plus downloading logs from the vehicle (saved to your downloads and
-opened for analysis). Backups, firmware, compass calibration and network
-telemetry need the desktop app for now.
+opened for analysis). It calibrates the accelerometer and the compass too.
+Backups, firmware and network telemetry need the desktop app for now.
 
 To build it (needs `rustup target add wasm32-unknown-unknown` and
 `cargo install wasm-bindgen-cli` at the version `crates/web/Cargo.toml`
@@ -268,7 +269,8 @@ Release workflow then builds:
 - the Windows installers;
 - the universal macOS `.dmg`;
 - the Linux AppImage and Flatpak;
-- the command-line tool for each system.
+- the command-line tool for each system;
+- the Claude Desktop extension (`ArduTune.mcpb`).
 
 It attaches them all to a draft GitHub release, which you publish by hand.
 Running the workflow from the Actions tab builds the same files as workflow
