@@ -528,6 +528,13 @@ fn analyse_connect_download_write_and_reboot() {
     assert_eq!((flights[0]["number"].clone(), flights[0]["summary"]["boot_count"].clone()), (json!(2), json!(12)));
     assert_eq!(flights[0]["when"], Value::Null, "no GPS fix, no date");
     assert!(data.join("logs").join(".ardutune-summaries.json").is_file(), "summaries are cached");
+    // Only logs of the folder can be deleted, and nothing goes when one of them can't.
+    assert!(call("delete_logs", json!({ "paths": [imported, sample] })).is_err(), "a file elsewhere stays");
+    assert!(call("delete_logs", json!({ "paths": [data.join("logs").join(".ardutune-summaries.json")] })).is_err());
+    assert!(sample.is_file() && Path::new(imported.as_str().unwrap()).is_file());
+    call("delete_logs", json!({ "paths": [imported] })).unwrap();
+    assert!(!Path::new(imported.as_str().unwrap()).exists());
+    assert_eq!(call("flight_history", json!({})).unwrap()[0]["flights"].as_array().unwrap().len(), 1);
     let _ = std::fs::remove_file(&sample);
     assert_eq!(call("prepare_changes", json!({ "source": "pid" })).unwrap_err(), "Run the PID analysis first.", "results of the previous log are gone");
 

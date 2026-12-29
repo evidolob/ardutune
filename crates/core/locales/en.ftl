@@ -708,6 +708,7 @@ compare-no-clear-difference-from = No clear difference from the reference flight
 compare-pick-least-two-flights = Pick at least two flights to compare.
 
 ## Flight history (app)
+history-not-a-log = { $path } is not a log in ArduTune's logs folder.
 history-unknown-fc = Unknown flight controller
 
 ## plot.rs

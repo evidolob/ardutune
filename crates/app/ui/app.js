@@ -534,6 +534,38 @@ async function confirmDelete() {
   }
 }
 
+/** Asks before deleting flights' logs from this computer. */
+function askDeleteLogs(paths) {
+  const flights = paths.map((p) => historyFlights().get(p)).filter(Boolean);
+  if (!flights.length) return;
+  const f = flights[0];
+  const what = `${t("logs-flight-n", { n: f.number })}, ${f.when ? `${f.when} UTC` : t("no-gps-time")}`;
+  const title = flights.length === 1 ? t("vlogs-delete-title", { what }) : t("logs-delete-n-title", { n: flights.length });
+  const copies = (state.vehicleLogs ?? []).filter((x) => paths.includes(x.downloaded));
+  set({ modal: { stage: "deleteLogs", title, paths, copies, size: flights.reduce((a, x) => a + x.size_mb, 0) } });
+}
+
+async function confirmDeleteLogs() {
+  const { paths } = state.modal;
+  set({ modal: null });
+  try {
+    await autoOpening;
+    await invoke("delete_logs", { paths });
+    if (paths.includes(state.log?.path)) {
+      await invoke("close_log");
+      set({ log: null, analyses: {}, logsView: null });
+    }
+    set({
+      compare: { ...state.compare, selected: state.compare.selected.filter((p) => !paths.includes(p)), reference: null, result: null },
+      vehicleLogs: state.vehicleLogs?.map((x) => (paths.includes(x.downloaded) ? { ...x, downloaded: null } : x)) ?? null,
+    });
+    toast(t("logs-deleted", { n: paths.length }), "info");
+  } catch (e) {
+    toast(e);
+  }
+  refreshHistory();
+}
+
 async function detectSwitch() {
   const m = state.modal;
   set({ modal: { ...m, stage: "switchListening", error: null } });
@@ -1500,6 +1532,8 @@ const actions = {
   downloadLog: (d) => downloadLog(d.id),
   askDelete: (d) => askDelete(d.id),
   askErase,
+  askDeleteLogs: (d) => askDeleteLogs(d.path ? [d.path] : state.compare.selected),
+  confirmDeleteLogs,
   confirmDelete,
   write: (d) => (WEB && !state.vehicle ? toast(t("toast-connect-first"), "info") : writeChanges(d.source, d.title)),
   confirmWrite: () => confirmWrite(false),
@@ -2262,7 +2296,7 @@ const worstOvershoot = (f) => {
 };
 
 /** Places the drone's logs among its flights here, newest first. The drone numbers its logs from the
- * oldest, so one not downloaded belongs before the first flight here that has a lower number. */
+ * oldest, so one not downloaded belongs before the first flight here with a lower number or an earlier date. */
 function mergeDroneLogs(flights, logs) {
   const kept = new Map(logs.filter((x) => x.downloaded).map((x) => [x.downloaded, x]));
   const paths = new Set(flights.map((f) => f.path));
@@ -2271,7 +2305,7 @@ function mergeDroneLogs(flights, logs) {
   const left = [];
   for (const x of [...logs].reverse()) {
     if (paths.has(x.downloaded)) continue;
-    const next = known.find((f) => kept.get(f.path).id < x.id) ?? (known.length ? null : flights[0]);
+    const next = flights.find((f) => kept.get(f.path)?.id < x.id || (x.date && f.when && f.when < x.date)) ?? (known.length ? null : flights[0]);
     if (next) before.set(next.path, [...(before.get(next.path) ?? []), x]);
     else left.push(x);
   }
@@ -2292,6 +2326,7 @@ function flightActions(flights, onDrone) {
       <button class="btn" data-action="pickLog">${esc(t("header-open-log"))}</button>
       ${WEB ? "" : `<button class="btn" data-action="importLog" title="${esc(t("history-add-hint"))}">${esc(t("history-add-log"))}</button>`}
       <button class="btn" data-action="refreshLogs" ${busyNow || (WEB && !state.vehicle) ? "disabled" : ""}>${esc(t("history-refresh"))}</button>
+      ${n ? `<button class="btn danger" data-action="askDeleteLogs">${esc(t("logs-delete-ticked", { n }))}</button>` : ""}
       ${note ? `<span class="muted">${esc(note)}</span>` : ""}
       ${n ? `<button class="link" data-action="compareClear">${esc(t("clear"))}</button>` : ""}
     </div>
@@ -2307,12 +2342,11 @@ function flightsCard(g, onDrone, after) {
   const connected = g.connected && !!state.vehicle;
   const here = connected ? mergeDroneLogs(g.flights, onDrone) : { before: new Map(), left: [], kept: new Map() };
   const off = state.vehicleBusy ? "disabled" : "";
-  const erase = (x) => `<button class="link quiet" data-action="askDelete" data-id="${x.id}" ${off}>${esc(t("logs-delete-from-drone"))}</button>`;
   const when = (x) => esc(x ? `${x} UTC` : t("no-gps-time"));
   const openIt = (path) => `<button class="btn" data-action="openHistoryLog" data-path="${esc(path)}">${esc(t("vlogs-open"))}</button>`;
   const droneRow = (x) => `<tr class="ondrone"><td><input type="checkbox" disabled aria-label="${esc(t("history-compare-title"))}"></td><td class="muted">–</td><td>${when(x.date)}</td><td class="muted">${esc(t("unit-mb", { v: num(x.size_mb, 1) }))}</td>
-      <td>${chip("info", t("logs-on-drone"))} <span class="muted">${esc(t("vlogs-log-n", { id: x.id }))}</span><div>${erase(x)}</div></td>
-      <td class="num">${x.downloaded ? openIt(x.downloaded) : `<button class="btn" data-action="downloadLog" data-id="${x.id}" ${off}>${esc(t("vlogs-download-open"))}</button>`}</td></tr>`;
+      <td>${chip("info", t("logs-on-drone"))} <span class="muted">${esc(t("vlogs-log-n", { id: x.id }))}</span></td>
+      <td class="num nowrap">${x.downloaded ? openIt(x.downloaded) : `<button class="btn" data-action="downloadLog" data-id="${x.id}" ${off}>${esc(t("vlogs-download-open"))}</button>`} <button class="btn danger" data-action="askDelete" data-id="${x.id}" title="${esc(t("logs-delete-from-drone"))}" ${off}>${esc(t("delete"))}</button></td></tr>`;
   const rows =
     g.flights
       .map((f, i) => {
@@ -2323,8 +2357,8 @@ function flightsCard(g, onDrone, after) {
         return `${(here.before.get(f.path) ?? []).map(droneRow).join("")}<tr class="${state.log?.path === f.path ? "current" : ""}" title="${esc(boot + f.file_name)}">
           <td><input type="checkbox" data-cmp="${esc(f.path)}" aria-label="${esc(`${t("history-compare-title")}: ${t("logs-flight-n", { n: f.number })}`)}" ${state.compare.selected.includes(f.path) ? "checked" : ""}></td>
           <td><b>${f.number}</b></td><td>${when(f.when)}</td><td>${minutes(f.summary.flight_s)}</td>
-          <td>${esc(was[0].toUpperCase() + was.slice(1))}${copy ? `<div class="muted">${esc(t("logs-also-on-drone"))} · ${erase(copy)}</div>` : ""}</td>
-          <td class="num">${openIt(f.path)}</td></tr>`;
+          <td>${esc(was[0].toUpperCase() + was.slice(1))}${copy ? `<div class="muted">${esc(t("logs-also-on-drone"))}</div>` : ""}</td>
+          <td class="num nowrap">${openIt(f.path)} <button class="btn danger" data-action="askDeleteLogs" data-path="${esc(f.path)}">${esc(t("delete"))}</button></td></tr>`;
       })
       .join("") + here.left.map(droneRow).join("");
   const name = g.id
@@ -4357,7 +4391,7 @@ function accelView() {
 function historyFlights() {
   const out = new Map();
   for (const g of state.history ?? []) {
-    for (const f of g.flights) out.set(f.path, { label: `#${f.number} · ${f.when ?? t("no-gps-time")}`, number: f.number, when: f.when, drone: g.label, autotune: f.summary.autotune, flight_s: f.summary.flight_s });
+    for (const f of g.flights) out.set(f.path, { label: `#${f.number} · ${f.when ?? t("no-gps-time")}`, number: f.number, when: f.when, drone: g.label, autotune: f.summary.autotune, flight_s: f.summary.flight_s, size_mb: f.size_mb });
   }
   return out;
 }
@@ -4869,6 +4903,16 @@ function modal() {
         <p>${esc(t("fw-failed-help"))}</p>
         <div class="actions"><button class="btn" data-action="go" data-view="connection">${esc(t("fw-connection"))}</button><button class="btn" data-action="closeModal">${esc(t("close"))}</button></div>`;
       break;
+    case "deleteLogs": {
+      const { copies } = m;
+      const again = !state.vehicle ? "" : copies.length === m.paths.length ? t("logs-delete-can-again", { n: m.paths.length }) : copies.length ? t("logs-delete-some-again", { n: copies.length }) : t("logs-delete-only-copy", { n: m.paths.length });
+      body = `<p>${esc(t("logs-delete-body", { n: m.paths.length, size: num(m.size, 0) }))} ${esc(again)}</p>
+        <p class="muted">${esc(t("logs-delete-renumber"))}</p>
+        <div class="actions"><button class="btn destroy" data-action="confirmDeleteLogs">${esc(t("logs-delete-here"))}</button>
+        ${m.paths.length === 1 && copies.length ? `<button class="btn danger" data-action="askDelete" data-id="${copies[0].id}">${esc(t("logs-delete-from-drone"))}</button>` : ""}
+        <button class="btn" data-action="closeModal">${esc(t("cancel"))}</button></div>`;
+      break;
+    }
     case "deleteBackup":
       body = `<p>${esc(t("backups-delete-body"))}</p>
         <div class="actions"><button class="btn destroy" data-action="confirmDeleteBackup">${esc(t("delete"))}</button>

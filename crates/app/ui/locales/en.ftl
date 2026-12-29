@@ -1220,6 +1220,36 @@ logs-left-on-drone = { $n ->
         [one] { $n } flight is still on the drone.
        *[other] { $n } flights are still on the drone.
     }
+logs-delete-here = Delete from this computer
+logs-delete-ticked = { $n ->
+        [one] Delete the ticked one…
+       *[other] Delete the { $n } ticked…
+    }
+logs-delete-n-title = { $n ->
+        [one] Delete { $n } flight?
+       *[other] Delete { $n } flights?
+    }
+logs-delete-body = { $n ->
+        [one] The log file ({ $size } MB) is deleted from this computer. This can't be undone.
+       *[other] { $n } log files ({ $size } MB) are deleted from this computer. This can't be undone.
+    }
+logs-delete-can-again = { $n ->
+        [one] It is still on the drone, so you can download it again.
+       *[other] They are still on the drone, so you can download them again.
+    }
+logs-delete-some-again = { $n ->
+        [one] Only { $n } of them is still on the drone.
+       *[other] Only { $n } of them are still on the drone.
+    }
+logs-delete-only-copy = { $n ->
+        [one] It isn't on the connected drone any more.
+       *[other] They aren't on the connected drone any more.
+    }
+logs-delete-renumber = The trends lose these numbers too, and later flights are renumbered.
+logs-deleted = { $n ->
+        [one] The log was deleted from this computer.
+       *[other] { $n } logs were deleted from this computer.
+    }
 logs-flight-n = Flight { $n }
 logs-open-now = Open now: { $what }.
 logs-back-to-it = Back to it

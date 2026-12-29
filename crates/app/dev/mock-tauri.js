@@ -6,6 +6,7 @@
   const listeners = {};
   const emit = (event, payload) => (listeners[event] || []).forEach((cb) => cb({ payload }));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const deletedLogs = new Set();
   const fixture = async (name) => {
     const res = await fetch(`fixtures/${name}.json`);
     if (!res.ok) throw `No fixture ${name}.json: run the export_fixtures test first.`;
@@ -593,7 +594,7 @@
         },
         changes,
       });
-      const numbered = (list) => list.map((f, i) => ({ ...f, number: list.length - i }));
+      const numbered = (all) => ((list) => list.map((f, i) => ({ ...f, number: list.length - i })))(all.filter((f) => !deletedLogs.has(f.path)));
       return [
         {
           id: KAKUTE,
@@ -621,6 +622,9 @@
       ];
     },
     import_log: async ({ path }) => path,
+    delete_logs: async ({ paths }) => {
+      for (const p of paths) deletedLogs.add(p);
+    },
     set_language: async () => null,
     drone_profile: async () => profileView(),
     save_drone_profile: async ({ profile }) => {

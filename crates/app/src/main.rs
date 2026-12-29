@@ -198,6 +198,7 @@ fn setup<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             drones::list_drones,
             history::flight_history,
             history::import_log,
+            history::delete_logs,
         ])
 }
 

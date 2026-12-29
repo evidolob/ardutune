@@ -229,3 +229,26 @@ pub async fn import_log<R: Runtime>(app: AppHandle<R>, path: String) -> CmdResul
     })
     .await
 }
+
+/// Deletes flights' logs from this computer (only log files in the logs
+/// folder): all of them are checked before the first is removed.
+#[tauri::command]
+pub async fn delete_logs<R: Runtime>(app: AppHandle<R>, paths: Vec<String>) -> CmdResult<()> {
+    blocking(app, move |app| {
+        let dir = data_dir(app, "logs")?.canonicalize().map_err(|e| e.to_string())?;
+        let mut files = Vec::new();
+        for path in &paths {
+            let file = Path::new(path).canonicalize().map_err(|e| format!("deleting {path}: {e}"))?;
+            let is_log = file.is_file() && file.extension().is_some_and(|x| x.eq_ignore_ascii_case("bin"));
+            if !is_log || file.parent() != Some(dir.as_path()) {
+                return Err(ardutune_core::t!("history-not-a-log", path = path.clone()));
+            }
+            files.push(file);
+        }
+        for file in files {
+            std::fs::remove_file(&file).map_err(|e| format!("deleting {}: {e}", file.display()))?;
+        }
+        Ok(())
+    })
+    .await
+}

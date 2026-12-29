@@ -725,6 +725,7 @@ compare-no-clear-difference-from = Немає чіткої різниці з о�
 compare-pick-least-two-flights = Виберіть щонайменше два польоти для порівняння.
 
 ## Історія польотів (застосунок)
+history-not-a-log = { $path } — не лог із теки логів ArduTune.
 history-unknown-fc = Невідомий польотний контролер
 
 ## plot.rs
