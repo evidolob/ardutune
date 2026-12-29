@@ -7,6 +7,7 @@
   const emit = (event, payload) => (listeners[event] || []).forEach((cb) => cb({ payload }));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const deletedLogs = new Set();
+  let accelPos = 0;
   const fixture = async (name) => {
     const res = await fetch(`fixtures/${name}.json`);
     if (!res.ok) throw `No fixture ${name}.json: run the export_fixtures test first.`;
@@ -543,6 +544,17 @@
       };
     },
     compass_cal_finish: async () => {},
+    accel_cal_start: async () => {
+      accelPos = 1;
+    },
+    accel_cal_poll: async () => {
+      await sleep(300);
+      return { position: accelPos <= 6 ? accelPos : null, done: accelPos > 6 ? true : null, messages: [] };
+    },
+    accel_cal_place: async () => {
+      await sleep(300);
+      accelPos++;
+    },
     motor_layout: async () => motorLayout,
     motor_test: async () => sleep(200),
     motor_check: async ({ observations }) => motorVerdict(observations),

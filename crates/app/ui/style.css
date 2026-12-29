@@ -810,6 +810,23 @@ table.changes th {
   padding-right: 18px;
 }
 
+/* In a column, the table has the column's width only. */
+.cols3 table.changes {
+  width: 100%;
+}
+
+.cols3 table.changes td,
+.cols3 table.changes th {
+  padding-right: 4px;
+  padding-left: 4px;
+}
+
+.cols3 table.changes td:first-child,
+.cols3 table.changes th:first-child {
+  padding-left: 0;
+  overflow-wrap: anywhere;
+}
+
 dl.kv {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -884,7 +901,7 @@ code {
 
 .checks li {
   display: grid;
-  grid-template-columns: 52px 1fr;
+  grid-template-columns: minmax(52px, max-content) minmax(0, 1fr);
   gap: 10px;
   padding: 8px 0;
   border-bottom: 1px solid var(--border);
@@ -1232,22 +1249,25 @@ table.ptable tr.editor td {
   min-width: 0;
 }
 
-.motors {
+/* Motor test: the drone from above, next to the motors one by one. */
+.motorcols {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 0 14px;
   align-items: start;
 }
 
-@media (max-width: 900px) {
-  .motors {
+@media (max-width: 1000px) {
+  .motorcols {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 .quad {
+  display: block;
   width: 220px;
   height: 230px;
+  margin: 0 auto;
 }
 
 .quad .arm {
@@ -1297,6 +1317,21 @@ table.ptable tr.editor td {
   align-items: center;
   padding: 10px 0;
   border-top: 1px solid var(--border);
+}
+
+.mrow:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.card > h2:first-child .right {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+.card > h2:first-child select {
+  min-height: 29px;
+  padding-block: 3px;
 }
 
 .mrow .btn {
@@ -1615,7 +1650,7 @@ ol.fieldlist li {
   max-width: 520px;
 }
 
-table.ports tr.dim td {
+table.ports tr.dim td:not(:last-child) {
   opacity: 0.6;
 }
 
@@ -1630,12 +1665,6 @@ table.ports td {
 
 .setups .opt.current {
   background: var(--code-bg);
-}
-
-.gpsgrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 14px;
 }
 
 table.kv td {
@@ -1975,7 +2004,7 @@ a.card {
   font-weight: 600;
 }
 
-/* A page section that was a page of its own (the compass and the GPS on one page). */
+/* A heading over several panels. */
 .pagesection {
   font-size: 18px;
   margin: 28px 0 6px;
@@ -2464,6 +2493,33 @@ footer [data-live]:empty {
   width: 208px;
 }
 
+.frow .fctl.short + .funit {
+  width: auto;
+  min-width: 26px;
+}
+
+.frow .fctl.short {
+  width: 92px;
+}
+
+.frow input[type="text"] {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 36px;
+}
+
+/* Many ticks: under the name, on as many lines as they need. */
+.frow.many {
+  display: block;
+  padding: 10px 0;
+}
+
+.frow.many .fctl {
+  display: block;
+  width: auto;
+  margin-top: 6px;
+}
+
 /* Ticks on one line. */
 .frow .fctl:has(.ticksrow) {
   width: auto;
@@ -2499,6 +2555,17 @@ footer [data-live]:empty {
   margin: -2px 36px 10px 0;
   color: var(--muted);
   font-size: 12px;
+}
+
+/* A long button takes two lines rather than leave its column. */
+.cols3 .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+
+/* Buttons at the top of a panel. */
+.actions.first {
+  margin-top: 0;
 }
 
 .note {

@@ -203,7 +203,7 @@ const state = {
   pids: { view: null, staged: {} }, // rate gains and filters; staged: setting edits
   config: { view: null, staged: {} }, // frame and hardware page; staged: setting edits
   serial: { view: null, polling: false }, // serial ports page (state.ports is the connection list)
-  gps: { page: null, polling: false, staged: {}, showSettings: false }, // GPS page; staged: setting edits
+  gps: { page: null, polling: false, staged: {} }, // GPS page; staged: setting edits
   rc: { status: null, choices: null, polling: false, showAll: false, modes: {}, seen: {}, check: null, stickMode: Number(safeGet("ardutune.stickMode")) === 1 ? 1 : 2 },
   motors: { layout: null, propsOff: false, throttle: 7, seen: [], verdict: null, spinning: null }, // motor test
   tune: { prop: "", cells: null, chemistry: null, pack: null, result: null }, // initial tune inputs and result
@@ -1369,7 +1369,6 @@ const actions = {
     });
   },
   goPorts: () => go("ports"),
-  gpsSettings: () => set({ gps: { ...state.gps, showSettings: !state.gps.showSettings } }),
   gpsAccept: async () => {
     try {
       await invoke("gps_accept_position");
@@ -3346,7 +3345,7 @@ function autotuneView() {
   const bp = buildProp();
   const buildLink = (label) => `<button class="link" data-action="go" data-view="build">${esc(label)}</button>`;
   const prop = bp
-    ? `<p class="muted">${esc(t("at-prop-from-build", { prop: fmt(bp) }))} ${buildLink(t("at-edit-build"))}</p>`
+    ? ""
     : `<div class="banner info">${t("at-enter-prop-html", { link: buildLink(navLabel("build")) })}</div>`;
   if (!v) return head + prop + busy(t("at-reading"));
   const busyOff = state.vehicleBusy ? "disabled" : "";
@@ -3388,7 +3387,6 @@ function autotuneView() {
     ${sw.test_gains ? "" : `<div class="actions">${switchBtn(180, t("at-add-test-gains"))}</div>`}
   </div>`;
   const rec = `<div class="card"><h2>${esc(v.prop_in ? t("at-settings-for", { prop: v.prop_in }) : t("at-settings"))}</h2>
-    <p class="muted">${esc(v.recommended_note)}</p>
     ${
       v.recommended.length
         ? `${changesTable(v.recommended, true)}<div class="actions">${stageButton(`autotune:recommended:${pr}`, { changes: v.recommended })}</div>`
@@ -3396,6 +3394,8 @@ function autotuneView() {
           ? `<p>${chip("pass", t("at-set"))} ${esc(t("at-already"))}</p>`
           : ""
     }
+    <p class="note">${esc(v.recommended_note)}</p>
+    ${bp ? `<p class="note">${esc(t("at-prop-from-build", { prop: fmt(bp) }))} ${buildLink(t("at-edit-build"))}</p>` : ""}
   </div>`;
   const q = v.quiktune;
   const quikFly = `<ol class="fieldlist">
@@ -3437,9 +3437,10 @@ function autotuneView() {
   </div>`;
   return `${head}${prop}${steps}
     ${checks || `<div class="banner pass"><b>${esc(t("at-ready"))}</b> ${esc(t("at-ready-why"))}</div>`}
-    <div class="configgrid wide">
-      <div>${rec}${field}</div>
-      <div>${quik}${after}</div>
+    <div class="cols3">
+      <div>${rec}${quik}</div>
+      <div>${field}</div>
+      <div>${after}</div>
     </div>`;
 }
 
@@ -3722,10 +3723,10 @@ function portsView() {
     .join("");
   return `${head}
     ${checks}
-    <div class="card">
+    <div class="card"><h2>${esc(t("ports-list"))}</h2>
       <table class="ports"><tr><th>${esc(t("ports-port"))}</th><th>${esc(t("ports-does"))}</th><th>${esc(t("ports-baud"))}</th><th>${esc(t("ports-live"))}</th><th></th></tr>${rows}</table>
-      ${v.traffic ? "" : `<p class="muted">${esc(t("ports-no-traffic"))}</p>`}
-      <p class="muted">${esc(t(v.traffic ? "ports-wiring-uart" : "ports-wiring"))}</p>
+      ${v.traffic ? "" : `<p class="note">${esc(t("ports-no-traffic"))}</p>`}
+      <p class="note">${esc(t(v.traffic ? "ports-wiring-uart" : "ports-wiring"))}</p>
     </div>`;
 }
 
@@ -3751,7 +3752,8 @@ function formRow(s, scope, label = s.label) {
   const short = /^[a-zA-Z%°]{1,3}$/.test(s.unit) ? unit : "";
   // Several ticks have a label each.
   const tag = s.kind === "bits" ? "div" : "label";
-  return `<${tag} class="frow" title="${esc(s.help)}"><span class="fname">${esc(label)}</span><span class="fctl">${control}</span><span class="funit">${short}</span></${tag}>
+  const many = s.kind === "bits" && s.options.length > 4 ? " many" : "";
+  return `<${tag} class="frow${many}" title="${esc(s.help)}"><span class="fname">${esc(label)}</span><span class="fctl">${control}</span><span class="funit">${short}</span></${tag}>
     ${state.help || state.wizard.open ? `<div class="frowhelp">${help}${hint}</div>` : ""}`;
 }
 
@@ -3800,12 +3802,10 @@ function gpsUnit(u) {
   </div>`;
 }
 
-function gpsView(embedded = false) {
-  const head = embedded ? `<h2 class="pagesection">GPS</h2><p class="muted">${esc(t("gps-lead"))}</p>` : `<h1>GPS</h1><p class="lead">${esc(t("gps-lead"))}</p>`;
-  if (!state.vehicle) return head + notConnected(t("nc-gps"));
+/** The GPS part of the page: what needs attention, and its columns. */
+function gpsParts() {
   const pg = state.gps.page;
-  if (!pg) return head + busy(t("gps-listening"));
-  const u1 = pg.units[0];
+  if (!pg) return { checks: "", columns: [`<div class="card"><h2>GPS</h2>${busy(t("gps-listening"))}</div>`] };
   const kind = (st) => (st === "fail" ? "fail" : st === "warn" ? "warn" : "info");
   const checks = pg.checks
     .map((c, i) => {
@@ -3827,37 +3827,18 @@ function gpsView(embedded = false) {
     const cls = r >= 1 ? "fail" : r >= 0.5 ? "warn" : "pass";
     return `<div class="ratio"><span>${esc(name)}</span><div class="ratiobar"><div class="${cls}" style="width:${pct}%"></div><div class="limit"></div></div><span class="mono">${num(r, 2)}</span></div>`;
   };
-  const settings = pg.settings
-    .map((g) => `<h3>${esc(g.title)}</h3><div class="form gpsform">${g.settings.map((s) => `<label>${esc(s.label)}</label><div>${formSetting(s, "gps")}</div>`).join("")}</div>`)
-    .join("");
-  return `${head}
-    <div class="stats">
-      ${stat(t("gps-fix"), u1 ? chip(u1.fix_type >= 3 ? "pass" : u1.fix_type >= 1 ? "warn" : "fail", u1.fix) : chip("info", t("gps-off")))}
-      ${stat(t("gps-satellites"), u1?.satellites ?? "–", u1?.hdop !== null && u1 ? `HDOP ${num(u1.hdop, 1)}` : "")}
-      ${stat(t("gps-accuracy"), u1?.h_acc != null ? esc(t("unit-m", { v: num(u1.h_acc, 1) })) : "–")}
-      ${stat("EKF", e ? (e.using_gps ? chip("pass", t("gps-ekf-uses")) : chip("warn", t("gps-ekf-no-position"))) : "–", e?.glitching ? esc(t("gps-glitch")) : "")}
-    </div>
-    ${checks}
-    <div class="gpsgrid">
-      ${pg.units.map(gpsUnit).join("")}
-      ${
-        e
-          ? `<div class="card"><h2>${esc(t("gps-ekf-view"))}</h2>
-              <p class="muted" style="margin-top:-4px">${esc(t("gps-ekf-note"))}</p>
-              ${e.ratios.map(ratio).join("")}
-              ${pg.messages.length ? `<h3>${esc(t("vehicle-says"))}</h3><ul class="plain">${pg.messages.slice(-6).map((m) => `<li><code>${esc(m)}</code></li>`).join("")}</ul>` : ""}
-            </div>`
-          : ""
-      }
-    </div>
-    <div class="card">
-      <h2>${esc(t("gps-settings"))} <button class="link" data-action="gpsSettings">${esc(t(state.gps.showSettings ? "hide" : "show"))}</button></h2>
-      ${
-        state.gps.showSettings
-          ? `${settings}<p class="muted">${esc(t("gps-settings-reboot"))}</p>`
-          : ""
-      }
-    </div>`;
+  const groups = pg.settings.map((g) => `<h3>${esc(g.title)}</h3>${g.settings.map((x) => formRow(x, "gps")).join("")}`).join("");
+  const settings = `<div class="card"><h2>${esc(t("gps-settings"))}</h2>${groups}<p class="note">${esc(t("gps-settings-reboot"))}</p></div>`;
+  const units = pg.units.map(gpsUnit).join("") || `<div class="card"><h2>GPS ${chip("info", t("gps-off"))}</h2></div>`;
+  const ekf = e
+    ? `<div class="card"><h2>${esc(t("gps-ekf-view"))} ${e.using_gps ? chip("pass", t("gps-ekf-uses")) : chip("warn", t("gps-ekf-no-position"))}</h2>
+        ${e.glitching ? `<div class="banner warn">${esc(t("gps-glitch"))}</div>` : ""}
+        ${e.ratios.map(ratio).join("")}
+        <p class="note">${esc(t("gps-ekf-note"))}</p>
+        ${pg.messages.length ? `<h3>${esc(t("vehicle-says"))}</h3><ul class="plain">${pg.messages.slice(-6).map((m) => `<li><code>${esc(m)}</code></li>`).join("")}</ul>` : ""}
+      </div>`
+    : "";
+  return { checks, columns: [units + ekf, settings] };
 }
 
 function rcView() {
@@ -3928,21 +3909,20 @@ function coverage(mask) {
 function compassGpsView() {
   const head = `<h1>${esc(navLabel("compass"))}</h1><p class="lead">${esc(t("compass-gps-lead"))}</p>`;
   if (!state.vehicle) return head + notConnected(t("nc-compass-gps"));
-  return head + compassView(true) + gpsView(true);
+  const gps = gpsParts();
+  return `${head}${gps.checks}<div class="cols3">${[compassPanels(), ...gps.columns].map((c) => `<div>${c}</div>`).join("")}</div>`;
 }
 
-function compassView(embedded = false) {
-  const why = esc(t("compass-why"));
-  const head = embedded ? `<h2 class="pagesection">${esc(t("compass"))}</h2><p class="muted">${why}</p>` : `<h1>${esc(t("compass-title"))}</h1><p class="lead">${why}</p>`;
-  if (!state.vehicle) return head + notConnected(t("nc-compass"));
+/** Calibrating the compasses: what to do, then how each one is getting on. */
+function compassPanels() {
   const { cal, running, accepted } = state.compass;
-  const how = `<div class="card"><h2>${esc(t("compass-how"))}</h2><ul class="plain">
+  const panel = (body) => `<div class="card"><h2>${esc(t("compass-title"))}</h2>${state.help ? `<p class="muted">${esc(t("compass-why"))}</p>` : ""}${body}</div>`;
+  const how = `<ul class="plain">
       <li>${esc(t("compass-how-1"))}</li>
       <li>${esc(t("compass-how-2"))}</li>
       <li>${esc(t("compass-how-3"))}</li>
-    </ul></div>`;
-  const start = (label) => `<div class="actions"><button class="btn primary" data-action="startCompassCal" ${state.vehicleBusy || state.vehicle.armed ? "disabled" : ""}>${esc(label)}</button></div>`;
-  if (!cal) return head + how + start(t("compass-start"));
+    </ul>`;
+  if (!cal) return panel(`${how}<div class="actions"><button class="btn primary" data-action="startCompassCal" ${state.vehicleBusy || state.vehicle.armed ? "disabled" : ""}>${esc(t("compass-start"))}</button></div>`);
   const all = cal.compasses;
   const finished = all.length > 0 && all.every((c) => c.done);
   const ok = finished && all.every((c) => c.ok);
@@ -3982,9 +3962,8 @@ function compassView(embedded = false) {
       : ok
         ? `<button class="btn primary" data-action="acceptCompassCal">${esc(t("compass-save"))}</button>`
         : `<button class="btn primary" data-action="startCompassCal" ${state.vehicleBusy ? "disabled" : ""}>${esc(t("try-again"))}</button>`;
-  return `${head}${banner}${cards}<div class="actions">${buttons}</div>
-    ${cal.messages.length ? `<div class="card"><h2>${esc(t("vehicle-said"))}</h2>${list(cal.messages)}</div>` : ""}
-    ${finished ? "" : how}`;
+  return `${panel(`${banner}${finished ? "" : how}<div class="actions">${buttons}</div>`)}${cards}
+    ${cal.messages.length ? `<div class="card"><h2>${esc(t("vehicle-said"))}</h2>${list(cal.messages)}</div>` : ""}`;
 }
 
 const SPIN = ["cw", "ccw"];
@@ -4023,7 +4002,7 @@ function motorsView() {
   const off = !m.propsOff || state.vehicleBusy || m.spinning !== null || state.vehicle.armed;
   const safety = `<div class="banner fail"><b>${esc(t("motors-remove-props"))}</b> ${esc(t("motors-remove-props-why"))}
       <label class="check"><input type="checkbox" id="propsOff" ${m.propsOff ? "checked" : ""}> ${esc(t("motors-props-off"))}</label></div>`;
-  const throttle = `<label>${esc(t("motors-throttle"))} <select id="mthrottle">${[5, 7, 10, 15].map((pct) => `<option value="${pct}" ${pct === m.throttle ? "selected" : ""}>${pct}%</option>`).join("")}</select></label>
+  const throttle = `<label class="inline">${esc(t("motors-throttle"))} <select id="mthrottle">${[5, 7, 10, 15].map((pct) => `<option value="${pct}" ${pct === m.throttle ? "selected" : ""}>${pct}%</option>`).join("")}</select></label>
     <span class="muted">${esc(t("motors-throttle-for", { s: MOTOR_SECONDS }))}</span>`;
   const options = (i) =>
     `<option value="" ${m.seen[i].spun === null ? "selected" : ""}>${esc(t("motors-which-spun"))}</option>${l.positions
@@ -4061,32 +4040,26 @@ function motorsView() {
             : ""
         }</div>`
     : "";
-  return `${head}${safety}
-    <div class="card">
-      <h2>${esc(l.frame)}</h2>
-      ${l.reversed && !l.warning ? `<p class="muted">${esc(t("motors-reversed-note", { type: l.frame_type, frame: l.frame }))} ${switchButton("link")}</p>` : ""}
+  const wrong = l.warning
+    ? `<div class="banner fail"><b>${esc(t("motors-wrong-frame"))}</b> ${esc(l.warning)}
+        ${l.reversed ? `<div class="actions">${switchButton("btn primary")}</div>` : ""}</div>`
+    : "";
+  const frame = `<div class="card"><h2>${esc(l.frame)}</h2>
+      ${l.known ? motorDiagram(l, m.spinning) : ""}
+      ${l.known || l.warning ? "" : `<p class="note">${esc(t("motors-quads-only"))}</p>`}
+      ${l.reversed && !l.warning ? `<p class="note">${esc(t("motors-reversed-note", { type: l.frame_type, frame: l.frame }))}</p><p class="note">${switchButton("link")}</p>` : ""}
+    </div>`;
+  const test = `<div class="card"><h2>${esc(t("motors-spin-title"))} <span class="right">${throttle}</span></h2>
+      <div class="mrows">${rows}</div>
       ${
-        l.warning
-          ? `<div class="banner fail"><b>${esc(t("motors-wrong-frame"))}</b> ${esc(l.warning)}
-              ${l.reversed ? `<div class="actions">${switchButton("btn primary")}</div>` : ""}</div>`
+        l.known
+          ? `<div class="actions"><button class="btn primary" data-action="checkMotors" ${complete && !state.vehicleBusy ? "" : "disabled"}>${esc(t("motors-check"))}</button></div>
+        <p class="note">${esc(t("motors-watch"))}</p>`
           : ""
       }
-      ${l.known || l.warning ? "" : `<p class="muted">${esc(t("motors-quads-only"))}</p>`}
-      <div class="motors">
-        ${l.known ? motorDiagram(l, m.spinning) : ""}
-        <div>
-          <div class="form-inline">${throttle}</div>
-          <div class="mrows">${rows}</div>
-          ${
-            l.known
-              ? `<p class="muted">${esc(t("motors-watch"))}</p>
-            <div class="actions"><button class="btn primary" data-action="checkMotors" ${complete && !state.vehicleBusy ? "" : "disabled"}>${esc(t("motors-check"))}</button></div>`
-              : ""
-          }
-        </div>
-      </div>
-    </div>
-    ${verdict}`;
+    </div>`;
+  return `${head}${safety}${wrong}
+    <div class="motorcols"><div>${frame}</div><div>${test}${verdict}</div></div>`;
 }
 
 const CHEMISTRIES = () => [
@@ -4289,12 +4262,13 @@ function batteryView() {
   const off = state.vehicleBusy ? "disabled" : "";
   const L = b.live;
   const val = (v, unit, digits = 1) => (v === null || v === undefined ? "–" : `${num(v, digits)} ${unit}`);
-  const live = `<div class="stats">
-      ${stat(t("battery-voltage"), val(L.volts, t("unit-v"), 2))}
-      ${stat(t("battery-current"), val(L.amps, t("unit-a")))}
-      ${stat(t("battery-used"), val(L.consumed_mah, t("unit-mah"), 0), esc(b.current_sensor ? t("battery-since-power-up") : t("battery-no-current-sensor")))}
-      ${stat(t("battery-remaining"), val(L.remaining_pct, "%", 0))}
-    </div>`;
+  const row = (label, value, sub = "") => `<dt>${esc(label)}${sub ? ` <span class="muted">${esc(sub)}</span>` : ""}</dt><dd>${value}</dd>`;
+  const live = `<dl class="now">
+      ${row(t("battery-voltage"), val(L.volts, t("unit-v"), 2))}
+      ${row(t("battery-current"), val(L.amps, t("unit-a")))}
+      ${row(t("battery-used"), val(L.consumed_mah, t("unit-mah"), 0), b.current_sensor ? t("battery-since-power-up") : t("battery-no-current-sensor"))}
+      ${row(t("battery-remaining"), val(L.remaining_pct, "%", 0))}
+    </dl>`;
   const k = b.pack;
   const pack = k
     ? `<p><b>${k.cells}S ${esc(CHEM_NAMES[k.chemistry])}${k.capacity_mah ? `, ${fmt(k.capacity_mah)} ${esc(t("unit-mah"))}` : ""}</b> <span class="muted">${esc(k.from === "build" ? t("battery-from-build") : t("battery-from-vehicle"))}</span> · <button class="link" data-action="go" data-view="build">${esc(k.from === "build" ? navLabel("build") : t("battery-enter-pack"))}</button></p>`
@@ -4304,29 +4278,34 @@ function batteryView() {
         <div class="actions">${stageButton("battery", { changes: b.changes })}</div></div>`
     : "";
   const consumed = L.consumed_mah ?? "";
-  const calibrate = `<div class="card"><h2>${esc(t("battery-calibrate"))}</h2>
-      <h3>${esc(t("battery-voltage"))}</h3>
-      <p class="muted">${esc(t("battery-volts-hint"))}</p>
-      <div class="form"><label>${esc(t("battery-drone-reads"))} <span><input type="text" id="bvread" inputmode="decimal" value="${L.volts ? num(L.volts, 2) : ""}" style="width:6em"> ${esc(t("unit-v"))}</span></label>
-        <label>${esc(t("battery-voltmeter-shows"))} <span><input type="text" id="bvmeas" inputmode="decimal" style="width:6em"> ${esc(t("unit-v"))}</span></label></div>
-      <div class="actions"><button class="btn" data-action="calibrateVolts" ${off}>${esc(t("battery-calibrate-button"))}</button></div>
-      ${
-        b.current_sensor
-          ? `<h3>${esc(t("battery-current"))}</h3>
-        <p class="muted">${esc(t("battery-current-hint"))}</p>
-        <div class="form"><label>${esc(t("battery-drone-counted"))} <span><input type="text" id="bcread" inputmode="decimal" value="${consumed === "" ? "" : num(consumed, 0)}" style="width:6em"> ${esc(t("unit-mah"))}</span></label>
-          <label>${esc(t("battery-charger-put-back"))} <span><input type="text" id="bcmeas" inputmode="decimal" style="width:6em"> ${esc(t("unit-mah"))}</span></label></div>
-        <div class="actions"><button class="btn" data-action="calibrateCurrent" ${off}>${esc(t("battery-calibrate-button"))}</button></div>`
-          : ""
-      }
+  const entry = (id, label, unit, value = "") =>
+    `<label class="frow"><span class="fname">${esc(label)}</span><span class="fctl short"><input type="text" id="${id}" inputmode="decimal" value="${value}"></span><span class="funit">${esc(unit)}</span></label>`;
+  const calibration = (title, rows, action, hint) => `<div class="card"><h2>${esc(title)}</h2>${rows}
+      <div class="actions"><button class="btn" data-action="${action}" ${off}>${esc(t("battery-calibrate-button"))}</button></div>
+      <p class="note">${esc(hint)}</p></div>`;
+  const calibrate =
+    calibration(
+      t("battery-calibrate-volts"),
+      entry("bvread", t("battery-drone-reads"), t("unit-v"), L.volts ? num(L.volts, 2) : "") + entry("bvmeas", t("battery-voltmeter-shows"), t("unit-v")),
+      "calibrateVolts",
+      t("battery-volts-hint"),
+    ) +
+    (b.current_sensor
+      ? calibration(
+          t("battery-calibrate-current"),
+          entry("bcread", t("battery-drone-counted"), t("unit-mah"), consumed === "" ? "" : num(consumed, 0)) + entry("bcmeas", t("battery-charger-put-back"), t("unit-mah")),
+          "calibrateCurrent",
+          t("battery-current-hint"),
+        )
+      : "");
+  return `${head}
+    <div class="cols3">
+      <div><div class="card"><h2>${esc(t("setup-now"))}</h2>${live}
+          <div class="actions"><button class="btn" data-action="loadBattery" ${off}>${esc(t("read-again"))}</button></div></div>
+        <div class="card"><h2>${esc(t("battery-card"))}</h2>${pack}${checkList(b.monitor_items)}</div></div>
+      <div><div class="card"><h2>${esc(t("battery-failsafes"))}</h2>${checkList(b.failsafe_items)}</div>${changes}</div>
+      <div>${calibrate}</div>
     </div>`;
-  return `${head}${live}
-    <div class="actions" style="margin:0 0 14px"><button class="btn" data-action="loadBattery" ${off}>${esc(t("read-again"))}</button></div>
-    ${panels(
-      `<div class="card"><h2>${esc(t("battery-card"))}</h2>${pack}${checkList(b.monitor_items)}</div>
-      <div class="card"><h2>${esc(t("battery-failsafes"))}</h2>${checkList(b.failsafe_items)}</div>`,
-      changes + calibrate,
-    )}`;
 }
 
 // ---------- accelerometer ----------
@@ -4341,10 +4320,8 @@ function accelView() {
   const st = a.status;
   const busyOff = state.vehicleBusy || a.running ? "disabled" : "";
   const status = st
-    ? `<div class="stats">
-        ${stat(t("accel-calibration"), st.calibrated === null ? chip("info", t("accel-unknown")) : st.calibrated ? chip("pass", t("accel-done")) : chip("fail", t("accel-not-yet")))}
-        ${st.level_deg ? stat(t("accel-level-offset"), esc(t("accel-level-value", { roll: num(st.level_deg[0], 1), pitch: num(st.level_deg[1], 1) })), "AHRS_TRIM_X/Y") : ""}
-      </div>`
+    ? `<dl class="now"><dt>${esc(t("accel-calibration"))}</dt><dd>${st.calibrated === null ? chip("info", t("accel-unknown")) : st.calibrated ? chip("pass", t("accel-done")) : chip("fail", t("accel-not-yet"))}</dd>
+        ${st.level_deg ? `<dt title="AHRS_TRIM_X, AHRS_TRIM_Y">${esc(t("accel-level-offset"))}</dt><dd>${esc(t("accel-level-value", { roll: num(st.level_deg[0], 1), pitch: num(st.level_deg[1], 1) }))}</dd>` : ""}</dl>`
     : "";
   const cal = a.cal;
   const dots = [1, 2, 3, 4, 5, 6]
@@ -4371,17 +4348,19 @@ function accelView() {
   }
   const messages = cal?.messages?.length ? `<ul class="plain muted">${cal.messages.slice(-4).map((m) => `<li><code>${esc(m)}</code></li>`).join("")}</ul>` : "";
   const large = (buildProp() ?? 0) >= 13;
-  return `${head}${status}
-    <div class="card"><h2>${esc(t("accel-six"))} ${chip("info", t("recommended"))}</h2>
-      <p class="muted">${esc(t("accel-six-hint"))}</p>
-      ${six}${messages}</div>
-    <div class="configgrid">
-      <div class="card"><h2>${esc(t("accel-level"))}</h2>
-        <p class="muted">${esc(t("accel-level-hint"))}</p>
-        <div class="actions"><button class="btn" data-action="levelAccel" ${busyOff}>${esc(t("accel-level-now"))}</button></div></div>
-      <div class="card"><h2>${esc(t("accel-too-big"))}</h2>
-        <p class="muted">${esc(large ? t("accel-too-big-large") + " " : "")}${esc(t("accel-simple-hint"))}</p>
-        <div class="actions"><button class="btn" data-action="simpleAccel" ${busyOff}>${esc(t("accel-simple"))}</button></div></div>
+  const card = (title, body) => `<div class="card"><h2>${title}</h2>${body}</div>`;
+  return `${head}
+    <div class="cols3">
+      <div>${card(`${esc(t("accel-six"))} ${chip("info", t("recommended"))}`, `<p>${esc(t("accel-six-hint"))}</p>${six}${messages}`)}</div>
+      <div>${status ? card(esc(t("setup-now")), status) : ""}
+        ${card(
+          esc(t("accel-level")),
+          `<div class="actions first"><button class="btn" data-action="levelAccel" ${busyOff}>${esc(t("accel-level-now"))}</button></div><p class="note">${esc(t("accel-level-hint"))}</p>`,
+        )}</div>
+      <div>${card(
+        esc(t("accel-too-big")),
+        `<div class="actions first"><button class="btn" data-action="simpleAccel" ${busyOff}>${esc(t("accel-simple"))}</button></div><p class="note">${esc(large ? t("accel-too-big-large") + " " : "")}${esc(t("accel-simple-hint"))}</p>`,
+      )}</div>
     </div>`;
 }
 
@@ -5228,7 +5207,7 @@ addEventListener("pointerdown", (e) => {
 addEventListener("pointerup", release, true);
 addEventListener("pointercancel", release, true);
 
-/** Replaces only the panels that differ, so that live values don't close a list opened in another one. */
+/** Replaces only the panels that differ, so that live values don't disturb a list or a number being edited in another one. */
 function patchCards(region, html) {
   const fresh = document.createElement("template");
   fresh.innerHTML = html;
@@ -5256,7 +5235,17 @@ function put(sel, html) {
   const keep = focused?.id && regions[sel].contains(focused) ? { id: focused.id, start: focused.selectionStart, end: focused.selectionEnd } : null;
   const scroll = regions[sel].scrollTop;
   shown[sel] = html;
-  if (!(sameView && focused?.matches("select") && regions.main.contains(focused) && patchCards(regions.main, html))) regions[sel].innerHTML = html;
+  const editing = sameView && focused?.matches("select, input[data-sname]") && regions.main.contains(focused);
+  // A number typed but not entered yet.
+  const typed = editing && focused.matches('input[type="number"]') && focused.value !== focused.defaultValue ? { name: focused.dataset.sname, value: focused.value } : null;
+  if (!(editing && patchCards(regions.main, html))) regions[sel].innerHTML = html;
+  if (typed && !focused.isConnected) {
+    const el = regions.main.querySelector(`input[type="number"][data-sname="${CSS.escape(typed.name)}"]`);
+    if (el) {
+      el.value = typed.value;
+      el.focus();
+    }
+  }
   if (sel === "main") {
     regions.main.scrollTop = sameView ? scroll : 0;
     shown.view = state.view;
