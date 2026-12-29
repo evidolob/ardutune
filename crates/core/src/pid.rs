@@ -532,7 +532,7 @@ fn term_stats(log: &Log, ax: &AxisDef, normal: &[Interval], flight: &[Interval],
         let (f, p) = welch_1d(&segs.iter().collect::<Vec<_>>())?;
         let total: f64 = p.iter().sum();
         let high: f64 = f.iter().zip(&p).filter(|(f, _)| **f >= D_NOISE_HZ).map(|(_, p)| *p).sum();
-        (total > 0.0).then(|| high / total)
+        (total > 0.0).then_some(high / total)
     });
     let saturated_pct = Series::get(log, "RATE", ax.out).and_then(|s| {
         let v = values(&s, flight);

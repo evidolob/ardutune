@@ -113,7 +113,7 @@ fn spread(motors: &[f64]) -> Option<f64> {
     }
     let mean = motors.iter().sum::<f64>() / motors.len() as f64;
     let (lo, hi) = motors.iter().fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
-    (mean > 0.0).then(|| (hi - lo) / mean * 100.0)
+    (mean > 0.0).then_some((hi - lo) / mean * 100.0)
 }
 
 fn card(f: &Flight) -> Card {
