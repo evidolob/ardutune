@@ -805,13 +805,6 @@ history-add-log = Додати файл логу…
 history-add-hint = Можна додати й логи, завантажені іншою наземною станцією або скопійовані з SD-карти.
 history-reading = Читання логів польотів…
 history-reading-new = Читання нових логів…
-history-picked = { $n ->
-        [one] Для порівняння вибрано { $n } політ.
-        [few] Для порівняння вибрано { $n } польоти.
-       *[other] Для порівняння вибрано { $n } польотів.
-    }
-history-compare-them = Порівняти
-history-pick-one-more = Виберіть ще один.
 clear = очистити
 history-n-changes = { $n ->
         [one] { $n } зміна
@@ -826,15 +819,9 @@ history-open-file = Відкрити { $file }
 history-oscillation = коливання: { $list }
 history-build = Дрон: { $list }
 history-compare-title = Порівняти цей політ
-history-compare = порівняти
 history-this-flight = Цей політ
 history-rename = Перейменувати
 history-name = Назвати
-history-n-flights = { $n ->
-        [one] { $n } політ
-        [few] { $n } польоти
-       *[other] { $n } польотів
-    }
 history-no-id = ці логи не записують ID польотного контролера
 history-connected = підключено
 history-vibration = Вібрація
@@ -1012,7 +999,6 @@ peak-tracks-rpm = (іде за обертами)
 peak-fixed = Фіксована частота (резонанс рами?)
 peak-control = Рух у смузі керування
 peak-unclassified = Не класифіковано
-noise-title = Шум гіроскопа
 noise-lead-raw = Сирі дані IMU на { $rate } Гц, { $selection }.
 noise-lead-batch = Дані пакетного семплера на { $rate } Гц, { $selection }.
 noise-before = Шум до фільтрів
@@ -1032,7 +1018,6 @@ noise-no-peaks = Помітних піків немає.
 noise-notch = Гармонічний режекторний фільтр
 noise-notch-detail = центр ≈ { $centre } у висінні · ширина { $bandwidth } · гармоніки { $harmonics }
 noise-notch-none = Жодного не ввімкнено.
-filters-title = Фільтри гіроскопа
 filters-lead = Ваш записаний шум, пропущений через фільтри ArduPilot: залишок шуму понад 45 Гц проти затримки, яку фільтри додають на { $hz } Гц.
 filters-validation = Симуляція ваших поточних фільтрів відтворює записаний відфільтрований гіроскоп з точністю { $db } дБ ({ $lo }–{ $hi } Гц).
 filters-no-validation = У цьому лозі немає даних гіроскопа після фільтрів, щоб перевірити симуляцію.
@@ -1065,7 +1050,6 @@ pid-of-target = { $v }% цілі
 pid-d-noise = Частка шуму в D
 pid-windows = Усереднено вікон
 pid-not-enough = Замало рухів стіком по цій осі для реакції на крок.
-pid-title = PID швидкості
 pid-lead = Реакція на крок, обчислена зі звичайного польоту (цільова швидкість проти виміряної на { $rate } Гц).
 pid-small-steps = Малими кроками: після кожної зміни тестове висіння.
 pid-autotune-unsaved = Незбережені результати AutoTune
@@ -1238,13 +1222,38 @@ logs-none = Польотів ще немає. Підключіть дрон, щ�
 logs-none-web = Підключіть дрон, щоб побачити логи на його SD-карті, або відкрийте файл логу.
 logs-sample-name = зразок польоту
 logs-all = Усі польоти
+logs-flights-of = Польоти { $drone }
+logs-trends-of = Динаміка { $drone }
+logs-col-compare = Порівняти
+logs-col-when = Коли
+logs-col-length = Тривалість
+logs-col-what = Що це було
+logs-was-first = перший політ
+logs-was-same = без змін перед ним
+logs-was-changes = { $n ->
+        [one] після { $n } зміни
+       *[other] після { $n } змін
+    }
+logs-compare-n = { $n ->
+        [2] Порівняти ці два
+        [one] Порівняти { $n } політ
+        [few] Порівняти { $n } польоти
+       *[other] Порівняти { $n } польотів
+    }
+logs-tick-more = Позначте ще один політ, щоб порівняти.
+logs-tick-two = Позначте два польоти, щоб порівняти їх.
+logs-connect-to-see = Підключіть дрон, щоб побачити польоти, які лишилися на ньому.
+logs-left-on-drone = { $n ->
+        [one] { $n } політ ще на дроні.
+        [few] { $n } польоти ще на дроні.
+       *[other] { $n } польотів ще на дроні.
+    }
 logs-flight-n = Політ { $n }
 logs-open-now = Зараз відкрито: { $what }.
 logs-back-to-it = Повернутися до нього
 logs-on-drone = на дроні
 logs-also-on-drone = є й на дроні
 logs-delete-from-drone = Видалити з дрона…
-logs-drone-log = лог { $id }, { $size } МБ
 logs-drone-total = { $n ->
     [one] { $n } лог на SD-карті дрона, { $size } МБ.
     [few] { $n } логи на SD-карті дрона, разом { $size } МБ.

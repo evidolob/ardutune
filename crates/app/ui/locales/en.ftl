@@ -787,12 +787,6 @@ history-add-log = Add a log file…
 history-add-hint = Logs downloaded with another ground station or copied off the SD card can be added too.
 history-reading = Reading flight logs…
 history-reading-new = Reading new logs…
-history-picked = { $n ->
-        [one] { $n } flight picked to compare.
-       *[other] { $n } flights picked to compare.
-    }
-history-compare-them = Compare them
-history-pick-one-more = Pick one more.
 clear = clear
 history-n-changes = { $n ->
         [one] { $n } change
@@ -806,14 +800,9 @@ history-open-file = Open { $file }
 history-oscillation = oscillation: { $list }
 history-build = Build: { $list }
 history-compare-title = Compare this flight
-history-compare = compare
 history-this-flight = This flight
 history-rename = Rename
 history-name = Name
-history-n-flights = { $n ->
-        [one] { $n } flight
-       *[other] { $n } flights
-    }
 history-no-id = these logs don't record a flight controller ID
 history-connected = connected
 history-vibration = Vibration
@@ -990,7 +979,6 @@ peak-tracks-rpm = (tracks RPM)
 peak-fixed = Fixed frequency (frame resonance?)
 peak-control = Control-band motion
 peak-unclassified = Unclassified
-noise-title = Gyro noise
 noise-lead-raw = Raw IMU data at { $rate } Hz, { $selection }.
 noise-lead-batch = Batch sampler data at { $rate } Hz, { $selection }.
 noise-before = Noise before filters
@@ -1010,7 +998,6 @@ noise-no-peaks = No peaks stand out.
 noise-notch = Harmonic notch
 noise-notch-detail = centre ≈ { $centre } at hover · bandwidth { $bandwidth } · harmonics { $harmonics }
 noise-notch-none = None enabled.
-filters-title = Gyro filters
 filters-lead = Your recorded noise run through ArduPilot's own filters: noise left above 45 Hz against the delay the filters add at { $hz } Hz.
 filters-validation = Simulating your current filters reproduces the logged filtered gyro within { $db } dB ({ $lo }–{ $hi } Hz).
 filters-no-validation = This log has no post-filter gyro data to check the simulation against.
@@ -1043,7 +1030,6 @@ pid-of-target = { $v }% of target
 pid-d-noise = D-term noise share
 pid-windows = Windows averaged
 pid-not-enough = Not enough stick inputs on this axis for a step response.
-pid-title = Rate PIDs
 pid-lead = Step response worked out from normal flight (rate target vs measured rate at { $rate } Hz).
 pid-small-steps = Small steps: test-hover after each change.
 pid-autotune-unsaved = AutoTune results that weren't saved
@@ -1211,13 +1197,35 @@ logs-none = No flights yet. Connect the drone to see the logs on its SD card, or
 logs-none-web = Connect the drone to see the logs on its SD card, or open a log file.
 logs-sample-name = sample flight
 logs-all = All flights
+logs-flights-of = Flights of { $drone }
+logs-trends-of = Trends of { $drone }
+logs-col-compare = Compare
+logs-col-when = When
+logs-col-length = Length
+logs-col-what = What it was
+logs-was-first = first flight
+logs-was-same = no changes before it
+logs-was-changes = { $n ->
+        [one] after { $n } change
+       *[other] after { $n } changes
+    }
+logs-compare-n = { $n ->
+        [2] Compare the two
+       *[other] Compare the { $n }
+    }
+logs-tick-more = Tick one more flight to compare.
+logs-tick-two = Tick two flights to compare them.
+logs-connect-to-see = Connect the drone to see the flights still on it.
+logs-left-on-drone = { $n ->
+        [one] { $n } flight is still on the drone.
+       *[other] { $n } flights are still on the drone.
+    }
 logs-flight-n = Flight { $n }
 logs-open-now = Open now: { $what }.
 logs-back-to-it = Back to it
 logs-on-drone = on the drone
 logs-also-on-drone = also on the drone
 logs-delete-from-drone = Delete from the drone…
-logs-drone-log = log { $id }, { $size } MB
 logs-drone-total = { $n ->
     [one] { $n } log on the drone's SD card, { $size } MB.
     *[other] { $n } logs on the drone's SD card, { $size } MB together.

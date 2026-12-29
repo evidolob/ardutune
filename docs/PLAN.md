@@ -869,7 +869,9 @@ buttons, placed differently from page to page.
         response of the drone's newest flight drawn at once, in the page's
         colours. A log opened by hand stays; another drone's log needs the
         button.
-     7. Logs: plain table first, the trends and the logging switch after it.
+     7. ✅ Logs: a plain table of flights first, with what to do with it right
+        under it; the logging switch and each drone's trends after it. Step
+        response in the page's colours with the suggestion next to it.
      8. The pages the mock-up doesn't draw, in the same panels: Compass and
         GPS, Battery, Motors, Ports, AutoTune, Accelerometer.
 - **Do it before** the Android phone layout and Live status's own screens,
