@@ -1462,6 +1462,7 @@ const actions = {
     safeSet("ardutune.nav", state.navWide ? "icons" : "wide");
     set({ navWide: !state.navWide });
   },
+  toggleEscSteps: () => set({ escSteps: !state.escSteps }),
   toggleHelp: () => set({ help: !state.help }),
   refreshStatus,
   reboot,
@@ -2893,15 +2894,19 @@ function paintLive() {
   raw.flatMap(([, f]) => f).forEach(([, v], i) => cells[i] && setText(cells[i], v));
 }
 
-/** The drone from above with its motors' numbers and directions; tilts with the real one. */
-function numberedDrone(l) {
-  const attrs = 'id="drone3d" data-lean="35"';
-  if (!l?.known) return droneSvg(attrs);
-  const at = l.positions.map((p) => [110 + 78 * Math.sin((p.angle * Math.PI) / 180), 110 - 78 * Math.cos((p.angle * Math.PI) / 180)]);
-  return `<svg class="drone3d numbered" ${attrs} viewBox="-6 -6 232 232" role="img" aria-label="${esc(t("motors-diagram-label"))}">
+/** The drone from above with its motors' numbers and directions. */
+function quadSvg(positions, attrs) {
+  const at = positions.map((p) => [110 + 78 * Math.sin((p.angle * Math.PI) / 180), 110 - 78 * Math.cos((p.angle * Math.PI) / 180)]);
+  return `<svg ${attrs} viewBox="-6 -6 232 232" role="img" aria-label="${esc(t("motors-diagram-label"))}">
       ${at.map(([x, y]) => `<path d="M110 110L${x} ${y}" class="arm"/>`).join("")}
       <rect x="88" y="83" width="44" height="54" rx="8" class="hull"/><path d="M110 91l9 14h-18z" class="nose"/>
-      ${l.positions.map((p, i) => `<circle cx="${at[i][0]}" cy="${at[i][1]}" r="33"/><text x="${at[i][0]}" y="${at[i][1] + 5}">${p.motor} ${p.spin === "cw" ? "↻" : "↺"}</text>`).join("")}</svg>`;
+      ${positions.map((p, i) => `<circle cx="${at[i][0]}" cy="${at[i][1]}" r="33"/><text x="${at[i][0]}" y="${at[i][1] + 5}">${p.motor} ${p.spin === "cw" ? "↻" : "↺"}</text>`).join("")}</svg>`;
+}
+
+/** The same, tilting with the real one. */
+function numberedDrone(l) {
+  const attrs = 'id="drone3d" data-lean="35"';
+  return l?.known ? quadSvg(l.positions, `class="drone3d numbered" ${attrs}`) : droneSvg(attrs);
 }
 
 function setupView() {
@@ -3525,43 +3530,45 @@ function configView() {
   const cls = value("FRAME_CLASS");
   const type = value("FRAME_TYPE");
   const preview = cls === 1 ? v.previews.find(([ft]) => ft === type)?.[1] : null;
-  const typeName = formSettings("config").find((s) => s.name === "FRAME_TYPE")?.options.find(([x]) => x === type)?.[1];
   const frameChanged = pendingValue("FRAME_CLASS") !== undefined || pendingValue("FRAME_TYPE") !== undefined;
-  const groups = v.groups
-    .map((g) => `<div class="card"><h2>${esc(g.title)}</h2><div class="form gpsform">${g.settings.map((s) => `<label>${esc(s.label)}</label><div>${formSetting(s, "config")}</div>`).join("")}</div></div>`)
-    .join("");
+  const labels = { AHRS_ORIENTATION: t("cfg-orientation"), BATT_MONITOR: t("cfg-type") };
+  const placed = new Set();
+  /** The panel with the settings of the group that has `name`, and what goes under them. */
+  const card = (name, title, after = "") => {
+    const g = v.groups.find((x) => x.settings.some((y) => y.name === name));
+    placed.add(g);
+    return g || after ? `<div class="card"><h2>${esc(title ?? g?.title)}</h2>${(g?.settings ?? []).map((x) => formRow(x, "config", labels[x.name])).join("")}${after}</div>` : "";
+  };
   const diagram = preview
-    ? `<div class="card"><h2>${esc(typeName ?? t("cfg-layout"))}</h2>${motorDiagram({ positions: preview }, null)}
-        <p class="muted">${esc(t("cfg-diagram-note"))}${frameChanged ? " " + esc(t("cfg-diagram-test")) : ""}</p>
-        <div class="actions"><button class="btn" data-action="go" data-view="motors">${esc(navLabel("motors"))}</button></div></div>`
+    ? `${quadSvg(preview, 'class="numbered topview"')}<p class="note">${esc(t("cfg-diagram-note"))}${frameChanged ? " " + esc(t("cfg-diagram-test")) : ""}</p>`
     : cls && cls !== 1
-      ? `<div class="card"><h2>${esc(t("cfg-layout"))}</h2><p class="muted">${esc(t("cfg-quads-only"))}</p></div>`
+      ? `<p class="note">${esc(t("cfg-quads-only"))}</p>`
       : "";
+  const steps = `<p class="muted">${esc(t("cfg-esc-lead"))}</p>
+      <ol class="fieldlist">
+        <li>${esc(t("cfg-esc-1"))}</li>
+        <li>${esc(t("cfg-esc-2"))}</li>
+        <li>${esc(t("cfg-esc-3"))}</li>
+        <li>${esc(t("cfg-esc-4"))}
+          <ul class="plain"><li><b>AM32:</b> AM32 Configurator (am32.ca)</li><li><b>Bluejay, BLHeli_S:</b> ${esc(t("cfg-tool-bluejay"))}</li><li><b>BLHeli_32:</b> ${esc(t("cfg-tool-blheli32"))}</li></ul></li>
+        <li>${esc(t("cfg-esc-5"))}</li>
+      </ol>
+      <p class="muted">${esc(t("cfg-esc-safety"))}</p>
+      <div class="actions"><button class="btn" data-action="disconnect">${esc(t("cfg-disconnect"))}</button></div>`;
+  const open = Boolean(state.escSteps);
+  const tool = `${escToolHint()}<button class="link" data-action="toggleEscSteps" aria-expanded="${open}">${esc(t(open ? "cfg-esc-hide" : "cfg-esc-show"))}</button>${open ? steps : ""}`;
+  const columns = [
+    card("FRAME_CLASS", null, diagram),
+    card("MOT_SPIN_ARM") + card("SERVO_BLH_AUTO", t("cfg-esc-title"), tool),
+    card("AHRS_ORIENTATION", null, `<p class="note">${esc(t("cfg-board-note"))}</p>`) +
+      card("BATT_MONITOR", t("cfg-battery"), `<p class="note">${t("cfg-battery-note-html", { link: `<button class="link" data-action="go" data-view="battery">${esc(navLabel("battery"))}</button>` })}</p>`),
+  ];
+  const rest = v.groups.filter((g) => !placed.has(g)).map((g) => card(g.settings[0].name)).join("");
   return `${head}
     ${v.checks.map((c) => `<div class="banner ${kind(c.status)}"><b>${esc(c.title)}</b> ${esc(c.detail)}</div>`).join("")}
-    <div class="configgrid">
-      <div>${groups}</div>
-      <div>${diagram}
-        <div class="card"><h2>${esc(t("cfg-esc-title"))}</h2>
-          <p class="muted">${esc(t("cfg-esc-lead"))}</p>
-          ${escToolHint()}
-          <ol class="fieldlist">
-            <li>${esc(t("cfg-esc-1"))}</li>
-            <li>${esc(t("cfg-esc-2"))}</li>
-            <li>${esc(t("cfg-esc-3"))}</li>
-            <li>${esc(t("cfg-esc-4"))}
-              <ul class="plain"><li><b>AM32:</b> AM32 Configurator (am32.ca)</li><li><b>Bluejay, BLHeli_S:</b> ${esc(t("cfg-tool-bluejay"))}</li><li><b>BLHeli_32:</b> ${esc(t("cfg-tool-blheli32"))}</li></ul></li>
-            <li>${esc(t("cfg-esc-5"))}</li>
-          </ol>
-          <p class="muted">${esc(t("cfg-esc-safety"))}</p>
-          <div class="actions"><button class="btn" data-action="disconnect">${esc(t("cfg-disconnect"))}</button></div></div>
-        <div class="card"><h2>${esc(t("cfg-battery"))}</h2><p class="muted">${esc(t("cfg-battery-note"))}</p>
-          <div class="actions"><button class="btn" data-action="go" data-view="battery">${esc(navLabel("battery"))}</button></div></div>
-      </div>
-    </div>`;
+    <div class="cols3">${columns.map((c, n) => `<div>${c}${n === 2 ? rest : ""}</div>`).join("")}</div>`;
 }
 
-/** The configurator for the ESC firmware in the drone build. */
 /** The configurator for the ESC firmware in the drone build. */
 function escToolHint() {
   const esc_ = state.profile?.profile?.esc;
@@ -3571,8 +3578,8 @@ function escToolHint() {
     blheli32: ["BLHeli_32", t("cfg-tool-blheli32")],
   }[esc_];
   return tool
-    ? `<div class="banner info">${t("cfg-your-esc-html", { esc: esc(tool[0]), tool: esc(tool[1]) })}</div>`
-    : `<p class="muted">${t("cfg-set-esc-html", { link: `<button class="link" data-action="go" data-view="build">${esc(navLabel("build"))}</button>` })}</p>`;
+    ? `<p>${t("cfg-your-esc-html", { esc: esc(tool[0]), tool: esc(tool[1]) })}</p>`
+    : `<p>${t("cfg-set-esc-html", { link: `<button class="link" data-action="go" data-view="build">${esc(navLabel("build"))}</button>` })}</p>`;
 }
 
 function portsView() {
@@ -3632,6 +3639,20 @@ const formSettings = (scope) => {
 
 /** A setting as a form control: a list, ticks for a bitmask, or a number; edits are staged on state[scope]. */
 function formSetting(s, scope) {
+  const { control, unit, hint, reboot, help } = formControl(s, scope);
+  if (s.kind === "bits") return `${control}${scope === "gps" ? `<div class="muted fhelp">${esc(t("form-none-ticked"))}</div>` : ""}${help}`;
+  return s.kind === "select" ? `${control}${reboot}${help}` : `${control} <span class="muted">${unit}</span> ${hint}${reboot}${help}`;
+}
+
+/** A setting on one line: its name, a narrow field, a short unit. What it's for shows with the page's "?", and on pointing at it. */
+function formRow(s, scope, label = s.label) {
+  const { control, unit, hint, help } = formControl(s, scope);
+  const short = /^[a-zA-Z%°]{1,3}$/.test(s.unit) ? unit : "";
+  return `<label class="frow" title="${esc(s.help)}"><span class="fname">${esc(label)}</span><span class="fctl">${control}</span><span class="funit">${short}</span></label>
+    ${state.help || state.wizard.open ? `<div class="frowhelp">${help}${hint}</div>` : ""}`;
+}
+
+function formControl(s, scope) {
   const staged = pendingValue(s.name);
   const value = staged !== undefined ? staged : s.value;
   const attrs = `${staged !== undefined ? 'class="edited" ' : ""}data-scope="${scope}" data-sname="${esc(s.name)}"`;
@@ -3641,17 +3662,17 @@ function formSetting(s, scope) {
     const ticks = s.options
       .map(([bit, name]) => `<label class="tick"><input type="checkbox" ${attrs} data-bit="${bit}" ${(value & (1 << bit)) !== 0 ? "checked" : ""}> ${esc(name)}</label>`)
       .join("");
-    return `<div class="ticksrow">${ticks}</div>${scope === "gps" ? `<div class="muted fhelp">${esc(t("form-none-ticked"))}</div>` : ""}${help}`;
+    return { control: `<div class="ticksrow">${ticks}</div>`, unit: "", hint: "", reboot, help };
   }
   if (s.kind === "select") {
     const known = s.options.some(([v]) => v === value);
     const opts = (known ? s.options : [[value, `${value}`], ...s.options]).map(([v, n]) => `<option value="${v}" ${v === value ? "selected" : ""}>${esc(n)}</option>`).join("");
-    return `<select ${attrs}>${opts}</select>${reboot}${help}`;
+    return { control: `<select ${attrs} title="${esc(s.options.find(([v]) => v === value)?.[1] ?? value)}">${opts}</select>`, unit: "", hint: "", reboot, help };
   }
   const hint = s.options.length ? `<span class="muted">${s.options.map(([v, n]) => `${esc(n)} = ${v}`).join(", ")}</span>` : "";
   // Parameters are 32-bit floats: 0.1 arrives as 0.10000000149.
   const shown = value === null || value === undefined ? "" : String(Number(Number(value).toPrecision(6)));
-  return `<input type="number" step="any" ${attrs} value="${esc(shown)}" style="width:100px"> <span class="muted">${esc(s.unit)}</span> ${hint}${reboot}${help}`;
+  return { control: `<input type="number" step="any" ${attrs} value="${esc(shown)}">`, unit: esc(s.unit), hint, reboot, help };
 }
 
 function gpsUnit(u) {

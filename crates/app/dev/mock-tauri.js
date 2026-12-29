@@ -358,7 +358,7 @@
         groups: [
           { title: "Frame", settings: [
             set("FRAME_CLASS", "Frame", 1, "select", [[0, "Not set"], [1, "Quad"], [2, "Hexa"], [3, "Octa"], [4, "OctaQuad (X8)"], [5, "Y6"], [7, "Tri"]], { reboot: true }),
-            set("FRAME_TYPE", "Layout", 18, "select", [[0, "Plus"], [1, "X (props in)"], [3, "H (X, props out)"], [12, "BetaFlight X (props in)"], [13, "DJI X"], [14, "Clockwise X"], [18, "BetaFlight X reversed (props out)"], [19, "Y4"]], { reboot: true, help: "Props in: the front motors spin towards each other at the top. Props out: away from each other. The motor test confirms it." }),
+            set("FRAME_TYPE", "Layout", 18, "select", [[0, "Plus"], [1, "X (props in)"], [3, "H (X, props out)"], [12, "BetaFlight X (props in)"], [13, "DJI X"], [14, "Clockwise X"], [18, "BetaFlight X (props out)"], [19, "Y4"]], { reboot: true, help: "Props in: the front motors spin towards each other at the top. Props out: away from each other. The motor test confirms it." }),
           ] },
           { title: "ESCs and motors", settings: [
             set("MOT_PWM_TYPE", "ESC protocol", 6, "select", [[0, "Normal"], [1, "OneShot"], [2, "OneShot125"], [4, "DShot150"], [5, "DShot300"], [6, "DShot600"], [7, "DShot1200"]], { reboot: true, help: "DShot600 for current BLHeli_32, AM32 and Bluejay ESCs; Normal PWM for older ones." }),

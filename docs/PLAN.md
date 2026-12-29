@@ -857,8 +857,10 @@ buttons, placed differently from page to page.
         numbers and the angles under it; Calibrate (Level asks first) and
         Now; Setup progress and Arming, which says what stops it. The step
         details open below with "All checks".
-     4. Frame and hardware: three columns, labels beside narrow fields, the
-        long explanations behind the "?" (now 2.2 screens).
+     4. ✅ Frame and hardware: three columns that fit the window, each
+        setting on one line with a narrow field. What a setting is for shows
+        with the page's "?" and on pointing at its name; the steps to
+        configure the ESCs open with "Show the steps".
      5. Radio: three columns with the sticks and a Normal/Reversed choice per
         axis always in view, "FRONT" on the drone, throttle and caption inside
         the picture (sticks and reversing are folded away now).

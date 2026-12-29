@@ -2061,6 +2061,7 @@ table.gains th[scope="row"] {
 
 input.gain,
 .gpsform input[type="number"] {
+  width: 100px;
   min-height: 36px;
   padding: 6px 8px;
   border: 1px solid var(--line2);
@@ -2088,6 +2089,7 @@ input.gain::-webkit-inner-spin-button {
 
 select.edited,
 input[type="number"].edited,
+.frow input[type="number"].edited,
 input.gain.edited {
   border-color: var(--accent);
   background: var(--mark);
@@ -2340,6 +2342,73 @@ footer [data-live]:empty {
   align-items: start;
 }
 
+.topview {
+  display: block;
+  width: 100%;
+  max-width: 230px;
+  margin: 4px auto 0;
+}
+
+/* A setting on one line. */
+.frow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.frow .fname {
+  flex: 1;
+  min-width: 0;
+}
+
+.frow .fctl {
+  flex: none;
+  width: 176px;
+}
+
+.frow .fctl:has([data-sname="FRAME_TYPE"]) {
+  width: 208px;
+}
+
+.frow .fctl > * {
+  width: 100%;
+}
+
+.frow .funit {
+  flex: none;
+  width: 26px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* No room kept for units in a panel without any. */
+.card:not(:has(.funit:not(:empty))) .funit {
+  display: none;
+}
+
+.frow input[type="number"] {
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid var(--line2);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+
+.frowhelp {
+  margin: -2px 36px 10px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .dronestage {
   display: grid;
   place-items: center;
@@ -2356,21 +2425,28 @@ footer [data-live]:empty {
   margin: 0;
 }
 
-.drone3d.numbered .arm {
+.numbered .nose {
+  fill: var(--accent);
+}
+
+.numbered .arm {
+  stroke-width: 9;
+  stroke-linecap: round;
   stroke: var(--line2);
 }
 
-.drone3d.numbered circle {
+.numbered circle {
+  stroke: var(--muted);
   fill: var(--panel);
   stroke-width: 1.5;
 }
 
-.drone3d.numbered .hull {
+.numbered .hull {
   fill: var(--head);
   stroke: var(--line2);
 }
 
-.drone3d.numbered text {
+.numbered text {
   fill: var(--text);
   font-size: 15px;
   font-weight: 650;
