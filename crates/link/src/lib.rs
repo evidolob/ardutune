@@ -275,6 +275,7 @@ fn header(sequence: &AtomicU8) -> MavHeader {
 #[cfg(feature = "native")]
 struct Native {
     conn: Conn,
+    udp: bool,
     rx: Receiver<Incoming>,
     stop: Arc<AtomicBool>,
     /// Set when the port reports that it is gone.
@@ -294,7 +295,7 @@ impl Transport for Native {
     fn send(&mut self, msg: &MavMessage) -> std::result::Result<(), String> {
         send_patiently(SEND_PATIENCE, || self.conn.send(&header(&self.sequence), msg).map(|_| ())).map_err(|e| match e {
             MessageWriteError::Io(e) => {
-                if !is_transient(&e) {
+                if !is_transient(&e, self.udp) {
                     self.lost.store(true, Ordering::Relaxed);
                 }
                 e.to_string()
@@ -321,10 +322,13 @@ impl Transport for Native {
     }
 }
 
+/// An error that says nothing about the vehicle being gone. Over UDP that
+/// includes a refused or reset packet: nobody listens there yet. Over TCP a
+/// reset is the end, and Windows then repeats it for every read.
 #[cfg(feature = "native")]
-fn is_transient(e: &io::Error) -> bool {
+fn is_transient(e: &io::Error, udp: bool) -> bool {
     use io::ErrorKind::*;
-    matches!(e.kind(), WouldBlock | TimedOut | Interrupted | ConnectionRefused | ConnectionReset)
+    matches!(e.kind(), WouldBlock | TimedOut | Interrupted) || (udp && matches!(e.kind(), ConnectionRefused | ConnectionReset))
 }
 
 /// Sends a message again while the port is too busy to take it, up to
@@ -346,7 +350,7 @@ fn send_patiently(patience: Duration, mut send: impl FnMut() -> std::result::Res
 }
 
 #[cfg(feature = "native")]
-fn spawn_reader(conn: Conn, stop: Arc<AtomicBool>, lost: Arc<AtomicBool>, tx: Sender<Incoming>) {
+fn spawn_reader(conn: Conn, udp: bool, stop: Arc<AtomicBool>, lost: Arc<AtomicBool>, tx: Sender<Incoming>) {
     thread::spawn(move || {
         while !stop.load(Ordering::Relaxed) {
             match conn.try_recv() {
@@ -355,7 +359,7 @@ fn spawn_reader(conn: Conn, stop: Arc<AtomicBool>, lost: Arc<AtomicBool>, tx: Se
                         break;
                     }
                 }
-                Err(MessageReadError::Io(e)) if is_transient(&e) => thread::sleep(POLL_SLEEP),
+                Err(MessageReadError::Io(e)) if is_transient(&e, udp) => thread::sleep(POLL_SLEEP),
                 Err(MessageReadError::Io(e)) => {
                     lost.store(true, Ordering::Relaxed);
                     let _ = tx.send(Err(e));
@@ -391,9 +395,10 @@ impl Link {
         let sequence = Arc::new(AtomicU8::new(0));
         let (tx, rx) = mpsc::channel();
         let lost = Arc::new(AtomicBool::new(false));
-        spawn_reader(conn.clone(), stop.clone(), lost.clone(), tx);
+        let udp = address.starts_with("udp");
+        spawn_reader(conn.clone(), udp, stop.clone(), lost.clone(), tx);
         spawn_heartbeat(conn.clone(), stop.clone(), sequence.clone());
-        Link::open(Box::new(Native { conn, rx, stop, lost, sequence }), timeout)
+        Link::open(Box::new(Native { conn, udp, rx, stop, lost, sequence }), timeout)
     }
 
     /// Waits on `transport` for an ArduPilot heartbeat.
@@ -1895,6 +1900,15 @@ mod tests {
         });
         assert!(r.is_err());
         assert_eq!(tries, 1);
+    }
+
+    #[cfg(feature = "native")]
+    #[test]
+    fn a_reset_ends_a_tcp_connection_but_not_a_udp_one() {
+        let reset = io::Error::from(io::ErrorKind::ConnectionReset);
+        assert!(is_transient(&reset, true));
+        assert!(!is_transient(&reset, false));
+        assert!(is_transient(&io::ErrorKind::TimedOut.into(), false));
     }
 
     fn p(value: f32, kind: MavParamType) -> Param {
