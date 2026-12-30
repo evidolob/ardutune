@@ -2935,3 +2935,179 @@ h2 > .link {
   margin-left: 10px;
   vertical-align: middle;
 }
+
+/* OSD: the items beside the picture in the goggles. */
+.osdgrid {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 0 14px;
+  align-items: start;
+}
+
+.osdlist {
+  max-height: 560px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.osdgroup h3 {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 12px 0 4px;
+}
+
+.osdgroup:first-child h3 {
+  margin-top: 0;
+}
+
+.osdrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.osdrow:hover {
+  background: var(--code-bg);
+}
+
+.osdrow.sel {
+  background: var(--info-bg);
+}
+
+.osdrow.changed {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.osdbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.osdstarts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A flight seen from the camera, the same in both themes: the goggles draw white on it. */
+.osdframe {
+  container-type: inline-size;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.osdscreen {
+  --cw: calc(100cqw / var(--cols));
+  --ch: calc(56.25cqw / var(--rows));
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background:
+    linear-gradient(to right, rgb(255 255 255 / 7%) 1px, transparent 1px) 0 0 / var(--cw) var(--ch),
+    linear-gradient(to bottom, rgb(255 255 255 / 7%) 1px, transparent 1px) 0 0 / var(--cw) var(--ch),
+    linear-gradient(#35506b, #5f7688 52%, #4d5a3c 52%, #2e3726);
+  color: #fff;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.osditem {
+  position: absolute;
+  left: calc(var(--x) * var(--cw));
+  top: calc(var(--y) * var(--ch));
+  font: 600 calc(var(--ch) * 0.92) / var(--ch) ui-monospace, Menlo, Consolas, monospace;
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+  touch-action: none;
+  /* Empty cells of a wide item let the ones under it be taken. */
+  pointer-events: none;
+  outline-offset: 1px;
+}
+
+.osditem > div {
+  display: flex;
+}
+
+.osditem i {
+  flex: none;
+  width: var(--cw);
+  height: var(--ch);
+  font-style: normal;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.osditem i.u {
+  pointer-events: auto;
+  cursor: move;
+}
+
+/* A unit is one symbol in the goggles. */
+.osditem i.n2 {
+  font-size: 0.55em;
+}
+
+.osditem i.n3 {
+  font-size: 0.4em;
+}
+
+.osditem i.n4 {
+  font-size: 0.3em;
+}
+
+.osditem:hover {
+  background: rgb(0 0 0 / 25%);
+}
+
+.osditem.sel,
+.osditem:focus-visible {
+  outline: 2px solid #f97316;
+  background: rgb(0 0 0 / 35%);
+}
+
+.osditem.bad {
+  color: #fca5a5;
+  box-shadow: 0 0 0 1px #ef4444;
+}
+
+.osdchosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 48px;
+}
+
+.osdchosen input {
+  width: 64px;
+  min-width: 0;
+}
+
+.seg button.dim:not(.on) {
+  opacity: 0.55;
+}
+
+@media (max-width: 1000px) {
+  .osdgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .osditems {
+    order: 1;
+  }
+
+  .osdlist {
+    columns: 3 170px;
+    max-height: none;
+  }
+
+  .osdgroup h3 {
+    break-after: avoid;
+  }
+}

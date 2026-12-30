@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ardutune_core::utc::{date_time, file_stamp};
-use ardutune_core::{arming, autotune, battery, config, gains, gps, logging, motors, paramdoc, params, profile, rc, serial, setup, sticks, switch, tune};
+use ardutune_core::{arming, autotune, battery, config, gains, gps, logging, motors, osd, paramdoc, params, profile, rc, serial, setup, sticks, switch, tune};
 use ardutune_link::{plan, ports, CompassCal, Link, Params};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
@@ -795,6 +795,18 @@ pub async fn autotune_status<R: Runtime>(app: AppHandle<R>, prop_in: Option<f64>
         let mut slot = lock(&state.vehicle);
         let c = connected(&mut slot)?;
         Ok(autotune::view(|n| c.params.get(n).map(|p| p.value as f64), prop_in, log.as_deref()))
+    })
+    .await
+}
+
+/// The on-screen display page: items, screens, checks and settings.
+#[tauri::command]
+pub async fn osd_page<R: Runtime>(app: AppHandle<R>) -> CmdResult<osd::Page> {
+    blocking(app, |app| {
+        let state = app.state::<AppState>();
+        let mut slot = lock(&state.vehicle);
+        let c = connected(&mut slot)?;
+        Ok(osd::page(|n| c.params.get(n).map(|p| p.value as f64)))
     })
     .await
 }

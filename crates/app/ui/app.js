@@ -137,7 +137,7 @@ const inLogs = (view) => LOG_VIEWS.includes(view) || LOGS_HOME.includes(view);
  *  Connected, they start in setup order: firmware first (an update can rename parameters), the build every step reads,
  *  hardware with one reboot, motor test, radio, sensors, battery and failsafes, the initial tune, then the pre-arm check. */
 const TABS_OFFLINE = ["connection", "firmware", "-", "logs", "params", "assistant"];
-const TABS_CONNECTED = ["setup", "status", "firmware", "build", "config", "ports", "motors", "rc", "accel", "compass", "battery", "tune", "prearm", "-", "pids", "autotune", "allparams", "logs", "params", "assistant"];
+const TABS_CONNECTED = ["setup", "status", "firmware", "build", "config", "ports", "motors", "rc", "accel", "compass", "battery", "tune", "prearm", "-", "pids", "autotune", "osd", "allparams", "logs", "params", "assistant"];
 const TAB_ICONS = {
   status: "M3 12h4l3-8 4 16 3-8h4",
   pids: "M3 19h4c4 0 3-13 6-13 2 0 2 4 4 4h4M3 10h4M17 16h4",
@@ -155,6 +155,7 @@ const TAB_ICONS = {
   tune: "M5 4v16M12 4v16M19 4v16M3 9h4M10 15h4M17 7h4",
   prearm: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4",
   autotune: "M4 20L14 10M14 4l1 3 3 1-3 1-1 3-1-3-3-1 3-1zM19 14v4M17 16h4",
+  osd: "M3 5h18v12H3zM8 21h8M6 8h4M15 8h3M6 14h3M14 14h4M10 11h4",
   allparams: "M4 6h16M4 12h16M4 18h10",
   logs: "M4 4v16h16M7 15l4-5 3 3 5-7",
   params: "M4 8h16v12H4zM8 8V4h8v4M12 11v6M10 15l2 2 2-2",
@@ -201,6 +202,7 @@ const state = {
   build: { draft: null, calc: {}, showCalc: false }, // Drone build page: fields as typed, weight calculator
   mcp: { status: null, showToken: false }, // AI assistant (MCP server) page
   pids: { view: null, staged: {} }, // rate gains and filters; staged: setting edits
+  osd: { view: null, staged: {}, screen: 1, sel: null }, // OSD page; staged: positions, items and settings; sel: the item chosen
   config: { view: null, staged: {} }, // frame and hardware page; staged: setting edits
   serial: { view: null, polling: false }, // serial ports page (state.ports is the connection list)
   gps: { page: null, polling: false, staged: {} }, // GPS page; staged: setting edits
@@ -394,6 +396,7 @@ function go(view, inWizard = false) {
   if (view === "ports" && state.vehicle) pollPorts();
   if (view === "config" && state.vehicle) loadConfig();
   if (view === "pids" && state.vehicle) loadPids();
+  if (view === "osd" && state.vehicle) loadOsd();
   if (view === "autotune" && state.vehicle) loadAutotune();
   if (view === "build" && state.vehicle) refreshSummary();
   if (view === "accel" && state.vehicle) loadAccel();
@@ -442,6 +445,7 @@ async function connect() {
     });
     state.config = { ...state.config, view: null };
     state.pids = { ...state.pids, view: null };
+    state.osd = { ...state.osd, view: null, screen: 1, sel: null };
     state.gps = { ...state.gps, page: null };
     state.serial = { ...state.serial, view: null };
     state.rc = { ...state.rc, status: null, seen: {}, check: null };
@@ -843,11 +847,12 @@ async function reboot() {
   set({ modal: null });
   const vehicle = await rebootTask(t("rebooting-reconnecting"), () => invoke("reboot", { reconnect: true }));
   if (vehicle) {
-    set({ vehicle, vehicleLogs: null, setup: null, ptable: null, config: { ...state.config, view: null }, pids: { ...state.pids, view: null }, wizard: { ...state.wizard, rebootDue: false } });
+    set({ vehicle, vehicleLogs: null, setup: null, ptable: null, config: { ...state.config, view: null }, pids: { ...state.pids, view: null }, osd: { ...state.osd, view: null }, wizard: { ...state.wizard, rebootDue: false } });
     toast(t("rebooted-reconnected"), "info");
     refreshSummary();
     if (state.view === "config") loadConfig();
     if (state.view === "pids") loadPids();
+    if (state.view === "osd") loadOsd();
     return true;
   }
   // The reconnect failed: the connection is gone.
@@ -857,14 +862,14 @@ async function reboot() {
 
 /** The value waiting to be written for a parameter, from whichever page it was edited on. */
 function pendingValue(name) {
-  const at = [state.staged, state.pids.staged, state.config.staged, state.gps.staged, state.rc.modes, ...Object.values(state.proposed).map((e) => e.values)].find((e) => name in e);
+  const at = [state.staged, state.pids.staged, state.config.staged, state.gps.staged, state.osd.staged, state.rc.modes, ...Object.values(state.proposed).map((e) => e.values)].find((e) => name in e);
   return at ? Number(at[name]) : undefined;
 }
 
 /** Every edit waiting to be saved, whichever page it was made on: [{ view, name, value, reboot }]. */
 function pendingEdits() {
   const rebootOf = (scope) => new Set(formSettings(scope).filter((s) => s.reboot).map((s) => s.name));
-  const [config, gps, pids] = [rebootOf("config"), rebootOf("gps"), rebootOf("pids")];
+  const [config, gps, pids, osd] = ["config", "gps", "pids", "osd"].map(rebootOf);
   const table = new Map((state.ptable?.rows ?? []).map((r) => [r.name, r]));
   const from = (view, edits, reboot) => Object.entries(edits).map(([name, value]) => ({ view, name, value: Number(value), reboot: reboot(name) }));
   return [
@@ -873,6 +878,7 @@ function pendingEdits() {
     ...from("rc", state.rc.modes, () => false),
     ...from("pids", state.pids.staged, (n) => pids.has(n)),
     ...from("compass", state.gps.staged, (n) => gps.has(n)),
+    ...from("osd", state.osd.staged, (n) => osd.has(n)),
     ...from("allparams", state.staged, (n) => !!table.get(n)?.doc?.reboot),
   ];
 }
@@ -886,6 +892,7 @@ function dropEdits(names = null) {
     config: { ...state.config, staged: keep(state.config.staged) },
     pids: { ...state.pids, staged: keep(state.pids.staged) },
     gps: { ...state.gps, staged: keep(state.gps.staged) },
+    osd: { ...state.osd, staged: keep(state.osd.staged) },
     rc: { ...state.rc, modes: keep(state.rc.modes) },
   };
 }
@@ -945,6 +952,15 @@ async function refreshSummary() {
 async function loadConfig() {
   try {
     set({ config: { ...state.config, view: await invoke("vehicle_config") } });
+  } catch (e) {
+    toast(e);
+  }
+}
+
+async function loadOsd() {
+  try {
+    const view = await invoke("osd_page");
+    set({ osd: { ...state.osd, view } });
   } catch (e) {
     toast(e);
   }
@@ -1175,6 +1191,7 @@ async function confirmWrite(backup) {
     stale("motors", { motors: { ...state.motors, layout: null } });
     if (state.view === "config") loadConfig();
     if (state.view === "pids") loadPids();
+    if (state.view === "osd") loadOsd();
     if (state.view === "allparams") loadParams();
     if (state.view === "setup") {
       loadMotors();
@@ -1369,6 +1386,8 @@ const actions = {
     });
   },
   goPorts: () => go("ports"),
+  osdScreen: (d) => set({ osd: { ...state.osd, screen: Number(d.n), sel: null } }),
+  osdSet: (d) => osdEdit({ [d.name]: Number(d.value) }),
   gpsAccept: async () => {
     try {
       await invoke("gps_accept_position");
@@ -1541,6 +1560,7 @@ const actions = {
     set({ modal: null });
     if (state.view === "config" && state.vehicle) loadConfig();
     if (state.view === "pids" && state.vehicle) loadPids();
+    if (state.view === "osd" && state.vehicle) loadOsd();
     if (state.view === "autotune" && state.vehicle) loadAutotune();
   },
   closeToast: () => set({ toast: null }),
@@ -1599,6 +1619,16 @@ document.addEventListener("change", (e) => {
     // A gain: after Tab has moved on, so that the next field keeps the focus.
     if (tgt.dataset.step) setTimeout(() => set(rest));
     else set(rest);
+  }
+  if (tgt.dataset.osdon) osdToggle(tgt.dataset.osdon, tgt.checked);
+  if (tgt.dataset.osdpos && tgt.value !== "") {
+    const it = osdItem(state.osd.sel);
+    const at = osdAt(it);
+    osdMove(it, tgt.dataset.osdpos === "X" ? Number(tgt.value) : at.x, tgt.dataset.osdpos === "Y" ? Number(tgt.value) : at.y);
+  }
+  if (tgt.id === "osdsystem") {
+    if (state.vehicle?.uid) safeSet(`ardutune.osd.${state.vehicle.uid}`, tgt.value);
+    set({ osd: { ...state.osd, system: { uid: state.vehicle?.uid, id: tgt.value } } });
   }
   if (tgt.dataset.rcdir) reverseChannel(tgt.dataset.rcdir, tgt.value === "1");
   if (tgt.dataset.fltmode) {
@@ -1674,6 +1704,18 @@ document.addEventListener("keydown", (e) => {
     const by = Number(e.target.dataset.step) * (e.key === "ArrowUp" ? 1 : -1);
     e.target.value = shortGain(Math.max(0, Number(e.target.value) + by));
     e.target.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  if (e.target.dataset.osd) {
+    const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    const it = osdItem(e.target.dataset.osd);
+    if (by) {
+      e.preventDefault();
+      const at = osdAt(it);
+      osdMove(it, at.x + by[0], at.y + by[1]);
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      osdToggle(it.id, false);
+    }
   }
   if (e.key === "Enter" && e.target.dataset.build) saveBuild();
   if (e.key === "Enter" && e.target.id === "droneNameInline") nameDrone(state.vehicle?.uid, e.target.value);
@@ -1866,7 +1908,7 @@ function statusBar() {
 /** Where each kind of suggestion from a log shows. */
 const LOG_EDIT_VIEWS = { readiness: "overview", filters: "filters", pid: "pid", pid_autotune: "pid" };
 /** What a newer choice replaces: the other filter option, a port's or a switch's earlier setup. */
-const editGroup = (source) => (source === "filters_quieter" ? "filters" : (/^(serial|switch|knob):\d+/.exec(source)?.[0].replace("knob", "switch") ?? source));
+const editGroup = (source) => (source === "filters_quieter" ? "filters" : (/^(serial|switch|knob|osd:layout):\d+/.exec(source)?.[0].replace("knob", "switch") ?? source));
 
 /**
  * Works out a suggested change and puts it into the save bar, compared with what the drone has now.
@@ -3736,8 +3778,265 @@ const formSettings = (scope) => {
     const v = state.pids.view;
     return v ? [...v.axes.flatMap((a) => [...a.rate, ...a.limits]).filter(Boolean), ...v.groups.flatMap((g) => g.settings)] : [];
   }
+  if (scope === "osd") {
+    const v = state.osd.view;
+    return v ? [...v.groups, ...v.screens].flatMap((g) => g.settings) : [];
+  }
   return (scope === "gps" ? state.gps.page?.settings : state.config.view?.groups)?.flatMap((g) => g.settings) ?? [];
 };
+
+/** Video systems and the grid their goggles draw: [id, columns, rows]. */
+const OSD_SYSTEMS = [
+  ["dji", 53, 20],
+  ["walksnail", 53, 20],
+  ["hdzero", 50, 18],
+  ["wtfos", 60, 22],
+  ["sd", 30, 16],
+];
+/** OSDn_TXT_RES: the grid ArduPilot tells the goggles. */
+const OSD_GRIDS = [[30, 16], [50, 18], [60, 22], [53, 20]];
+
+const osdName = (id, field, n = state.osd.screen) => `OSD${n}_${id}_${field}`;
+const osdItem = (id) => state.osd.view?.items.find((x) => x.id === id);
+/** An item parameter as it will be once saved. */
+const osdValue = (name) => pendingValue(name) ?? state.osd.view.values[name];
+const osdAt = (it) => ({ x: osdValue(osdName(it.id, "X")) ?? 0, y: osdValue(osdName(it.id, "Y")) ?? 0 });
+const osdOn = (it) => !!osdValue(osdName(it.id, "EN"));
+/** A sample's cells: "{km/h}" is one symbol. */
+const osdCells = (row) => row.match(/\{[^}]+\}|./gu) ?? [];
+const osdWidth = (it) => Math.max(...it.rows.map((r) => osdCells(r).length));
+
+/** The grid to draw: the pilot's video system, kept per drone; before they choose, what fits the drone's settings. */
+function osdSystem() {
+  const v = state.osd.view;
+  const uid = state.vehicle?.uid;
+  const find = (id) => OSD_SYSTEMS.find((x) => x[0] === id);
+  if (v.kind !== "displayport") return find("sd");
+  const chosen = find(state.osd.system?.uid === uid ? state.osd.system.id : safeGet(`ardutune.osd.${uid}`));
+  if (chosen) return chosen;
+  const res = formSettings("osd").find((s) => s.name === "OSD1_TXT_RES")?.value ?? 0;
+  if (res) return find(["sd", "hdzero", "wtfos", "dji"][res] ?? "dji");
+  const beyond = Object.entries(v.values).some(([name, x]) => (name.endsWith("_X") ? x >= 30 : name.endsWith("_Y") && x >= 16) && v.values[name.replace(/_[XY]$/, "_EN")]);
+  return find(beyond ? "dji" : "sd");
+}
+
+/** The cells an item covers, as "x,y"; the thin lines of the horizon cover none. */
+function osdCovers(it, at = osdAt(it)) {
+  if (it.see_through) return [];
+  return it.rows.flatMap((r, dy) => osdCells(r).flatMap((c, dx) => (c === " " ? [] : [`${at.x - it.left + dx},${at.y + dy}`])));
+}
+
+const osdFits = (it, at, cols, rows) => at.x - it.left >= 0 && at.x - it.left + osdWidth(it) <= cols && at.y >= 0 && at.y + it.rows.length <= rows;
+
+/** Items shown on the chosen screen, those that leave the grid, and pairs drawn over each other. */
+function osdLayout() {
+  const [, cols, rows] = osdSystem();
+  const items = state.osd.view.items.filter((it) => it.drawn && osdOn(it));
+  const outside = items.filter((it) => !osdFits(it, osdAt(it), cols, rows));
+  const at = new Map();
+  const pairs = new Map();
+  for (const it of items) {
+    for (const cell of osdCovers(it)) {
+      const other = at.get(cell);
+      if (other) pairs.set(`${other.id} ${it.id}`, [other, it]);
+      else at.set(cell, it);
+    }
+  }
+  return { cols, rows, items, outside, pairs: [...pairs.values()], taken: at };
+}
+
+/** Puts OSD values into the save bar; one the drone has already leaves it. */
+function osdEdit(values, patch = {}) {
+  const rest = dropEdits(new Set(Object.keys(values)));
+  for (const [name, value] of Object.entries(values)) {
+    const now = state.osd.view.values[name] ?? formSettings("osd").find((s) => s.name === name)?.value;
+    if (value !== now) rest.osd.staged[name] = value;
+  }
+  rest.osd = { ...rest.osd, ...patch };
+  set(rest);
+}
+
+/** Moves an item, as far as the grid goes. */
+function osdMove(it, x, y) {
+  const at = osdClamp(it, x, y);
+  osdEdit({ [osdName(it.id, "X")]: at.x, [osdName(it.id, "Y")]: at.y }, { sel: it.id });
+}
+
+function osdClamp(it, x, y) {
+  const [, cols, rows] = osdSystem();
+  const within = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), Math.round(v)));
+  return { x: within(x, it.left, cols - osdWidth(it) + it.left), y: within(y, 0, rows - it.rows.length) };
+}
+
+/** Shows or hides an item; one that would leave the grid or cover another goes to the nearest free place. */
+function osdToggle(id, on) {
+  const it = osdItem(id);
+  const values = { [osdName(id, "EN")]: on ? 1 : 0 };
+  if (on && it.drawn) {
+    const { cols, rows, taken } = osdLayout();
+    const free = (at) => osdFits(it, at, cols, rows) && !osdCovers(it, at).some((c) => taken.has(c));
+    const from = osdAt(it);
+    if (!free(from)) {
+      let best = null;
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          const far = Math.hypot(x - from.x, (y - from.y) * 2);
+          if ((!best || far < best.far) && free({ x, y })) best = { x, y, far };
+        }
+      }
+      const at = best ?? osdClamp(it, from.x, from.y);
+      values[osdName(id, "X")] = at.x;
+      values[osdName(id, "Y")] = at.y;
+    }
+  }
+  osdEdit(values, { sel: on && it.drawn ? id : state.osd.sel === id ? null : state.osd.sel });
+}
+
+/** The item being dragged in the preview: moved on the page only, until let go. */
+let osdDrag = null;
+const osdPlace = (id, at, left) => {
+  const el = document.getElementById(`osd-${id}`);
+  el?.style.setProperty("--x", at.x - left);
+  el?.style.setProperty("--y", at.y);
+};
+document.addEventListener("pointerdown", (e) => {
+  const el = e.button === 0 && e.target.closest?.("[data-osd]");
+  if (!el) return;
+  e.preventDefault();
+  el.focus({ preventScroll: true });
+  const it = osdItem(el.dataset.osd);
+  const from = osdAt(it);
+  osdDrag = { it, from, at: from, px: e.clientX, py: e.clientY };
+});
+document.addEventListener("pointermove", (e) => {
+  const screen = osdDrag && document.getElementById("osdscreen");
+  if (!screen) return;
+  const { it, from, px, py } = osdDrag;
+  const [, cols, rows] = osdSystem();
+  const box = screen.getBoundingClientRect();
+  // A click with a shaky hand isn't a move, also for an item outside the grid.
+  if (from === osdDrag.at && Math.hypot(e.clientX - px, e.clientY - py) < 4) return;
+  osdDrag.at = osdClamp(it, from.x + ((e.clientX - px) * cols) / box.width, from.y + ((e.clientY - py) * rows) / box.height);
+  osdPlace(it.id, osdDrag.at, it.left);
+});
+document.addEventListener("pointerup", () => {
+  if (!osdDrag) return;
+  const { it, from, at } = osdDrag;
+  osdDrag = null;
+  if (at === from) set({ osd: { ...state.osd, sel: it.id } });
+  else osdMove(it, at.x, at.y);
+});
+document.addEventListener("pointercancel", () => {
+  if (osdDrag) osdPlace(osdDrag.it.id, osdDrag.from, osdDrag.it.left);
+  osdDrag = null;
+});
+
+/** What the pilot sees in the goggles, on their grid. */
+function osdPreview({ cols, rows, items, outside, pairs }) {
+  const bad = new Set([...outside, ...pairs.flat()].map((x) => x.id));
+  const drawn = items
+    .map((it) => {
+      const at = osdAt(it);
+      const cls = `osditem${it.id === state.osd.sel ? " sel" : ""}${bad.has(it.id) ? " bad" : ""}`;
+      const text = it.rows
+        .map((r) => `<div>${osdCells(r).map((c) => (c === " " ? "<i></i>" : c.length > 2 ? `<i class="u n${c.length - 2}">${esc(c.slice(1, -1))}</i>` : `<i class="u">${esc(c)}</i>`)).join("")}</div>`)
+        .join("");
+      return `<div class="${cls}" id="osd-${it.id}" data-osd="${it.id}" tabindex="0" role="button" title="${esc(it.label)}" aria-label="${esc(t("osd-item-at", { item: it.label, x: at.x, y: at.y }))}" style="--x:${at.x - it.left};--y:${at.y}">${text}</div>`;
+    })
+    .join("");
+  return `<div class="osdframe"><div class="osdscreen" id="osdscreen" style="--cols:${cols};--rows:${rows}">${drawn}</div></div>`;
+}
+
+function osdView() {
+  const head = `<h1>${esc(navLabel("osd"))}</h1><p class="lead">${esc(t("osd-lead"))}</p>`;
+  if (!state.vehicle) return head + notConnected(t("nc-osd"));
+  const v = state.osd.view;
+  if (!v) return head + busy(t("osd-reading"));
+  if (!v.screens.length) return head + `<div class="banner info">${esc(t("osd-none"))}</div>`;
+  const kind = (st) => (st === "fail" ? "fail" : st === "warn" ? "warn" : "info");
+  const cells = state.profile?.profile?.cells ?? 0;
+  const checks = v.checks
+    .map((c) => {
+      const buttons = [
+        c.changes.length ? stageButton(c.source, { changes: c.changes, label: t("fix-it"), primary: c.status === "fail" }) : "",
+        c.ports_link ? `<button class="btn ${c.status === "fail" ? "primary" : ""}" data-action="goPorts">${esc(navLabel("ports"))}…</button>` : "",
+        c.cells && pendingValue("OSD_CELL_COUNT") === undefined
+          ? `<button class="btn" data-action="osdSet" data-name="OSD_CELL_COUNT" data-value="${cells}">${esc(cells ? t("osd-set-cells-n", { n: cells }) : t("osd-set-cells-auto"))}</button>`
+          : "",
+      ].join("");
+      return `<div class="banner ${kind(c.status)}"><b>${esc(c.title)}</b> ${esc(c.detail)}${buttons ? `<div class="actions">${buttons}</div>` : ""}</div>`;
+    })
+    .join("");
+
+  const screen = v.screens.find((x) => x.number === state.osd.screen) ?? v.screens[0];
+  const n = screen.number;
+  const willShow = !!(pendingValue(`OSD${n}_ENABLE`) ?? (screen.enabled ? 1 : 0));
+  const tabs = `<span class="seg right">${v.screens
+    .map((x) => `<button class="${x.number === n ? "on" : ""}${x.enabled ? "" : " dim"}" data-action="osdScreen" data-n="${x.number}" title="${esc(t(x.enabled ? "osd-screen-on" : "osd-screen-off", { n: x.number }))}">${x.number}</button>`)
+    .join("")}</span>`;
+  const title = `<h2>${esc(t("osd-screen-title", { n }))} ${tabs}</h2>`;
+  const groups = v.groups.map((g) => `<div class="card"><h2>${esc(g.title)}</h2>${g.settings.map((s) => formRow(s, "osd")).join("")}</div>`);
+  // The switch between screens under the screen's own settings.
+  const settings = (first) => `<div class="cols3"><div>${first}${groups.slice(2).join("")}</div>${groups.slice(0, 2).map((c) => `<div>${c}</div>`).join("")}</div>`;
+  const own = `<div class="card"><h2>${esc(t("osd-screen-settings", { n }))}</h2>${screen.settings.map((s) => formRow(s, "osd")).join("")}</div>`;
+  if (!screen.items) {
+    const what = !willShow
+      ? `<p>${esc(t("osd-screen-is-off", { n }))}</p><div class="actions first"><button class="btn primary" data-action="osdSet" data-name="OSD${n}_ENABLE" data-value="1">${esc(t("osd-turn-on", { n }))}</button></div>`
+      : `<p>${esc(t(screen.enabled ? "osd-restart-for-items" : "osd-save-for-items", { n }))}</p>${screen.enabled ? `<div class="actions first"><button class="btn primary" data-action="reboot" ${state.vehicleBusy || state.vehicle.armed ? "disabled" : ""}>${esc(t("modal-reboot-now"))}</button></div>` : ""}`;
+    return head + checks + `<div class="card">${title}${what}</div>` + settings("");
+  }
+
+  const [system] = osdSystem();
+  const lay = osdLayout();
+  const names = (list) => list.map((x) => x.label).join(", ");
+  const problems = [
+    lay.outside.length ? `<div class="banner warn">${esc(t("osd-outside", { items: names(lay.outside), cols: lay.cols, rows: lay.rows }))}</div>` : "",
+    lay.pairs.length ? `<div class="banner warn">${esc(t("osd-overlap", { items: lay.pairs.map((p) => p.map((x) => x.label).join(" + ")).join(", ") }))}</div>` : "",
+  ].join("");
+  const res = `OSD${n}_TXT_RES`;
+  const sent = pendingValue(res) ?? screen.settings.find((s) => s.name === res)?.value;
+  const match = OSD_GRIDS.findIndex(([c, r]) => c === lay.cols && r === lay.rows);
+  const mismatch =
+    v.kind === "displayport" && sent !== undefined && sent !== match && OSD_GRIDS[sent]
+      ? `<p class="note">${esc(t("osd-grid-differs", { sent: OSD_GRIDS[sent].join("×"), cols: lay.cols, rows: lay.rows }))} <button class="link" data-action="osdSet" data-name="${res}" data-value="${match}">${esc(t("osd-grid-send", { cols: lay.cols, rows: lay.rows }))}</button></p>`
+      : "";
+  const picker =
+    v.kind === "displayport"
+      ? `<label>${esc(t("osd-system"))} <select id="osdsystem">${OSD_SYSTEMS.map(([id, c, r]) => `<option value="${id}" ${id === system ? "selected" : ""}>${esc(t(`osd-system-${id}`))} · ${c}×${r}</option>`).join("")}</select></label>`
+      : "";
+  const starts = v.layouts
+    .map(([id, label, detail]) => `<span title="${esc(detail)}">${stageButton(`osd:layout:${n}:${id}:${lay.cols}:${lay.rows}`, { label, primary: false })}</span>`)
+    .join("");
+  const sel = lay.items.find((x) => x.id === state.osd.sel);
+  const pos = (axis, value) => `<label>${axis} <input type="number" class="short" id="osdpos${axis}" data-osdpos="${axis}" min="0" value="${value}"></label>`;
+  const chosen = sel
+    ? `<b>${esc(sel.label)}</b> ${pos("X", osdAt(sel).x)} ${pos("Y", osdAt(sel).y)}`
+    : `<span class="muted">${esc(t("osd-pick"))}</span>`;
+  const row = (it) => {
+    const changed = ["EN", "X", "Y"].some((f) => pendingValue(osdName(it.id, f)) !== undefined);
+    return `<label class="osdrow${it.id === state.osd.sel ? " sel" : ""}${changed ? " changed" : ""}"><input type="checkbox" id="osdon-${it.id}" data-osdon="${it.id}" ${osdOn(it) ? "checked" : ""}> ${esc(it.label)}</label>`;
+  };
+  const here = v.items.filter((it) => osdName(it.id, "EN", n) in v.values);
+  const lists = v.item_groups
+    .map(([id, label]) => [label, here.filter((it) => it.group === id && it.drawn)])
+    .concat([[t("osd-not-drawn"), here.filter((it) => !it.drawn && osdOn(it))]])
+    .filter(([, items]) => items.length)
+    .map(([label, items]) => `<div class="osdgroup"><h3>${esc(label)}</h3>${items.map(row).join("")}</div>`)
+    .join("");
+  return `${head}${checks}
+    <div class="osdgrid">
+      <div class="card osditems"><h2>${esc(t("osd-items"))} <span class="muted">${lay.items.length}</span></h2><div class="osdlist" data-keepscroll>${lists}</div></div>
+      <div class="card">${title}
+        <div class="osdbar">${picker}<span class="osdstarts"><span class="muted">${esc(t("osd-start-from"))}</span> ${starts}</span></div>
+        ${osdPreview(lay)}
+        <div class="osdchosen">${chosen}</div>
+        ${problems}${mismatch}
+        ${v.kind === "msp" ? `<p class="note">${esc(t("osd-msp-note"))}</p>` : ""}
+        <p class="note">${esc(t("osd-preview-note"))}</p>
+      </div>
+    </div>
+    ${settings(own)}`;
+}
 
 /** A setting as a form control: a list, ticks for a bitmask, or a number; edits are staged on state[scope]. */
 function formSetting(s, scope) {
@@ -5165,6 +5464,8 @@ function content() {
       return pidsView();
     case "config":
       return configView();
+    case "osd":
+      return osdView();
     case "assistant":
       return assistantView();
     case "autotune":
@@ -5234,6 +5535,7 @@ function put(sel, html) {
   const focused = document.activeElement;
   const keep = focused?.id && regions[sel].contains(focused) ? { id: focused.id, start: focused.selectionStart, end: focused.selectionEnd } : null;
   const scroll = regions[sel].scrollTop;
+  const lists = sameView ? [...regions.main.querySelectorAll("[data-keepscroll]")].map((el) => el.scrollTop) : [];
   shown[sel] = html;
   const editing = sameView && focused?.matches("select, input[data-sname]") && regions.main.contains(focused);
   // A number typed but not entered yet.
@@ -5249,10 +5551,11 @@ function put(sel, html) {
   if (sel === "main") {
     regions.main.scrollTop = sameView ? scroll : 0;
     shown.view = state.view;
+    regions.main.querySelectorAll("[data-keepscroll]").forEach((el, i) => (el.scrollTop = lists[i] ?? 0));
   }
   if (keep) {
     const el = document.getElementById(keep.id);
-    if (el !== document.activeElement) el?.focus();
+    if (el !== document.activeElement) el?.focus({ preventScroll: true });
     if (el && keep.start !== null && el.setSelectionRange) el.setSelectionRange(keep.start, keep.end);
   }
 }

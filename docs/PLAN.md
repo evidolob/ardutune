@@ -481,20 +481,19 @@ Not yet:
 - reading AUTOTUNE_AXES/AGGR results per axis from ATUN messages;
 - yaw D tuning (4.4+ bit).
 
-### OSD configuration (low priority)
+### OSD configuration
 
-A page to set up ArduPilot's on-screen display, for drones flown with FPV
-goggles. Low priority: after the setup overhaul, comparing logs and
-localization.
+**Done** (first version): the OSD page (`core/src/osd.rs`, shared by the app
+and the web app). Items with samples as wide as ArduPilot's own, dragged on a
+preview of the goggles' grid; the pilot picks the goggles, kept per drone,
+because some ignore OSDn_TXT_RES and use their own grid. Screens 1-4, starting
+layouts (minimal, everyday, tuning), units, symbols, warning levels, the
+screen switch, and checks: no port for the goggles, items HD never draws,
+cell count missing, a shared channel, items outside the grid or overlapping.
 
-- Which OSD the drone has (OSD_TYPE: onboard analog chip, MSP/DisplayPort
-  for DJI, Walksnail and HDZero), and the serial port it needs.
-- The OSD screens (OSD1-4) and the switch that selects them (OSD_CHAN).
-- Items per screen, placed on a preview grid of the screen (OSDn_*_EN,
-  _X, _Y): battery, current, altitude, speed, home direction and
-  distance, flight mode, RSSI/link quality, warnings.
-- Units and warning levels (OSD_UNITS, OSD_W_*), and starting layouts to
-  pick from (minimal, full, AutoTune and tuning).
+Not tried with a real drone and goggles yet. Left: the parameter screens
+(OSD5/6), copying a screen to another, moving a layout to another grid, the
+preview in the chosen units, the analog offsets, a tool for the assistant.
 
 ### Live status
 

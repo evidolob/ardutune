@@ -169,6 +169,7 @@ fn setup<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             vehicle::gps_accept_position,
             vehicle::serial_status,
             vehicle::vehicle_config,
+            vehicle::osd_page,
             vehicle::vehicle_gains,
             vehicle::autotune_status,
             vehicle::logging_status,

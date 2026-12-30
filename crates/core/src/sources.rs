@@ -2,7 +2,7 @@
 //! worked out from the vehicle's live parameters. Shared by the desktop app
 //! and the web app; sources that need a log or a file are theirs.
 
-use crate::{arming, autotune, gps, logging, motors, rc, serial, setup, switch};
+use crate::{arming, autotune, gps, logging, motors, osd, rc, serial, setup, switch};
 
 /// A parameter, the value to write and why.
 pub type Wanted = (String, f64, Option<String>);
@@ -65,6 +65,8 @@ pub fn from_params(param: impl Fn(&str) -> Option<f64>, source: &str, ctx: &Cont
             let n = n.parse::<u8>().map_err(|e| e.to_string())?;
             serial::setup(p, n, id).map(wanted)
         })(),
+        // The OSD page's fixes and starting layouts: see osd::changes.
+        "osd" => osd::changes(p, rest).map(wanted),
         // The reversed version of the frame layout: "frame:<FRAME_TYPE>".
         "frame" => rest.parse::<i64>().map_err(|e| e.to_string()).and_then(|t| motors::frame_change(p, t)).map(wanted),
         // A function on a switch: "switch:<channel>:<RCn_OPTION>"; a third

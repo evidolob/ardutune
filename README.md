@@ -67,6 +67,12 @@ macOS and Linux.
   protocol, baud and wiring options yourself. It checks for a GPS with no
   port, a receiver or OSD on two ports, a device that sends nothing, and data
   arriving on a port that's off.
+- OSD: what the goggles show, on the grid they really use (DJI and Walksnail
+  53x20, HDZero 50x18, DJI with WTFOS 60x22, analog 30x16). Drag the items or
+  move them with the arrow keys, start from a minimal, everyday or tuning
+  layout, set units, warning levels and the switch between screens. It points
+  out items outside the grid or over each other, and ones HD goggles never
+  draw.
 - Stick preview: a drone on screen reacts to the real sticks the way ArduPilot
   would fly it, and a guided check finds a reversed axis or another channel
   order before the first take-off.

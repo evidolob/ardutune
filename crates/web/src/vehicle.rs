@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use ardutune_core::sources::{self, Wanted};
-use ardutune_core::{arming, autotune, battery, config, gains, gps, logging, motors, paramdoc, profile, rc, serial, setup, sticks, switch, tune};
+use ardutune_core::{arming, autotune, battery, config, gains, gps, logging, motors, osd, paramdoc, profile, rc, serial, setup, sticks, switch, tune};
 use ardutune_link::{plan, Link, Params};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -237,6 +237,7 @@ fn run(s: &mut Session, cmd: &str, args: &Value, log: Option<&Loaded>) -> Result
             s.link.reboot()?;
             return Err(Failure::Link(ardutune_link::Error::Disconnected));
         }
+        "osd_page" => to_value(osd::page(s.p()))?,
         "vehicle_config" => to_value(config::view(s.p()))?,
         "vehicle_gains" => to_value(gains::view(s.p()))?,
         "autotune_status" => to_value(autotune::view(s.p(), arg(args, "propIn")?, log.map(|l| &l.log)))?,

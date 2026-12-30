@@ -267,6 +267,17 @@ fn analyse_connect_download_write_and_reboot() {
     assert_eq!(cfg["motor_mask"], json!(15));
     assert!(cfg["checks"].as_array().unwrap().is_empty(), "{cfg}");
 
+    // OSD: the simulated quad has HD goggles on SERIAL2 and nothing to fix; a
+    // starting layout is written and read back.
+    let osd = call("osd_page", json!({})).unwrap();
+    assert_eq!(osd["kind"], "displayport", "{osd}");
+    assert_eq!(osd["values"]["OSD1_ALTITUDE_X"], json!(46.0));
+    assert!(osd["checks"].as_array().unwrap().is_empty(), "{osd}");
+    call("prepare_changes", json!({ "source": "osd:layout:1:minimal:53:20", "label": "writing an OSD layout" })).unwrap();
+    call("apply_changes", json!({ "backup": false })).unwrap();
+    let osd = call("osd_page", json!({})).unwrap();
+    assert_eq!((&osd["values"]["OSD1_ALTITUDE_EN"], &osd["values"]["OSD1_BAT_VOLT_X"]), (&json!(0.0), &json!(46.0)), "{osd}");
+
     // PIDs: the gains per axis; an edited one is written and read back.
     let gains = call("vehicle_gains", json!({})).unwrap();
     let p = &gains["axes"][0]["rate"][0];

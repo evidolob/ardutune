@@ -17,6 +17,7 @@ pub mod log;
 pub mod logging;
 pub mod motors;
 pub mod noise;
+pub mod osd;
 pub mod paramdoc;
 pub mod params;
 pub mod pid;

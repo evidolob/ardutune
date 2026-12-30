@@ -13,6 +13,7 @@
     if (!res.ok) throw `No fixture ${name}.json: run the export_fixtures test first.`;
     return res.json();
   };
+  const osd = () => fixture("osd");
   const KAKUTE = "003A00243233510A33353533";
   const MATEK = "0041002B3138510D37393833";
   const names = { [MATEK]: "7-inch long range" };
@@ -153,6 +154,10 @@
         if (other) throw `SERIAL${other} already has it: turn that port off first.`;
         const name = `SERIAL${n}_PROTOCOL`;
         return to === now[n] ? { ...plan([]), unchanged: [name] } : plan([{ name, current: now[n], value: to, reason: `SERIAL${n}: ${id}`, reboot: true }]);
+      }
+      if (source.startsWith("osd:")) {
+        const rows = (await osd()).changes[source];
+        return rows ? plan(rows) : Promise.reject(`No fixture for ${source}`);
       }
       if (source === "battery") return plan((await commands.battery_page()).changes);
       if (source === "profile") return plan((await commands.drone_profile()).changes);
@@ -346,6 +351,15 @@
         ],
         checks: [],
       };
+    },
+    // Made by `cargo test -p ardutune-core export_osd_fixture -- --ignored`; keeps what was "written".
+    osd_page: async () => {
+      await sleep(150);
+      const { page } = await osd();
+      for (const name of Object.keys(page.values)) if (written.has(name)) page.values[name] = written.get(name);
+      for (const s of [...page.groups, ...page.screens].flatMap((g) => g.settings)) if (written.has(s.name)) s.value = written.get(s.name);
+      for (const s of page.screens) s.enabled = !!(written.get(`OSD${s.number}_ENABLE`) ?? s.enabled);
+      return page;
     },
     vehicle_config: async () => {
       await sleep(200);
